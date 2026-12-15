@@ -12,9 +12,9 @@ const journey = process.argv.includes('--journey');
 const quick = process.argv.includes('--quick');
 const ui = process.argv.includes('--ui');
 const dense = process.argv.includes('--live-dense');
-const scenarios = ['--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
+const scenarios = ['--voice', '--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
 if (scenarios.length > 1 || (scenarios.length && !ui)) {
-  throw new Error('Select one --ui scenario: --read, --lab, --watch, --tab, --archive, --browser, --options or --form.');
+  throw new Error('Select one --ui scenario: --voice, --read, --lab, --watch, --tab, --archive, --browser, --options or --form.');
 }
 if (process.argv.includes('--divert') && !scenarios.includes('--browser')) throw Error('--divert requires --ui --browser.');
 if (ui && dense) throw new Error('Use --ui with --live or by itself.');

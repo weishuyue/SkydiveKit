@@ -83,13 +83,38 @@ export async function handle(llm, { rawInput, attachments, signal }) {
 export function apply(ctx) {
   const web = process.env.SKYDIVEKIT_BROWSER === '1' ? createWebLab() : null;
   if (web) ctx.effect(() => () => web.dispose());
+  // The sidebar can cancel one in-flight request by its random handle.
+  const pending = new Map();
+  ctx.effect(() => () => {
+    for (const request of pending.values()) request.abort();
+    pending.clear();
+  });
+  async function dispatch(invocation) {
+    const input = invocation.rawInput.trim();
+    if (input.startsWith('浏览器 ')) return web ? web.execute(ctx.llm, invocation) :
+      { kind: 'error', text: '独立浏览器未开启，请按插件说明配置 SKYDIVEKIT_BROWSER。' };
+    const stop = /^中断 ([a-f0-9-]{36})$/u.exec(input);
+    if (stop) {
+      pending.get(stop[1])?.abort();
+      return { kind: 'success', text: '已处理停止请求。' };
+    }
+    const match = /^单帧 ([a-f0-9-]{36}) ((?:读屏|定位) .+)$/u.exec(input);
+    if (!match) return handle(ctx.llm, invocation);
+    const [, id, rawInput] = match;
+    if (pending.has(id)) return { kind: 'error', text: '请求重复。' };
+    const request = new AbortController();
+    pending.set(id, request);
+    try {
+      return await handle(ctx.llm, { rawInput, attachments: invocation.attachments,
+        signal: AbortSignal.any([request.signal, invocation.signal]) });
+    } finally {
+      pending.delete(id);
+    }
+  }
   ctx.commands.register({
     name: 'skydive',
     description: 'SkydiveKit 截图定位与读屏 · 只读，均会调用 DeepSeek',
     input: { hint: '定位 <目标> 或读屏 <问题>，附一张截图（最多两次模型调用）', attachments: true },
-    handler: invocation => invocation.rawInput.trim().startsWith('浏览器 ')
-      ? web ? web.execute(ctx.llm, invocation) :
-        { kind: 'error', text: '独立浏览器未开启，请按插件说明配置 SKYDIVEKIT_BROWSER。' }
-      : handle(ctx.llm, invocation),
+    handler: dispatch,
   });
 }

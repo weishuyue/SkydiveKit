@@ -839,7 +839,139 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
   }
 
 
-  function Panel({ submit, web }) {
+  const voiceBase = 'http://127.0.0.1:17653/';
+
+  function pcm16(samples) {
+    if (samples.length < 3200 || samples.length > 144000) throw Error('duration');
+    const data = new DataView(new ArrayBuffer(samples.length * 2));
+    samples.forEach((s, i) => data.setInt16(i * 2, Math.max(-32768, Math.min(32767, Math.round(s * 32768))), true));
+    return data.buffer;
+  }
+
+  // Only the temporary audio buffer goes to the local helper. No DSH
+  // command or attachment is created by dictation.
+  function dictate(update, complete) {
+    const cancel = new AbortController();
+    const { signal } = cancel;
+    let mic, recorder, context, timer, meter, closed = false;
+    const chunks = [];
+    function releaseMic() {
+      clearInterval(meter);
+      if (recorder?.state === 'recording') recorder.stop();
+      stopTracks(mic);
+      mic = null;
+    }
+    function stop() {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
+      cancel.abort();
+      releaseMic();
+      chunks.length = 0;
+      context?.close().catch(() => {});
+    }
+    function finish(message, text) {
+      if (closed) return;
+      stop();
+      complete(message, text);
+    }
+    function timeout(ms, message) {
+      clearTimeout(timer);
+      timer = setTimeout(() => finish(message), ms);
+    }
+    async function call(path, body) {
+      const response = await fetch(voiceBase + path, {
+        method: 'POST', signal, credentials: 'omit', redirect: 'error',
+        cache: 'no-store', referrerPolicy: 'no-referrer', body,
+        headers: { 'X-SkydiveKit': 'voice-v1', 'Content-Type': 'application/octet-stream' },
+      });
+      if (!response.ok) throw Error('helper unavailable');
+      return response.json();
+    }
+    function recognize() {
+      if (closed || recorder?.state !== 'recording') return;
+      timeout(15000, '本机识别超时，请重试。');
+      update('识别中');
+      releaseMic();
+    }
+    async function decode() {
+      if (closed) return;
+      try {
+        const encoded = await new Blob(chunks).arrayBuffer();
+        const audio = await context.decodeAudioData(encoded);
+        if (closed) return;
+        if (audio.sampleRate !== 16000) throw Error('sample rate');
+        const { text } = await call('transcribe', pcm16(audio.getChannelData(0)));
+        if (typeof text !== 'string' || !text.trim() || text.length > 500 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text)) {
+          return finish('未听清，原输入已保留。请再说一次。');
+        }
+        finish('已转写，请核对后再发送。', text.trim());
+      } catch {
+        finish('本机识别失败，请检查语音服务或改用键盘输入。');
+      }
+    }
+    async function start() {
+      if (location.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(location.hostname) ||
+          !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder || !window.AudioContext) {
+        return finish('语音输入需要本机 DSH Web 和支持录音的浏览器。');
+      }
+      timeout(3500, '本机语音服务未响应。');
+      try {
+        if ((await call('ready')).ready !== true) throw Error('not ready');
+      } catch {
+        return finish('请按插件说明启动本机 voice.py 服务，并核对 DSH 端口。');
+      }
+      if (closed) return;
+      if (document.hidden) return finish('页面已隐藏。');
+      update('等待麦克风');
+      timeout(15000, '麦克风授权超时，已取消。');
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 }, video: false });
+        if (closed) return stopTracks(stream);
+        if (document.hidden) {
+          stopTracks(stream);
+          return finish('页面已隐藏。');
+        }
+        mic = stream;
+        const [track] = stream.getAudioTracks();
+        if (!track || track.readyState !== 'live') throw Error('track');
+        track.addEventListener('ended', () => finish('麦克风已断开。'), { once: true });
+        context = new AudioContext({ sampleRate: 16000 });
+        await context.resume();
+        if (closed) return;
+        const analyser = context.createAnalyser();
+        context.createMediaStreamSource(mic).connect(analyser);
+        analyser.fftSize = 1024;
+        const samples = new Float32Array(analyser.fftSize);
+        recorder = new MediaRecorder(mic);
+        recorder.ondataavailable = event => { if (!closed && event.data.size) chunks.push(event.data); };
+        recorder.onstop = decode;
+        recorder.onerror = () => finish('录音失败。');
+        recorder.start();
+        update('正在听');
+        clearTimeout(timer);
+        timer = setTimeout(recognize, 8000);
+        let voiced = 0, quiet = 0;
+        meter = setInterval(() => {
+          analyser.getFloatTimeDomainData(samples);
+          const energy = samples.reduce((sum, n) => sum + n * n, 0) / samples.length;
+          if (energy > 0.012 ** 2) { voiced++; quiet = 0; }
+          else if (voiced >= 4 && ++quiet >= 16) recognize();
+        }, 50);
+      } catch {
+        finish('无法录音，请检查麦克风权限和浏览器设置。');
+      }
+    }
+    // Allow the owner to install its cancellation handle before any callback.
+    queueMicrotask(() => { if (!closed) void start(); });
+    return { stop, recognize };
+  }
+
+  function Panel({ submit, interrupt, web }) {
+    const voice = useRef(null);
+    const request = useRef(null);
+    const [listening, setListening] = useState('');
+    const [hint, setHint] = useState('');
     const video = useRef(null);
     const stream = useRef(null);
     const generation = useRef(0);
@@ -851,8 +983,41 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     const [frame, setFrame] = useState(null);
     const [result, setResult] = useState(null);
 
-    function release() {
+    function invalidate() {
       generation.current++;
+      voice.current?.stop();
+      voice.current = null;
+      if (request.current) {
+        void interrupt(request.current).catch(() => {});
+        request.current = null;
+      }
+    }
+    function cancelInput() {
+      invalidate();
+      setListening('');
+      setStage('review');
+      setResult(null);
+      setHint('已中断，保留原输入。已发出的模型请求可能仍会计费。');
+    }
+    function speak() {
+      if (!frame || voice.current || document.hidden) return;
+      invalidate();
+      const ticket = generation.current;
+      setStage('review');
+      setResult(null);
+      setConsent(false);
+      setHint('');
+      setListening('连接中');
+      voice.current = dictate(setListening, (message, text) => {
+        if (ticket !== generation.current) return;
+        voice.current = null;
+        setListening('');
+        setHint(message);
+        if (text) setTask(text);
+      });
+    }
+    function release() {
+      invalidate();
       observer.current?.();
       observer.current = null;
       stopTracks(stream.current);
@@ -861,6 +1026,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     }
     function reset(message) {
       release();
+      setListening('');
+      setHint('');
       setConsent(false);
       setWatch(null);
       setFrame(null);
@@ -870,11 +1037,20 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     useLayoutEffect(() => {
       const close = () => reset();
       const visibility = () => {
+        if (document.hidden && (voice.current || request.current)) cancelInput();
         if (document.hidden && observer.current) reset('页面已隐藏，已结束连续观察。');
       };
+      const escape = event => {
+        if (event.key === 'Escape' && (voice.current || request.current)) {
+          event.preventDefault();
+          cancelInput();
+        }
+      };
+      document.addEventListener('keydown', escape, true);
       document.addEventListener('visibilitychange', visibility);
       window.addEventListener('pagehide', close);
       return () => {
+        document.removeEventListener('keydown', escape, true);
         document.removeEventListener('visibilitychange', visibility);
         window.removeEventListener('pagehide', close);
         release();
@@ -960,19 +1136,24 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     }
 
     async function send(read = false) {
-      if (stage !== 'review' || !task.trim() || !frame) return;
+      if (stage !== 'review' || !task.trim() || !frame || voice.current || request.current) return;
+      request.current = crypto.randomUUID();
+      setHint('');
       const ticket = ++generation.current;
       setStage('sending');
       setResult(null);
       try {
-        const answer = await submit(task.trim(), frame.url.split(',')[1], read ? 'read' : undefined);
+        const answer = await submit(task.trim(), frame.url.split(',')[1], read ? 'read' : undefined, request.current);
         if (ticket !== generation.current) return;
         setResult(read ? { text: answer.text, error: answer.kind === 'error' } : suggestion(answer, frame));
       } catch {
         if (ticket === generation.current) setResult({ error: true,
           text: 'DSH 未返回结果。请确认会话已打开、模型已配置，或在对话中附图使用 /skydive。' });
       } finally {
-        if (ticket === generation.current) setStage('review');
+        if (ticket === generation.current) {
+          request.current = null;
+          setStage('review');
+        }
       }
     }
 
@@ -1017,9 +1198,18 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           stage === 'preview' && button('截取一帧并停止共享', freeze, true),
           button(active ? '停止观察并结束共享' : '停止共享', () => reset())),
         frame && h('small', null, frame.width + ' × ' + frame.height + ' px · 仅分析上图'),
-        h('label', null, frame ? '查找目标或输入读屏问题' : '查找目标', h('input', { value: task, maxLength: 500, disabled: pending || active,
+        h('label', null, frame ? '查找目标或输入读屏问题' : '查找目标', h('input', { value: task, maxLength: 500, disabled: pending || active || !!listening,
           placeholder: '例如，设计规范.pdf 左侧的复选框',
-          onChange: event => { setTask(event.target.value); setResult(null); setConsent(false); } })),
+          onChange: event => { setTask(event.target.value); setHint(''); setResult(null); setConsent(false); } })),
+        frame && h('div', { className: 'sdk-watch' },
+          h('div', { className: 'sdk-row' },
+            h('strong', null, listening || '本机中文语音'),
+            listening ? h('div', { className: 'sdk-row' },
+              listening === '正在听' && button('说完了', () => voice.current?.recognize(), true),
+              button('取消语音', cancelInput)) :
+              button(pending ? '打断并重新说' : '语音输入', speak)),
+          h('small', null, '点击才使用麦克风，最多 8 秒。音频交给本机 voice.py，核对文字后手动发送。按 Esc 中断。'),
+          hint && h('small', { 'aria-live': 'polite' }, hint)),
         stage === 'preview' && h('div', { className: 'sdk-watch' },
           h('strong', null, '连续观察'),
           h('small', null, '画面稳定后发送首帧，之后只在变化时发送。60 秒内最多 6 帧、12 次模型调用，可能计费。'),
@@ -1030,8 +1220,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           button('开始连续观察', observe, true, !consent || !task.trim())),
         result && h('div', { role: result.error ? 'alert' : 'status', className: 'sdk-message' }, active && !result.point ? '本帧未能确认目标，等待画面变化。' : result.text),
         frame && h('div', { className: 'sdk-row' },
-          button(pending ? '正在核对…' : '发送这一帧并定位', () => send(), true, pending || !task.trim()),
-          button('发送这一帧并提问', () => send(true), false, pending || !task.trim()),
+          button(pending ? '正在核对…' : '发送这一帧并定位', () => send(), true, pending || !!listening || !task.trim()),
+          button('发送这一帧并提问', () => send(true), false, pending || !!listening || !task.trim()),
           button(pending ? '清除并忽略结果' : '丢弃截图', () => reset())),
         h('small', { className: 'sdk-note' }, active
           ? '正在自动发送关键帧。隐藏页面或关闭侧栏会停止观察，已发送的请求无法撤回。'
@@ -1040,9 +1230,9 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           : '仅在确认发送后上传截图。切换或关闭侧栏标签会清除预览。请避开敏感信息。')));
   }
 
-  function Body({ useTabInfo, sessionKey, submit, web }) {
+  function Body({ useTabInfo, sessionKey, submit, interrupt, web }) {
     const { tab } = useTabInfo();
-    return tab.visible ? h(Panel, { key: sessionKey, submit, web }) : null;
+    return tab.visible ? h(Panel, { key: sessionKey, submit, interrupt, web }) : null;
   }
 
   function apply(ctx) {
@@ -1061,9 +1251,13 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           if (!response.ok || !response.value?.result) throw Error('DSH command unavailable');
           return response.value.result;
         },
-        async submit(task, data, previous) {
+        interrupt(id) {
+          return ctx.remote.commands.execute(sessionId, '/skydive 中断 ' + id, []);
+        },
+        async submit(task, data, previous, id) {
           const mode = previous === 'read' ? '读屏' : previous === 'plan' ? '多步' : previous === 'demo' ? '演练' : previous ? '观察 ' + previous : '定位';
-          const response = await ctx.remote.commands.execute(sessionId, '/skydive ' + mode + ' ' + task,
+          const prefix = id ? '单帧 ' + id + ' ' : '';
+          const response = await ctx.remote.commands.execute(sessionId, '/skydive ' + prefix + mode + ' ' + task,
             [{ type: 'image', mediaType: 'image/png', data }]);
           if (!response.ok || !response.value?.result) throw new Error('DSH command unavailable');
           return response.value.result;
@@ -1071,5 +1265,5 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }),
     }, Body)));
   }
-  return { createArchiveRun, readChoice, createReview, readLabPoint, verified, createObserver, changed, inject: ['slots', 'sidebarRightTabs', 'remote', 'remote.commands'], apply };
+  return { dictate, pcm16, createArchiveRun, readChoice, createReview, readLabPoint, verified, createObserver, changed, inject: ['slots', 'sidebarRightTabs', 'remote', 'remote.commands'], apply };
 } });

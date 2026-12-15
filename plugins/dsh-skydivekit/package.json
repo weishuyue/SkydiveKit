@@ -1,7 +1,7 @@
 {
   "name": "dsh-skydivekit",
-  "version": "0.10.0",
-  "description": "DSH 截图问答、窗口定位、连续观察、多步模拟归档和独立浏览器演练。Window grounding and a browser lab for DeepSeek Harness.",
+  "version": "0.11.0",
+  "description": "DSH 本地中文语音输入、截图问答、窗口定位、连续观察、多步模拟归档和独立浏览器演练。Window grounding and a browser lab for DeepSeek Harness.",
   "type": "module",
   "main": "index.js",
   "files": [
@@ -17,6 +17,7 @@
     "web.js",
     "cordis.patch.yml",
     "icon.svg",
+    "voice.py",
     "client.js"
   ],
   "icon": "icon.svg",

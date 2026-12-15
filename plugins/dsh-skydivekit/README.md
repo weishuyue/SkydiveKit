@@ -2,6 +2,27 @@
 
 在 DSH Web 右侧栏选择窗口，找到目标控件。默认只在本机预览，不录音、不操作鼠标键盘。选择单帧定位，或另行授权自动发送关键帧。两种模式都会调用已配置的 DeepSeek 服务，可能计费。
 
+## 本地中文语音 · v0.11
+
+在 DSH Web 里选择窗口，点 **截取一帧并停止共享**。启动下面的本机服务后，点 **语音输入** 并允许麦克风，说“第一行的文件名是什么”。停顿约 0.8 秒后结束，或点 **说完了**，每段最多 8 秒。检查输入框中的文字，再点 **发送这一帧并提问** 或 **发送这一帧并定位**。只有这一步会通过 DSH 发送截图和文字，可能计费。
+
+等待答案时点 **打断并重新说**，或按 Esc 取消。侧栏立即忽略旧答案，并尝试通知宿主中断旧的单帧请求。已发送的请求仍可能计费。切到后台、收起侧栏或丢弃截图会停止语音输入。转写失败或取消会保留原输入。此版本按次录音，连续观察不使用麦克风。
+
+### 本机语音服务
+
+此项可选。使用本机 Chrome 和本机 DSH Web。在仓库根目录用独立的 Python 环境安装依赖并预取多语言模型。需要首次下载，已有缓存可跳过。也可用 `--model` 指定自己的本地 faster-whisper 目录。
+
+```sh
+python3 -m venv .local/voice-env
+.local/voice-env/bin/python -m pip install faster-whisper==1.2.1
+.local/voice-env/bin/python -c 'from faster_whisper import WhisperModel; WhisperModel("tiny", device="cpu", compute_type="int8")'
+.local/voice-env/bin/python plugins/dsh-skydivekit/voice.py --origin http://127.0.0.1:8765
+```
+
+将示例地址改成浏览器地址栏中实际的 DSH 来源，只保留协议、主机和端口，不含路径、问号、令牌或末尾斜杠。使用 localhost 打开 DSH 时也要照写 localhost。安装包内的 voice.py 可以单独运行。看到 `SkydiveKit voice ready` 后保持终端打开，结束时按 Ctrl+C。
+
+服务只在 127.0.0.1 的 17653 端口监听。只在可信本机运行，若端口被其他程序占用，请先解决冲突。插件发送单声道 16 kHz PCM 到本机服务，服务使用缓存模型，不写录音文件。转写不会自动进入 DSH 会话。识别可能有误，请避免口述隐私信息。未启动服务时仍可键盘输入。
+
 ## 截图问答 · v0.10
 
 选择窗口，点 **截取一帧并停止共享**，在输入框写下问题，例如“下一班车几点出发？只回答时刻”。核对画面后点 **发送这一帧并提问**。也可以在 DSH 对话中附上一张截图，输入 `/skydive 读屏 下一班车几点出发？`。
@@ -178,6 +199,8 @@ node tests/dsh-smoke.mjs --packed --ui --form
 若已在本地安全配置 DEEPSEEK_API_KEY，运行 `node tests/dsh-smoke.mjs --live` 可另行验证两个合成图用例，最多四次模型调用，可能计费。改用 `--live-dense` 可运行 24 像素组的六个用例，最多十二次模型调用。用 `--ui --live` 单独测试侧栏的六项真实定位，最多十二次模型调用。用 `--ui --watch --live` 运行连续观察，合成按钮先移动再消失，正常发送三帧，每轮最多十二次模型调用。`--ui --lab --live` 使用 DeepSeek 对两张合成收件箱图片分别定位，自动测试会点击确认，最多四次模型调用。`--ui --archive --live` 运行多步归档，脚本代替用户逐步确认，正常两次规划、最多四次计费调用，不会自动重试。不要把真实密钥写入仓库。发布前另行确认包名、目标市场的收录要求和兼容版本。
 
 ## English
+
+Optional Mandarin dictation uses the bundled voice.py helper and a locally cached faster-whisper model. Start it with your exact local DSH origin as shown above. After freezing a frame, choose 语音输入. Review the transcript before sending. Esc cancels dictation or dismisses an in-flight answer. The microphone stays off during screen sharing.
 
 Use 表单填写 to fill a trusted offline example and check the result without submitting it. Enter up to six field=value pairs separated by semicolons. Local mode uses exact labels. DeepSeek can map aliases to field IDs in one request. The first screenshot may show prefilled values. Use synthetic data only.
 

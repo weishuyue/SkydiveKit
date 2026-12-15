@@ -1,5 +1,38 @@
 # DSH 插件验证记录
 
+## v0.11 本地中文语音和单帧中断 · 2026 年 12 月 16 日
+
+[本机配置和操作](../plugins/dsh-skydivekit/README.md#本地中文语音--v011) · [真实回答截图](results/dsh-voice.png) · [浏览器测试](../tests/dsh-voice-ui.mjs) · [取消测试](../tests/dsh-voice.test.mjs) · [语音服务测试](../tests/dsh-voice-service.py)
+
+在 macOS 临时 DSH Web 0.2.2-rc.5 安装 v0.11.0。独立 Chrome 打开虚构文件列表，使用 Web Audio 将测试 WAV 送入虚拟麦克风。录音、停顿检测、音频解码和本机识别均运行实际代码。识别服务使用 faster-whisper 1.2.1、缓存的多语言 tiny 模型和 CPU int8。未打开电脑的物理麦克风。
+
+| 阶段 | 观察结果 |
+| --- | --- |
+| 本机听写 | 从点击语音输入到回填“第一行的文件名是什么”共 3.872 秒，包括播放、等候停顿和转写 |
+| 发送前 | 音轨已结束，文字可编辑，尚未显示模型结果 |
+| 手动确认 | 测试脚本代点“发送这一帧并提问”，一次 DeepSeek Flash 调用返回“年度规划.pdf”，没有定位标记 |
+| 撤销 | 拒绝授权、授权迟到、Esc、收起侧栏均未遗留活动音轨。取消后返回的模拟转写没有覆盖新问题 |
+| 并发 | 使用延迟的模拟模型流，分别发送两条提问，中断第一条后只有第二条返回答案。插件卸载会中断未完成的请求 |
+
+这次只验证了一个合成普通话问题。未测试真实麦克风、口音、环境噪声、实时双向通话或服务商停止计费。单帧请求会尝试中断宿主调用，界面同时忽略旧结果。连续观察仍然使用原有的手动停止流程。旧版本的十条连续任务另跑了本地快速测试，10/10 通过。
+
+### 复现语音测试
+
+先按插件说明准备本机 Python 环境和缓存模型，确保 PATH、NODE_PATH 和 CHROME_PATH 能找到 DSH、Playwright 和 Chrome。测试自行启动和关闭临时语音服务，请让 17653 端口保持空闲。以下生成例子需要 macOS 的 Tingting 语音和 ffmpeg，其他平台可通过 SKYDIVEKIT_VOICE_WAV 提供同一句普通话的 16 kHz 单声道 WAV 文件。
+
+```sh
+mkdir -p .local
+npm pack ./plugins/dsh-skydivekit --ignore-scripts --pack-destination .local
+say -v Tingting -r 165 -o .local/question11.aiff '第一行的文件名是什么？'
+ffmpeg -v error -i .local/question11.aiff -ar 16000 -ac 1 -c:a pcm_s16le .local/question11.wav
+export SKYDIVEKIT_VOICE_PYTHON="$PWD/.local/voice-env/bin/python"
+"$SKYDIVEKIT_VOICE_PYTHON" -B tests/dsh-voice-service.py -v
+node --test tests/dsh-*.test.mjs
+node tests/dsh-smoke.mjs --packed --ui --voice --preview
+```
+
+本机测试只验证转写与取消。已通过环境配置 DEEPSEEK_API_KEY 且接受一次可能计费的模型调用时，可用 `node tests/dsh-smoke.mjs --packed --ui --voice --live --preview` 验证真实回答，截图写入 .local/dsh-voice.png。
+
 ## v0.10 截图问答和中文连续任务 · 2026 年 12 月 16 日
 
 [侧栏实测截图](results/dsh-read.png) · [逐条记录](results/dsh-journey-v1.json) · [测试页](../tests/fixtures/journey.html) · [离线评分器](../tests/journey-score.mjs)
