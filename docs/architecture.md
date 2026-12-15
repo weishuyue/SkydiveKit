@@ -1,0 +1,79 @@
+# From a screenshot to one approved action
+
+[OpenAI describes Skydive](https://openai.com/index/meet-skydive/) as a continuous video and voice interface. SkydiveKit examines what can be validated at the boundary between seeing a target and acting on it. It uses a narrower observation model so that every decision can be inspected.
+
+## Two different experiments
+
+The **playground** runs entirely in a browser. Its observer knows the simulated inbox state. A pending send binds the recipient, draft and view revision. Even switching from Maya to Noah and back invalidates that revision. Interruption cancels scheduled steps. Replay reads the trace without calling the action executor. JSON exports include the fictional inbox, drafts and commands.
+
+The **desktop** works with pixels. A Rust controller owns the original frame and the proposed action. The renderer cannot replace the action when approving it.
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant R as Rust controller
+    participant W as Foreground window
+    participant P as Parser or selected vision provider
+    U->>R: Capture in 3 seconds
+    R->>W: Read visible client pixels
+    R-->>U: Local preview + ticket
+    U->>R: Request one proposal
+    R->>P: Task (and image for vision)
+    P-->>R: One structured action
+    R-->>U: Validated action and target
+    U->>R: Approve ticket once
+    R->>W: Compare identity, geometry and pixels again
+    alt Target still valid
+        R->>W: Dispatch one input batch
+    else Target changed, expired or cancelled
+        R-->>U: Discard and recapture
+    end
+```
+
+### Desktop boundaries
+
+- [Controller](../src-tauri/src/lib.rs) assigns a new ticket for each capture. Stop and recapture invalidate older work. A model result cannot arm a different ticket. A ticket expires 120 seconds after capture, including model time. Each dispatch attempt consumes it, even on error.
+- [Vision](../src-tauri/src/vision.rs) asks for one tagged JSON action. Ollama uses a 0–1000 grid mapped into the image. OpenAI uses source pixels. Unknown fields, tool calls, incomplete output and out-of-range values fail validation. The app does not give either provider tools to run commands.
+- [Windows](../src-tauri/src/desktop/win.rs) reads the visible part of the foreground client area on one monitor, respecting physical pixel coordinates. It compares the window handle, process, title, rectangle and RGB pixels, checks for covering windows and checks input focus before sending events. It does not use the clipboard.
+- [Drift check](../src-tauri/src/desktop.rs) rejects any pixel change within 24 pixels on each axis of a click or scroll target. Elsewhere it tolerates a single changed bounding box no larger than 3 × 40 pixels to accommodate a blinking caret. That exception applies to the whole image for keyboard input.
+- The action set is a left click, a single line of up to 512 characters, Tab, Enter, Escape, Backspace, arrow keys, or a vertical scroll at the center. A model can also return a message and stop. No action follows automatically.
+
+### Limits and privacy
+
+A screenshot can contain confidential information, overlapping content or malicious instructions. Keep private windows closed. Do not test on real transactions, terminals, credentials or privileged apps. The app checks the shape of an action, not its meaning. A model can still propose a wrong or harmful click or type arbitrary text. Read the proposal.
+
+A fast screen change between the last check and Windows input remains possible. Similar pixels can hide a change of meaning or focus. Animation, a moving clock or a hover effect can also cause false rejections. Hold Esc through a countdown to cancel. A dispatch already handed to Windows cannot be recalled. A successful dispatch means Windows accepted the events. Verify the outcome yourself.
+
+The desktop app holds a preview in memory. Expiry prevents use. Discard, stop, recapture or close the app to release the frame. It has no screenshot archive or analytics service. The bundled renderer has no browser network access to model endpoints. Rust makes those requests. The browser playground's optional voice recognition is a separate browser-managed service.
+
+- **Local commands** require no model service.
+- **Ollama** must be a trusted local server. The adapter checks vision support and rejects reported remote models. For additional isolation set [OLLAMA_NO_CLOUD=1](https://docs.ollama.com/faq) in the server environment and restart Ollama.
+- **OpenAI** receives the preview and task when requested. The client sets `store: false`. This does not override the provider's data policies. Keys stay in the Rust process environment. Stopping a request cannot retract data already sent.
+
+## Reproducible checks
+
+| Failure scenario | Expected result | Test |
+| --- | --- | --- |
+| Change recipient before approval | No simulated messages sent | [Playground](../tests/playground.mjs) |
+| Review fresh draft and replay | One simulated send, exported trace unchanged | [Playground](../tests/playground.mjs) |
+| Edit a cloud task after consent | Consent clears before requesting a new proposal | [Desktop renderer](../tests/desktop.mjs) |
+| Stop while a model request is pending | Late result cannot arm a new approval | [Controller](../src-tauri/src/lib.rs) |
+| Expire during the final countdown | Reject without dispatch | [Controller](../src-tauri/src/lib.rs) |
+| Change one pixel near a click | Reject even if the rest of the image matches | [Pixel checks](../src-tauri/src/desktop.rs) |
+| Encode, crop and decode a synthetic Windows bitmap | Preserve RGB order and dimensions | [Windows test](../src-tauri/src/desktop/win.rs) |
+
+The [build](../.github/workflows/check.yml) also launches the packaged application with `--smoke-test`. This mode hides the window and exits after the desktop JavaScript reaches Rust over IPC. It does not contact a model or interact with a live target.
+
+### Related projects
+
+The comparison below uses public project documentation reviewed on 2026-12-15. It describes stated scopes. It does not score performance.
+
+| Project | Useful reference |
+| --- | --- |
+| [OpenSky](https://github.com/saadkamal/opensky) | Cross-platform voice and text control, offline commands and latency reporting |
+| [OpenDive](https://github.com/BOT-HARI-01/opendive) | Electron desktop controller and a virtual mode |
+| [OpenSkydive](https://github.com/nafisfaysal/OpenSkydive) | macOS agent and discussion of how the screen can change during inference |
+| [localdive](https://github.com/EschatiaLabs/localdive) | Local components for speech, grounding and computer use |
+| SkydiveKit | Reproduce a stale approval in a browser and inspect a single-window Rust implementation |
+
+A fair comparison would run the same model, task fixtures and machines. Measure successful completion, wrong-target actions, false rejections and time from observation to dispatch separately. Include operator review time and publish failed cases alongside successes.

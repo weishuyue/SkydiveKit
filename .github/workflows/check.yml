@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: windows-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   desktop:
     runs-on: windows-latest
@@ -18,10 +18,10 @@ jobs:
       run:
         working-directory: src-tauri
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Toolchain
         run: rustup default stable-msvc
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry
@@ -30,21 +30,33 @@ jobs:
           key: win-x64-v1-${{ hashFiles('src-tauri/Cargo.toml', 'src-tauri/Cargo.lock') }}
       - name: Unit and Windows driver tests
         run: cargo test --no-default-features --lib
+      - uses: actions/upload-artifact@v6
+        with:
+          name: resolved-dependencies
+          path: src-tauri/Cargo.lock
       - name: Compile desktop preview
-        run: cargo build --release
-      - uses: actions/upload-artifact@v4
+        run: cargo build --release --locked
+      - name: Verify packaged WebView and local IPC
+        run: |
+          $app = Start-Process -FilePath .\target\release\skydivekit.exe -ArgumentList '--smoke-test' -WindowStyle Hidden -PassThru
+          if (-not $app.WaitForExit(45000)) { $app.Kill(); throw 'Desktop startup timed out' }
+          if ($app.ExitCode -ne 0) { throw "Startup failed with code $($app.ExitCode)" }
+      - uses: actions/upload-artifact@v6
         with:
           name: SkydiveKit-windows-x64
           path: src-tauri/target/release/skydivekit.exe
           if-no-files-found: error
   playground:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - run: npm install --no-save --ignore-scripts playwright@1.56.1
-      - run: npx playwright install --with-deps chromium
-      - run: node tests/playground.mjs
+      - name: Test offline playground and desktop UI
+        run: |
+          export CHROME_PATH="$(command -v google-chrome)"
+          node tests/playground.mjs
+          node tests/desktop.mjs

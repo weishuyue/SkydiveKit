@@ -1,0 +1,53 @@
+# SkydiveKit
+
+**受 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 启发的独立开源电脑操作实验，使用 Rust + Tauri 构建。**
+
+[在线体验](https://weishuyue.github.io/SkydiveKit/) · [English](README.md) · [Windows 构建](https://github.com/weishuyue/SkydiveKit/actions/workflows/check.yml) · [技术说明](docs/architecture.md) · [MIT](LICENSE)
+
+你刚看完发给 Maya 的回复，点下批准前，窗口已经切到了 Noah。电脑助手还应该执行刚才的操作吗？SkydiveKit 把这个容易忽略的问题做成了一个可以亲手验证的实验。
+
+[![SkydiveKit 模拟收件箱、动作轨迹与发送前确认](docs/playground.png)](https://weishuyue.github.io/SkydiveKit/)
+
+## 20 秒体验一次过期审批
+
+1. 打开[在线实验台](https://weishuyue.github.io/SkydiveKit/)，点右上角 **中文**，再点 **运行示例**。助手会为 Maya 起草回复。
+2. 等待确认时，点 **切换收件人测试**。当前邮件变成 Noah 的，审批卡仍写着 Maya。
+3. 点 **批准发送**，你会看到 **过期操作已拦截**。没有邮件送出。
+4. 点 **重新审核原邮件**，核对后可批准一次。回放只读，导出的 JSON 包含输入和模拟邮箱快照。
+
+试试 `搜索发票`、`回复 Maya：周五就用这个版本吧！`、`归档简报`。运行中按 Esc 或输入新指令就能打断操作。也可以[下载源码](https://github.com/weishuyue/SkydiveKit/archive/refs/heads/main.zip)，解压后双击 `playground/index.html`，无需模型、密钥或构建工具。
+
+实验台使用虚构邮件和中英文规则解析，不会读取真实桌面或发送邮件。语音听写需要浏览器支持，音频可能交给浏览器的语音服务处理，识别后仍需手动运行。请勿在实验台或导出记录中填写隐私信息。
+
+## Windows 真机版
+
+**真机版能向前台应用输入内容。** 请先用空白记事本测试。避开终端、密码、支付、管理员窗口和真实通信软件。一次点击或回车就可能提交表单。
+
+从 [Windows preview](https://github.com/weishuyue/SkydiveKit/actions/workflows/check.yml) 中成功的构建页面下载 **Artifacts → SkydiveKit-windows-x64**，解压后运行 `skydivekit.exe`。下载构建产物可能需要登录 GitHub。预览版尚未签名，需要 WebView2。
+
+从源码运行请先准备 [Tauri 的 Windows 开发环境](https://v2.tauri.app/start/prerequisites/)，包括 Rust stable MSVC、微软 C++ 构建工具和 WebView2。前端是静态文件。
+
+```powershell
+git clone https://github.com/weishuyue/SkydiveKit.git
+cd SkydiveKit/src-tauri
+cargo run --release
+```
+
+1. 选择 **本地指令**，点 **3 秒后截取窗口**，把空白记事本切到前台。应用会返回，只在本地预览可见窗口客户区。
+2. 核对截图，输入 `输入 你好，SkydiveKit！`，点 **预览动作**。也可以直接在截图上点选位置，或输入 `按键 tab`、`滚动 下`。
+3. 点 **仅批准一次**，在 3 秒内切回同一窗口。倒计时内按住 Esc 可取消。执行前会再核对窗口、位置和像素。
+4. 自行确认结果，下一步需要重新截图。想验证拦截机制，可以在截图后移动记事本窗口再批准。
+
+| 控制方式 | 数据去向 | 如何启用 |
+| --- | --- | --- |
+| 本地指令 | Rust 解析单条明确指令，截图留在应用中 | 默认可用 |
+| Ollama | 当前截图和任务发往本机 `127.0.0.1:11434` | 安装 [Ollama](https://ollama.com/)，运行 `ollama pull qwen3-vl:4b`，使用已下载的视觉模型 |
+| OpenAI | 每次勾选同意后，才将截图和指令发往 Responses API | 在启动应用的环境中设置 `OPENAI_API_KEY`，选择账号有权限的视觉模型，可能产生费用 |
+
+模型每次只建议一个动作，Rust 校验坐标、按键、文本和一次性审批。截图在 120 秒后不可用于执行。若输入只完成了一部分，应用不会自动重试。窗口重验和系统输入之间仍有时间差，详细限制见[技术说明](docs/architecture.md)。
+
+## 和官方 Skydive 的关系
+
+[OpenAI 发布说明](https://openai.com/index/meet-skydive/)介绍了持续桌面视频、流式语音、执行中纠偏与实时安全审查，[系统卡](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive)说明底层使用 GPT-6.1 Terra。当前项目使用逐帧截图和逐步确认。语音听写与轨迹回放在模拟实验台中提供，Windows 真机端使用文字指令。
+
+这是社区独立实现，与 OpenAI 无隶属关系，未包含官方源码、模型权重或内部流式接口。暂未完成与其他项目的同条件速度或成功率对测。[测试命令](README.md#run-the-tests) · [如何贡献](CONTRIBUTING.md)

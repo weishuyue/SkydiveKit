@@ -87,6 +87,10 @@ impl Controller {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
     pub fn cancel(&self) {self.lock().clear()}
+    pub fn cancel_if_current(&self,id:u64){
+        let mut s=self.lock();
+        if s.generation==id {s.clear()}
+    }
     pub fn current(&self,id:u64)->Result<(),String>{self.lock().current(id)}
     pub fn start(&self)->u64{
         let mut s=self.lock();
@@ -178,6 +182,15 @@ mod tests {
         let c=Controller::default();let id=review(&c);c.approve(id).unwrap();
         c.cancel();
         assert!(c.commit::<()>(id,|_|panic!("must never dispatch")).is_err());
+    }
+    #[test]
+    fn expired_request_cleanup_cannot_discard_a_newer_frame(){
+        let c=Controller::default();
+        let old=preview(&c); let new=preview(&c);
+        c.cancel_if_current(old);
+        assert!(c.plan(new).is_ok());
+        c.cancel_if_current(new);
+        assert!(c.current(new).is_err());
     }
     #[test]
     fn expiry_is_checked_again_at_dispatch(){

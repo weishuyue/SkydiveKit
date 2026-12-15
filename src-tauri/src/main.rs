@@ -21,6 +21,15 @@ fn stop(control: State<'_, Controller>) {
     control.cancel();
 }
 
+// In smoke-test mode the hidden WebView must render the real packaged page
+// and reach the Rust bridge. Never capture, contact a provider or send input.
+#[tauri::command]
+fn desktop_ready(app:tauri::AppHandle) {
+    if std::env::args().any(|v|v=="--smoke-test") {
+        app.exit(0);
+    }
+}
+
 async fn switch_window(control: &Controller, id: u64) -> Result<(),String> {
     let end=Instant::now()+Duration::from_secs(3);
     while Instant::now()<end {
@@ -39,14 +48,15 @@ fn restore(window:&WebviewWindow){
 #[tauri::command]
 async fn capture_window(window: WebviewWindow, control: State<'_,Controller>) -> Result<Preview,String> {
     let id=control.start();
-    window.minimize().map_err(|e|e.to_string())?;
     let result=async {
+        window.minimize().map_err(|e|e.to_string())?;
         switch_window(&control,id).await?;
         let frame=Arc::new(desktop::capture()?);
         let view=Preview{id,title:frame.title.clone(),width:frame.width,height:frame.height,png:STANDARD.encode(&frame.png)};
         control.preview(id,frame)?;
         Ok(view)
     }.await;
+    if result.is_err() {control.cancel_if_current(id);}
     restore(&window);
     result
 }
@@ -79,22 +89,29 @@ async fn suggest(
 #[tauri::command]
 async fn approve(window: WebviewWindow,control:State<'_,Controller>,id:u64)->Result<(),String>{
     let action=control.approve(id)?;
-    window.minimize().map_err(|e|e.to_string())?;
     let result=async {
+        window.minimize().map_err(|e|e.to_string())?;
         switch_window(&control,id).await?;
         control.commit(id,|frame|desktop::execute(frame,&action))?;
         // Allow Windows to deliver the queued input before returning focus.
         sleep(Duration::from_millis(450)).await;
         Ok(())
     }.await;
+    if result.is_err() {control.cancel_if_current(id);}
     restore(&window);
     result
 }
 
 fn main(){
+    let mut context=tauri::generate_context!();
+    if std::env::args().any(|v|v=="--smoke-test") {
+        for window in &mut context.config_mut().app.windows {
+            window.visible=false;
+        }
+    }
     tauri::Builder::default()
         .manage(Controller::default())
-        .invoke_handler(tauri::generate_handler![capture_window,suggest,approve,stop])
-        .run(tauri::generate_context!())
+        .invoke_handler(tauri::generate_handler![capture_window,suggest,approve,stop,desktop_ready])
+        .run(context)
         .expect("Unable to start SkydiveKit");
 }
