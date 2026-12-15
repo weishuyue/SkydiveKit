@@ -2,11 +2,15 @@
 
 **受 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 启发的独立开源电脑操作实验，使用 Rust + Tauri 构建。**
 
-[在线体验](https://weishuyue.github.io/SkydiveKit/) · [English](README.md) · [Windows 构建](https://github.com/weishuyue/SkydiveKit/actions/workflows/check.yml) · [验证记录](docs/validation.zh-CN.md) · [技术说明](docs/architecture.md) · [MIT](LICENSE)
+[**下载 Windows x64 预览版**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.2.1/SkydiveKit-0.2.1-windows-x64.zip) · [校验值](https://github.com/weishuyue/SkydiveKit/releases/download/v0.2.1/SHA256SUMS.txt) · [快速上手](docs/quickstart.zh-CN.md) · [Harness 插件](plugins/dsh-plugin-skydivekit/README.md#中文) · [免安装模拟体验](https://weishuyue.github.io/SkydiveKit/) · [English](README.md)
 
-你刚看完发给 Maya 的回复，点下批准前，窗口已经切到了 Noah。电脑助手还应该执行刚才的操作吗？SkydiveKit 把这个容易忽略的问题做成了一个可以亲手验证的实验。
+**把网页里的取件码写进记事本，怎么知道它写对了？** 在 v0.2.1 里，从客户端或 DeepSeek Harness 发起一次模拟包裹查询。本机批准后，DeepSeek Flash 每次看一帧，自行提出下一步。本地程序把目标包裹、网页展示的取件码和记事本实际文字逐一比对，匹配后才返回结果。
 
-[![SkydiveKit 模拟收件箱、动作轨迹与发送前确认](docs/playground.png)](https://weishuyue.github.io/SkydiveKit/)
+[![同一个模拟任务的两次 Windows 真机实测，正常完成时回读 YDH49R，外部鼠标介入后停止](docs/results/desktop-021-zh.png)](docs/desktop-021.md)
+
+**同一任务，两次实测。** A 用了 5 个动作、6 次请求和 19.52 秒。B 在第一轮请求期间由独立测试程序模拟鼠标移动，记事本保持空白。另一次固定动作错目标测试中，两处编辑框均未写入。[完整记录，含准备失败](docs/desktop-021.md) · [JSON](docs/results/desktop-021.json) · [构建方法](docs/release-021.md) · [维护路线](docs/maintenance.md) · [参与贡献](CONTRIBUTING.md)
+
+完整解压后打开 `skydivekit.exe` → **多步任务**。仅支持独立无痕测试页和新建的测试文档，不能指定私人应用。需要 Chrome、WebView2、记事本和至少 1560 × 870 像素的可用工作区。批准后会发送测试窗口裁剪图并产生真实输入，每轮最多 8 次可能计费的请求。移动鼠标或按 Esc 可停止后续动作。没有密钥可体验下方的模拟收件箱。
 
 ## 20 秒体验一次过期审批
 
@@ -19,7 +23,7 @@
 
 实验台使用虚构邮件和中英文规则解析，不会读取真实桌面或发送邮件。语音听写需要浏览器支持，音频可能交给浏览器的语音服务处理，识别后仍需手动运行。请勿在实验台或导出记录中填写隐私信息。
 
-## v0.2 跨窗口任务实验
+## 早期版本 · v0.2.0 命令行实验
 
 > 请在网页查找包裹 NP-279 的取件码，只把取件码写入空白记事本。
 
@@ -27,9 +31,9 @@
 
 这是独立的 Windows x64 命令行实验，需要 Python、Node.js、Chrome 和最右侧的 1920 × 1080 屏幕。可[下载实验包](https://github.com/weishuyue/SkydiveKit/releases/tag/v0.2.0-lab.1)，按[中文说明](docs/mission.zh-CN.md)启动。仅授权查询模拟包裹和向新测试文档写入已核验的结果，键鼠介入即停止。
 
-## Windows 真机版
+## v0.1 单步审批版
 
-[**下载 Windows x64 便携版**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-windows-x64.zip) · [SHA-256 校验值](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [离线实验台](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-playground.zip)
+[**旧版 v0.1 Windows x64**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-windows-x64.zip) · [SHA-256 校验值](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [离线实验台](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-playground.zip)
 
 ![DeepSeek Flash 实时提议动作，Windows 记事本执行并逐步回读](docs/notepad-deepseek.gif)
 
@@ -70,7 +74,7 @@ cargo run --release
 
 ## 和官方 Skydive 的关系
 
-[OpenAI 发布说明](https://openai.com/index/meet-skydive/)介绍了持续桌面视频、流式语音、执行中纠偏与实时安全审查，[系统卡](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive)说明底层使用 GPT-6.1 Terra。当前项目使用逐帧截图和逐步确认。语音听写与轨迹回放在模拟实验台中提供，Windows 真机端使用文字指令。
+[OpenAI 发布说明](https://openai.com/index/meet-skydive/)介绍了持续桌面视频、流式语音、执行中纠偏与实时安全审查，[系统卡](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive)说明底层使用 GPT-6.1 Terra。本项目使用逐帧截图。单步模式逐次审批，多步模式按单次限定任务授权。语音听写与轨迹回放在模拟实验台中提供，Windows 真机端使用文字指令。
 
 这是社区独立实现，与 OpenAI 无隶属关系，未包含官方源码、模型权重或内部流式接口。暂未完成与其他项目的同条件速度或成功率对测。
 

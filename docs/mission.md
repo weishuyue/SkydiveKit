@@ -1,5 +1,7 @@
 # One goal across two Windows apps
 
+> This page records the earlier v0.2.0 command-line lab. See the [v0.2.1 Windows app and Harness guide](quickstart.md) for the current display requirements and portable runtime.
+
 [简体中文](mission.zh-CN.md) · [Trial records](results/mission.json) · [Single-step desktop preview](../README.md#windows-preview)
 
 This v0.2 experiment runs separately from the v0.1 desktop preview. It combines a Rust planner, a Python Windows supervisor and an offline Playwright page. The ordinary Tauri path still asks for approval on each action. The lab authorizes a short session in two disposable windows only.

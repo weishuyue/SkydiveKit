@@ -1,0 +1,30 @@
+SkydiveKit 0.2.1  |  Windows x64  |  Independent community preview
+
+Verify the archive with the SHA256SUMS.txt from the release. Extract the whole
+folder. Keep bin, runtime, docs and scripts next to skydivekit.exe.
+
+Read the notices below, then open skydivekit.exe. Select Task lab. Use a
+dedicated display with at least 1560 x 870 available pixels. Set a DeepSeek
+key locally. Approve one synthetic lookup. Keep your hands off the mouse and
+keyboard until the result appears. Escape or other input stops further action.
+Live requests may be billed. Run only with empty disposable windows.
+
+中文  请核对发行包 SHA-256，完整解压，阅读下方许可说明，打开 skydivekit.exe。
+选择多步任务，准备可用区域至少 1560 × 870 像素的测试屏幕，配置 DeepSeek 密钥。
+只在隔离环境中批准模拟任务。每次最多 8 次计费请求。按 Esc 或操作键鼠可中止。
+操作指南见 docs/quickstart.zh-CN.md。插件安装说明见 docs/harness.md。
+
+Guides      docs/quickstart.md and docs/quickstart.zh-CN.md
+Plugin      docs/harness.md and scripts/harness-web.ps1
+Licenses    LICENSE, THIRD-PARTY-NOTICES.txt,
+            SUPPLEMENTAL-NOTICES.txt, SUPPLEMENTAL-SOURCES.txt,
+            CPYTHON-COMPONENT-NOTICES.txt, CPYTHON-EXTRA-NOTICES.txt,
+            runtime/SOURCES.json, runtime/python/LICENSE.txt and component licenses
+
+The included Windows runtime contains Microsoft Distributable Code. Before
+using or redistributing this package, read and agree to the Additional
+Conditions for this Windows binary build in runtime/python/LICENSE.txt.
+If you do not agree, do not use or redistribute the included runtime.
+使用或再次分发本包前，请阅读并接受 runtime/python/LICENSE.txt 中针对 Windows
+二进制版本的 Additional Conditions。不同意时请勿使用或分发附带的运行时。
+Source and updates  https://github.com/weishuyue/SkydiveKit

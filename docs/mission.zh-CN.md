@@ -1,5 +1,7 @@
 # 一句指令，跨两个 Windows 窗口
 
+> 本文记录早期 v0.2.0 命令行实验。当前屏幕要求与便携版运行说明见 [v0.2.1 客户端及插件指南](quickstart.zh-CN.md)。
+
 [English](mission.md) · [逐次实测数据](results/mission.json) · [逐步审批版](../README.zh-CN.md)
 
 v0.2 实验入口独立于 v0.1 的 Tauri 桌面程序。Rust 规划器负责提出动作，Python 监督程序负责 Windows 窗口绑定、输入和回读，Playwright 只负责隔离浏览器、读取页面与验证。普通桌面模式仍然逐步审批。

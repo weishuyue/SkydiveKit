@@ -1,0 +1,153 @@
+{
+  "version": "0.2.1",
+  "date": "2026-12-16",
+  "app_commit": "29af7143724a2267696601513194ccb4beb4607a",
+  "build_run": 49599089323,
+  "hashes_sha256": {
+    "desktop": "5ce8fc14208017cd2cef984c665e0e9edf54e5a80e84c3a1c9f0f33e0bd32354",
+    "planner": "13caaef7164d3e018c9acc5ca99a1fdb7b0d1455a78eea2b62033fbd4af5183c",
+    "plugin": "91d87eb41354c441ee1d66223bb9970988b54d2b37a6cbd4158f2543378c16f7",
+    "windows_zip": "3c66ef7841f98fc16f07265cc53618b3cb581469e3ad4841280ca697119f04e3"
+  },
+  "windows_build": "10.0.26300.0",
+  "chrome": "159.0.8154.58",
+  "display": {
+    "physical": [
+      1920,
+      1080
+    ],
+    "scaling_percent": 125
+  },
+  "model": "deepseek-flash",
+  "fixture": "shuffled synthetic parcel page, fresh Chrome private context and new Notepad document",
+  "harness": "0.2.2-rc.5 Web command registry, in-memory session",
+  "timing": "Approval to terminal status including setup. GUI time rounded to 0.1 s. Request counts are local counters, not provider receipts.",
+  "ordinary": [
+    {
+      "source": "harness",
+      "parcel": "NP-279",
+      "phase": "stopped",
+      "step": 0,
+      "requests": 0,
+      "elapsed_ms": 5512,
+      "reason": "error",
+      "note": "Generic worker error before model startup. Cause unresolved."
+    },
+    {
+      "source": "harness",
+      "parcel": "NP-279",
+      "phase": "stopped",
+      "step": 0,
+      "requests": 0,
+      "elapsed_ms": 16990,
+      "reason": "no_isolated_editor",
+      "note": "Diagnostic staging copy. Test-only Windows profile overrides in effect."
+    },
+    {
+      "source": "tauri",
+      "parcel": "NP-279",
+      "phase": "stopped",
+      "step": 0,
+      "requests": 0,
+      "elapsed_s_displayed": 15.4,
+      "reason": "occluded",
+      "note": "Diagnostic staging copy. A desktop-wide cursor overlay was subsequently reproduced in offline preflight."
+    },
+    {
+      "source": "harness",
+      "parcel": "NP-279",
+      "phase": "verified",
+      "step": 5,
+      "requests": 6,
+      "elapsed_ms": 19520,
+      "readback": "YDH49R",
+      "events": [
+        "click",
+        "click",
+        "click",
+        "switch",
+        "type",
+        "done"
+      ]
+    },
+    {
+      "source": "tauri",
+      "parcel": "NP-279",
+      "phase": "verified",
+      "step": 5,
+      "requests": 6,
+      "elapsed_s_displayed": 19.8,
+      "readback": "X3R3XY",
+      "events": [
+        "click",
+        "click",
+        "click",
+        "switch",
+        "type",
+        "done"
+      ]
+    },
+    {
+      "source": "tauri",
+      "parcel": "RK-374",
+      "phase": "verified",
+      "step": 5,
+      "requests": 6,
+      "elapsed_s_displayed": 20.6,
+      "readback": "C3Y7XY",
+      "events": [
+        "click",
+        "click",
+        "click",
+        "switch",
+        "type",
+        "done"
+      ]
+    }
+  ],
+  "interventions": [
+    {
+      "source": "harness",
+      "at": "pending",
+      "reason": "cancelled",
+      "step": 0,
+      "requests": 0,
+      "elapsed_ms": 0,
+      "readback_refused": true
+    },
+    {
+      "source": "harness",
+      "parcel": "NP-279",
+      "at": "running",
+      "reason": "cancelled",
+      "step": 0,
+      "requests": 1,
+      "elapsed_ms": 14618,
+      "readback_refused": true,
+      "editor_empty": true
+    },
+    {
+      "source": "harness",
+      "parcel": "NP-279",
+      "at": "running",
+      "stimulus": "One external untagged synthetic Windows mouse move inside the bound private page, no button.",
+      "reason": "input_interlock",
+      "step": 0,
+      "requests": 1,
+      "elapsed_ms": 12993,
+      "readback_refused": true,
+      "editor_empty": true
+    },
+    {
+      "source": "scripts/mission-boundary.py",
+      "proposal": "fixed negative case",
+      "requests": 0,
+      "stale_action": "rejected",
+      "reason": "foreground_changed",
+      "original_empty": true,
+      "decoy_empty": true,
+      "dispatch_calls": 0,
+      "elapsed_ms": 11179
+    }
+  ]
+}

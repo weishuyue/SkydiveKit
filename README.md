@@ -1,11 +1,15 @@
 <p align="center"><img src="src-tauri/icons/icon.png" width="76" alt=""></p>
 <h1 align="center">SkydiveKit</h1>
 <p align="center"><strong>An independent, open-source computer-use experiment inspired by <a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a>.</strong></p>
-<p align="center"><a href="https://weishuyue.github.io/SkydiveKit/"><strong>Try the interactive demo</strong></a> · <a href="README.zh-CN.md">简体中文</a> · <a href="#windows-preview">Windows preview</a> · <a href="docs/validation.md">Test evidence</a> · <a href="docs/architecture.md">How it works</a> · <a href="LICENSE">MIT</a></p>
+[**Download Windows x64 preview**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.2.1/SkydiveKit-0.2.1-windows-x64.zip) · [Checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.2.1/SHA256SUMS.txt) · [Quick start](docs/quickstart.md) · [Harness plugin](plugins/dsh-plugin-skydivekit/README.md) · [Try the simulator](https://weishuyue.github.io/SkydiveKit/) · [简体中文](README.zh-CN.md)
 
-**Would you still approve a click if the window changed while you were reading the prompt?** SkydiveKit lets you break an approval on purpose, inspect what happened, and try the same idea on a Windows app with Rust and Tauri.
+**How do you know the agent wrote the right code in Notepad?** Start a sample parcel lookup in the Windows app or DeepSeek Harness. Once you approve locally, DeepSeek Flash chooses one action per observation. SkydiveKit checks the selected parcel, the code revealed on the page and the text read back from Notepad before it returns a result.
 
-[![SkydiveKit playground showing an unsent reply to Maya, an action trace and the option to switch recipients before approval](docs/playground.png)](https://weishuyue.github.io/SkydiveKit/?demo=review)
+[![Two Windows runs of the same task. The first verified YDH49R, the other stopped on external mouse input.](docs/results/desktop-021-en.png)](docs/desktop-021.md)
+
+**Same task, two live runs.** A took 5 actions, 6 requests and 19.52 seconds. In B, a simulated external mouse movement during the first request stopped the run with the editor still empty. A separate fixed-action test diverted focus before typing and left both editors blank. [All results including setup failures](docs/desktop-021.md) · [JSON](docs/results/desktop-021.json) · [Build](docs/release-021.md) · [Roadmap](docs/maintenance.md) · [Contribute](CONTRIBUTING.md)
+
+Extract the entire v0.2.1 ZIP. Open `skydivekit.exe` → **Task lab**. This unsigned preview supports the isolated test page and a new test document only. It needs Chrome, WebView2, Notepad and at least 1560 × 870 usable pixels. Approval allows real input and up to 8 potentially billable requests with test-window crops. Move the mouse or press Esc to stop further actions. No key needed for the simulator below.
 
 ## Break an approval in 20 seconds
 
@@ -18,7 +22,7 @@ Try `Search invoice`, `Reply to Maya: Looks great!` or `归档简报`. Interrupt
 
 The playground is a deterministic simulation with fictional mail and a small bilingual command grammar. Optional voice input uses the browser's speech recognizer, which may send audio to its provider. Review the transcript before running it. An exported trace includes anything you typed.
 
-## v0.2 Windows task lab
+## Earlier v0.2.0 command-line lab
 
 > Find the collection code for parcel HX-739 and write only that code in Notepad.
 
@@ -28,7 +32,9 @@ The lab is an opt-in command-line experiment for Windows x64 with Python, Node.j
 
 ## Windows preview
 
-[**Download Windows x64**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-windows-x64.zip) · [SHA-256 checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [Offline playground](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-playground.zip)
+The following instructions cover the older v0.1 single-step release. For the packaged task runner use the [v0.2.1 guide](docs/quickstart.md).
+
+[**Earlier Windows x64 v0.1**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-windows-x64.zip) · [SHA-256 checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [Offline playground](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-playground.zip)
 
 ![DeepSeek Flash proposing four supervised Windows inputs, with Notepad images and independent text readback](docs/notepad-deepseek.gif)
 
@@ -69,7 +75,7 @@ Rust checks the proposal's shape, bounds and allowed keys. A one-use approval ex
 
 ## What we are testing
 
-[OpenAI's launch post](https://openai.com/index/meet-skydive/) describes continuous desktop video, streaming voice, in-flight steering and real-time safeguards. Its [system card](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive) identifies GPT-6.1 Terra. Our experiment uses one reviewed screenshot at a time. The public playground has voice transcription and replay. The desktop preview has typed instructions, single-window capture and real input on Windows.
+[OpenAI's launch post](https://openai.com/index/meet-skydive/) describes continuous desktop video, streaming voice, in-flight steering and real-time safeguards. Its [system card](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive) identifies GPT-6.1 Terra. We use discrete observations, with per-action approval in single-step mode or a single bounded authorization in the task lab. The public playground has voice transcription and replay. The desktop preview has typed instructions, single-window capture and real input on Windows.
 
 We focus on a reproducible failure case. If the recipient, draft, window or target pixels change while an action waits, can the controller reject the old approval? All 36 checks passed in our [four-round browser simulation](docs/benchmark.md). See [the validation report](docs/validation.md) for the separate evidence on model proposals, Windows input and observed outcomes. We have no head-to-head speed or accuracy results.
 
