@@ -2,7 +2,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { openLibrary, viewport } from './library.js';
 import { decide, localGoal, transition } from './goals.js';
-import { interpretLibrary, planLibrary } from './grounding.js';
+import { describeControls, openOptions, optionDecision, verifyOption } from './accessibility.js';
+import { chooseControl, interpretLibrary, planLibrary } from './grounding.js';
 
 const ok = data => ({ kind: 'success', text: JSON.stringify(data) });
 const fail = text => ({ kind: 'error', text });
@@ -11,9 +12,30 @@ const duration = 180000;
 const lifetime = 30000;
 const maxActions = 7;
 
+async function propose(run, llm, image, cancel, plan, choose) {
+  const { choices, correction, literal } = run.decision;
+  if (run.options) {
+    const selected = run.live ? await choose(llm, image, {
+      goal: run.goal, controls: describeControls(run.view.controls), literal,
+    }, cancel) : { ref: choices[0].ref };
+    const choice = choices.find(c => c.ref === selected?.ref);
+    if (!choice) throw Error('unavailable control');
+    if (selected.point && (Math.abs(selected.point.x - choice.x) >= choice.width / 2 ||
+        Math.abs(selected.point.y - choice.y) >= choice.height / 2)) throw Error('visual disagreement');
+    // Only the browser can supply the dispatch point.
+    return { choice, action: await run.app.local(choice) };
+  }
+  const action = run.live ? await plan(llm, image, { goal: run.goal, choices, correction }, cancel) :
+    await run.app.local(choices[0]);
+  const choice = choices.find(c => c.kind === action?.kind);
+  if (!choice) throw Error('no proposal');
+  return { choice, action };
+}
+
 // At most one disposable browser per plugin instance. The caller supplies no
 // URL, selector, form value, coordinates, keyboard commands or executable path.
-export function createWebLab({ open = openLibrary, interpret = interpretLibrary, plan = planLibrary, now = () => performance.now() } = {}) {
+export function createWebLab({ open = openLibrary, options = openOptions, choose = chooseControl,
+  interpret = interpretLibrary, plan = planLibrary, now = () => performance.now() } = {}) {
   let active;
   async function dispose(run = active) {
     if (!run || active !== run) return;
@@ -23,17 +45,20 @@ export function createWebLab({ open = openLibrary, interpret = interpretLibrary,
     await run.app?.close();
   }
   async function execute(llm, { rawInput, attachments, signal }) {
-    const match = /^浏览器 ([a-f0-9-]{36}) (local|live|stop|plan-[0-6]|go-[a-f0-9-]{36})(?: (normal|divert) (.{1,100}))?$/u.exec(rawInput.trim());
+    const match = /^浏览器 ([a-f0-9-]{36}) (local|live|stop|plan-[0-6]|go-[a-f0-9-]{36})(?: (normal|divert|(?:table|cards|custom)-(?:on|off)) (.{1,100}))?$/u.exec(rawInput.trim());
     if (!match) return fail('未知的网页任务。');
     const [, id, cmd, mode, text] = match;
     const start = cmd === 'live' || cmd === 'local';
     if (!start && mode) return expired();
     if (start) {
-      if (!text?.trim() || /不要|不用|别|取消|删除|移除|清空|不想|禁止|拒绝|无需|不(?:要|可|能|许|必|再|加入|收藏)|勿|撤销|不放|do not|don't|never/iu.test(text)) {
+      if (mode?.includes('-') && (!text?.trim() || /^(?:请)?(?:不要|取消勾选|勾选|别选)/u.test(text))) {
+        return fail('请只填写目标行或选项，用下方开关选择勾选或取消。');
+      }
+      if (!text?.trim() || (!mode.includes('-') && /不要|不用|别|取消|删除|移除|清空|不想|禁止|拒绝|无需|不(?:要|可|能|许|必|再|加入|收藏)|勿|撤销|不放|do not|don't|never/iu.test(text))) {
         return fail('请明确输入一项查询、查看详情或加入书架的任务。');
       }
       if (active || attachments.length) return fail('已有网页任务，请先停止或等待三分钟后重试。');
-      active = { id, live: cmd === 'live', step: 0, corrections: 0, stop: new AbortController(), end: now() + duration };
+      active = { id, options: mode.includes('-'), live: cmd === 'live', step: 0, corrections: 0, stop: new AbortController(), end: now() + duration };
       const started = active;
       started.timer = setTimeout(() => { void dispose(started); }, duration);
       started.timer.unref();
@@ -61,25 +86,27 @@ export function createWebLab({ open = openLibrary, interpret = interpretLibrary,
     try {
       check();
       if (start) {
-        run.goal = run.live ? await interpret(llm, text, cancel) : localGoal(text);
+        if (run.options) {
+          const on = mode.endsWith('-on');
+          run.goal = { on, target: text, label: (on ? '勾选' : '取消勾选') + '「' + text + '」' };
+        } else {
+          run.goal = run.live ? await interpret(llm, text, cancel) : localGoal(text);
+        }
         check();
         if (!run.goal) {
           await dispose(run);
           return fail('无法唯一确定目标，请使用馆藏中的主题或书名。');
         }
-        run.app = await open(run.stop.signal, { divert: mode === 'divert' });
+        run.app = run.options ? await options(run.stop.signal, { mode: mode.split('-')[0] }) :
+          await open(run.stop.signal, { divert: mode === 'divert' });
         check();
       } else if (cmd === 'plan-' + run.step && !run.ticket) {
         const image = attachments[0];
         if (run.live ? attachments.length !== 1 || image?.type !== 'image' || image.offloaded ||
             image.attachment?.width !== viewport.width || image.attachment?.height !== viewport.height :
             attachments.length !== 0) throw Error('invalid image');
-        const { choices, correction } = run.decision;
-        const action = run.live ? await plan(llm, image, { goal: run.goal, choices, correction }, cancel) :
-          await run.app.local(choices[0]);
+        const { choice, action } = await propose(run, llm, image, cancel, plan, choose);
         check();
-        const choice = choices.find(c => c.kind === action?.kind);
-        if (!choice) throw Error('no proposal');
         await fresh(choice, action);
         run.ticket = { token: randomUUID(), choice, action, expires: Math.min(run.end, now() + lifetime) };
         return ok({ step: run.step, label: choice.label, action, token: run.ticket.token,
@@ -99,18 +126,27 @@ export function createWebLab({ open = openLibrary, interpret = interpretLibrary,
       const { png, view } = await run.app.snapshot();
       check();
       if (png === run.png) throw Error('no visual change');
-      if (run.last && !transition(run.last, run.view, view, run.goal)) throw Error('invalid transition');
+      if (run.options) {
+        if (run.last) verifyOption(run.last, run.view, view, run.goal);
+        run.decision = run.last?.kind === 'toggle' ? { done: true } :
+          optionDecision(run.goal, view, run.last, run.live);
+      } else {
+        if (run.last && !transition(run.last, run.view, view, run.goal)) throw Error('invalid transition');
+        run.decision = decide(run.goal, view);
+      }
       run.png = png;
       run.view = view;
-      run.decision = decide(run.goal, view);
       const { done = false, correction } = run.decision;
       if (correction && ++run.corrections > 1) throw Error('repeat diversion');
       if (done) await dispose(run);
       else if (run.step >= maxActions) throw Error('action limit');
       return ok({ step: run.step, png, done, correction, corrections: run.corrections,
-        goal: run.goal.label, last: run.last?.label });
+        goal: run.goal.label, last: run.last?.label, unchanged: run.decision.unchanged,
+        controls: run.options ? describeControls(view.controls) : undefined });
     } catch {
       await dispose(run);
+      if (run.options) return fail(!run.app ? '无法打开页面，请检查浏览器与自备页面配置。' :
+        '未能唯一确认可操作的选项或页面已变化，任务已停止。请核对目标、可见范围和控件状态。');
       if (start && !run.goal) return fail('无法识别任务，请检查模型配置或换一种描述。');
       return fail(start ? '无法打开独立浏览器，请检查 Playwright 和 Chrome 配置。' :
         '网页建议或操作结果未通过核对，任务已停止。请检查模型配置或重新开始。');

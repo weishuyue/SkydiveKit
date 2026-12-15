@@ -1,5 +1,25 @@
 # DSH 插件验证记录
 
+## v0.8 从可访问性树识别控件 · 2026 年 12 月 16 日
+
+[启用与复现](../plugins/dsh-skydivekit/README.md#控件识别--v08) · [表格](results/dsh-ax-table.png) · [展开前](results/dsh-ax-before.png) · [展开后](results/dsh-ax-after.png) · [最终状态](results/dsh-ax-done.png)
+
+在 macOS、DSH Web 0.2.2-rc.5 临时配置中安装 v0.8.0。Playwright 启动独立的离线 Chrome，侧栏显示其 800 × 480 视口。测试脚本逐步代替用户确认。以下三种文档复用[同一套控件读取与核对逻辑](../plugins/dsh-skydivekit/accessibility.js)。
+
+| 页面与调用方式 | 目标 | 实测结果 |
+| --- | --- | --- |
+| 表格，DeepSeek Flash | 深海声学 | 3 个可用复选框都叫“提醒”。选择第二行 c2，另两行保持原状态，禁用行没有编号 |
+| 折叠卡片，DeepSeek Flash | 能教我听声音识别鸟类的活动 | 选择右侧“鸟鸣辨识”的 c2，展开后重新取图并选中新增的 c3。两次独立定位均落在选中控件内 |
+| [单独提供的列表 HTML](../tests/fixtures/options.html)，本地运行 | 取消勾选森林徒步 | 识别出两个可操作的选项，点击右侧的复选框。被遮挡的“山顶日出”不可选。该页面未打入插件包，未发送给模型 |
+
+**模型与宿主分工**　Chrome 可访问性树提供角色、名称、状态和所属行或分组。插件从对应的 DOM 元素计算位置，在中心和四边采样，排除无法命中的控件。模型结合当前截图与编号列表选择一项。名称或上下文能唯一匹配时，浏览器只允许这一项。描述没有直接命中文字时，第二次请求只带图和定位问题。定位结果用于核对，实际点击始终使用浏览器重新确认的控件中心。
+
+**失败检查**　[界面测试](../tests/dsh-ui.mjs)还验证了重名时停止、目标已经勾选时不重复操作。[单元测试](../tests/dsh-accessibility.test.mjs)用模拟页面状态验证了视觉与控件选择不一致、截图相同但底层节点被替换、相邻控件意外改变及重复确认。每次展开后只允许继续操作同组的复选框。
+
+**范围**　每次真实模型运行最多两次确认、四次调用。两份内置页面各跑了一轮真实接口。样本不足以推断其他站点的成功率。当前只支持视口内有名称的原生复选框和一层展开控件。遮挡检查不能覆盖所有绘制效果。关闭后不保存页面改动。启动时提供的 HTML 应仅包含可分享的测试内容。
+
+按[开发验证](../plugins/dsh-skydivekit/README.md#开发验证)准备环境并打包后执行 `node tests/dsh-smoke.mjs --packed --ui --options`。追加 `--live --preview` 会自动确认两份内置页面的真实模型建议，最多六次计费调用，并在本机保存截图。
+
 ## v0.7 自然语言网页任务与纠错 · 2026 年 12 月 16 日
 
 [启用和操作方法](../plugins/dsh-skydivekit/README.md#网页任务--v07) · [发现书名不符](results/dsh-correct-3.png) · [返回后重新选择](results/dsh-correct-4.png) · [最终书架](results/dsh-correct-done.png)

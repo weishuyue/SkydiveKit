@@ -1,6 +1,7 @@
 // Only these in-memory documents can load. No listener, user profile or site scripts.
 import { books } from './goals.js';
-import { createRequire } from 'node:module';
+import { openSandbox, viewport } from './sandbox.js';
+export { viewport };
 
 const origin = 'https://library.skydive.test';
 
@@ -83,41 +84,18 @@ async function observe(page) {
   return { page: 'shelf', book: book.id };
 }
 
-export const viewport = { width: 800, height: 480 };
-
 export async function openLibrary(signal, { divert = false } = {}) {
-  const { chromium } = createRequire(import.meta.url)('playwright');
-  // Do not pass the DSH credential or project environment to Chrome.
-  const env = Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','SystemRoot','LANG'].filter(k => process.env[k])
-    .map(k => [k, process.env[k]]));
-  const browser = await chromium.launch({ env, executablePath: process.env.CHROME_PATH || undefined,
-    timeout: 12000, chromiumSandbox: true });
-  const close = () => browser.close().catch(() => {});
-  const abort = () => { void close(); };
-  signal.addEventListener('abort', abort, { once: true });
-  try {
-    signal.throwIfAborted();
-    const context = await browser.newContext({ viewport, locale: 'zh-CN', serviceWorkers: 'block',
-      acceptDownloads: false, javaScriptEnabled: false });
-    await context.route('**/*', route => {
-      const req = route.request();
-      const path = req.url().slice(origin.length);
-      let body = pages.get(path);
-      if (req.method() !== 'GET' || !req.url().startsWith(origin + '/') || !body ||
-          req.resourceType() !== 'document') return route.abort();
-      // Optional exercise: serve the wrong same-topic document once.
-      if (divert && path.startsWith('/book/')) {
-        divert = false;
-        const requested = books.find(b => path === detailPath(b.id));
-        const other = books.find(b => b.topic === requested.topic && b.id !== requested.id);
-        body = pages.get(detailPath(other.id));
-      }
-      return route.fulfill({ body, contentType: 'text/html; charset=utf-8',
-        headers: { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'" } });
-    });
-    const page = await context.newPage();
-    page.setDefaultTimeout(3500);
-    await page.goto(origin + '/');
+  return openSandbox(signal, origin, path => {
+    let body = pages.get(path);
+    // Optional exercise: serve the wrong same-topic document once.
+    if (body && divert && path.startsWith('/book/')) {
+      divert = false;
+      const requested = books.find(b => path === detailPath(b.id));
+      const other = books.find(b => b.topic === requested.topic && b.id !== requested.id);
+      body = pages.get(detailPath(other.id));
+    }
+    return body;
+  }, (page, context, close) => {
     return {
       async snapshot() {
         if (context.pages().length !== 1) throw Error('extra page');
@@ -160,8 +138,5 @@ export async function openLibrary(signal, { divert = false } = {}) {
       },
       close,
     };
-  } catch (error) {
-    await close();
-    throw error;
-  }
+  });
 }

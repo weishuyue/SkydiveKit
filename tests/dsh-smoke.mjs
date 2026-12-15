@@ -10,9 +10,9 @@ import assert from 'node:assert/strict';
 
 const ui = process.argv.includes('--ui');
 const dense = process.argv.includes('--live-dense');
-const scenarios = ['--lab', '--watch', '--tab', '--archive', '--browser'].filter(flag => process.argv.includes(flag));
+const scenarios = ['--lab', '--watch', '--tab', '--archive', '--browser', '--options'].filter(flag => process.argv.includes(flag));
 if (scenarios.length > 1 || (scenarios.length && !ui)) {
-  throw new Error('Select one --ui scenario: --lab, --watch, --tab, --archive or --browser.');
+  throw new Error('Select one --ui scenario: --lab, --watch, --tab, --archive, --browser or --options.');
 }
 if (process.argv.includes('--divert') && !scenarios.includes('--browser')) throw Error('--divert requires --ui --browser.');
 if (ui && dense) throw new Error('Use --ui with --live or by itself.');
@@ -21,7 +21,11 @@ if (live && !process.env.DEEPSEEK_API_KEY) throw new Error('Set DEEPSEEK_API_KEY
 const home = await mkdtemp(join(tmpdir(), 'skydive-dsh-'));
 const env = { ...process.env, DSH_HOME: home, SKYDIVE_TEST_LIVE: dense ? 'dense' : live ? '1' : '0' };
 delete env.DEEPSEEK_API_KEY;
-env.SKYDIVEKIT_BROWSER = scenarios.includes('--browser') ? '1' : '0';
+env.SKYDIVEKIT_BROWSER = scenarios.some(s => ['--browser', '--options'].includes(s)) ? '1' : '0';
+delete env.SKYDIVEKIT_PAGE;
+if (scenarios.includes('--options')) {
+  env.SKYDIVEKIT_PAGE = await readFile(new URL('./fixtures/options.html', import.meta.url), 'utf8');
+}
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = { env, cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] };
 const dsh = (...args) => execFileSync('dsh', args, options);

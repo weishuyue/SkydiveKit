@@ -28,6 +28,10 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     .sdk-pane video[hidden]{display:none}
     .sdk-pane .sdk-point{position:absolute;width:19px;height:19px;transform:translate(-50%,-50%);pointer-events:none;
       border-radius:100%;box-shadow:0 0 0 2px white,0 0 0 4px #e03339;border:2px solid #e03339}
+    .sdk-pane .sdk-ref{display:grid;place-items:center;position:absolute;pointer-events:none;
+      transform:translate(-50%,-50%);background:#103552;color:white;border:1px solid white;
+      min-width:23px;padding:2px 4px;border-radius:6px;font:600 12px system-ui}
+    .sdk-pane .sdk-ref.current{background:#bd263a}
     .sdk-pane .sdk-point:after{content:"";position:absolute;inset:5px;background:#e03339;border-radius:50%}
     .sdk-pane button,.sdk-pane input{font:inherit;color:inherit;min-height:38px;padding:8px 14px;
       background:transparent;border:1px solid color-mix(in srgb,currentColor 19%,transparent);border-radius:10px}
@@ -644,10 +648,16 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         button('返回窗口定位', back)));
   }
 
-  function BrowserLab({ web, back }) {
+  function BrowserLab({ web, back, options = false }) {
     const active = useRef(null);
     const [view, show] = useState({ step: 0 });
-    const [goal, setGoal] = useState('把《潮汐图谱》加入书架');
+    const [goal, setGoal] = useState(options ? '深海声学' : '把《潮汐图谱》加入书架');
+    const [layout, setLayout] = useState('table');
+    const [on, setOn] = useState(true);
+    const limit = options ? 2 : 7;
+    const title = options ? '控件识别' : '网页任务';
+    const layouts = [['table', '表格', '深海声学'], ['cards', '折叠卡片', '鸟鸣辨识'], ['custom', '自备页面', '']];
+    const edit = value => { setGoal(value); show({ step: 0 }); };
     const [divert, setDivert] = useState(false);
     const [armed, setArmed] = useState(null);
     const { ticket, png, step, message, error, busy } = view;
@@ -698,7 +708,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         frame.history = [...run.history];
         if (frame.done) {
           active.current = null;
-          return show({ ...frame, message: '已验证目标「' + frame.goal + '」，独立浏览器已关闭。' });
+          return show({ ...frame, message: frame.unchanged ? '目标已满足，没有重复点击，独立浏览器已关闭。' :
+            '已验证目标「' + frame.goal + '」，独立浏览器已关闭。' });
         }
         show({ ...frame, busy: true, message: '正在检查当前页面，规划下一步…' });
         const next = await request('plan-' + frame.step, run.live ? frame.png : undefined);
@@ -718,7 +729,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       const run = { id: crypto.randomUUID(), live, step: 0, history: [] };
       active.current = run;
       show({ step: 0, busy: true, message: '正在启动独立浏览器…' });
-      void advance(run, (live ? 'live' : 'local') + (divert ? ' divert ' : ' normal ') + goal.trim());
+      const mode = options ? layout + (on ? '-on' : '-off') : divert ? 'divert' : 'normal';
+      void advance(run, (live ? 'live ' : 'local ') + mode + ' ' + goal.trim());
     }
     function approve() {
       const run = active.current;
@@ -730,29 +742,49 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     }
     const point = ticket?.action;
     return h('div', { className: 'sdk-content' },
-      h('header', null, h(Icon, { size: 30 }), h('strong', null, '网页任务'), h('small', null, '独立 Chrome · 内置页面')),
-      !busy && h('label', null, '资料库任务', h('input', { value: goal, maxLength: 100, placeholder: '例如，查看《星空漫游》详情',
+      h('header', null, h(Icon, { size: 30 }), h('strong', null, title),
+        h('small', null, options ? '独立 Chrome · 离线页面' : '独立 Chrome · 内置页面')),
+      !busy && options && h('div', { className: 'sdk-row' },
+        ...layouts.map(([key, label, example]) => h('button', { type: 'button', key,
+          className: layout === key ? 'sdk-primary' : '', 'aria-pressed': layout === key,
+          onClick: () => { setLayout(key); setOn(true); edit(example); } }, label))),
+      !busy && options && layout === 'custom' && h('small', null,
+        '读取宿主预设的 SKYDIVEKIT_PAGE。仅使用可信、无隐私的静态示例，页面和结果可能进入 DSH 记录。'),
+      !busy && options && h('label', null, '目标行或选项',
+        h('input', { value: goal, maxLength: 100, placeholder: '填写能唯一识别该项的名称',
+          onChange: event => edit(event.target.value) })),
+      !busy && options && h('label', { className: 'sdk-consent' },
+        h('input', { type: 'checkbox', checked: !on, onChange: e => { setOn(!e.target.checked); edit(goal); } }),
+        '取消勾选，保留其他选项'),
+      !busy && !options && h('label', null, '资料库任务', h('input', { value: goal, maxLength: 100, placeholder: '例如，查看《星空漫游》详情',
         onChange: event => { setGoal(event.target.value); show({ step: 0 }); } })),
-      !busy && h('div', { className: 'sdk-row' },
+      !busy && !options && h('div', { className: 'sdk-row' },
         ...['搜索星空', '查看《潮汐观测手册》详情', '收藏《潮汐图谱》'].map(example =>
           h('button', { type: 'button', key: example, onClick: () => { setGoal(example); show({ step: 0 }); } }, example))),
-      !busy && h('details', null, h('summary', { style: { cursor: 'pointer' } }, '馆藏与纠错演练'),
+      !busy && !options && h('details', null, h('summary', { style: { cursor: 'pointer' } }, '馆藏与纠错演练'),
         h('p', null, '潮汐 · 《潮汐观测手册》《潮汐图谱》', h('br'), '星空 · 《星空漫游》《星空摄影入门》'),
         h('label', { className: 'sdk-consent' }, h('input', { type: 'checkbox', checked: divert,
           onChange: e => { setDivert(e.target.checked); show({ step: 0 }); } }), '首次打开详情时故意显示另一本书')),
       (busy || view.done) && h('div', { className: 'sdk-watch' },
         h('div', { className: 'sdk-row' }, h('strong', null, view.goal || '正在识别目标…'),
-          h('small', null, '已执行 ' + step + ' 步 · 上限 7 步')),
-        h('progress', { max: 7, value: step, 'aria-label': '已执行步骤' }),
-        busy && h('small', { className: 'sdk-note' }, '你的任务 · ' + goal),
+          h('small', null, '已执行 ' + step + ' 步 · 上限 ' + limit + ' 步')),
+        h('progress', { max: limit, value: step, 'aria-label': '已执行步骤' }),
+        busy && !options && h('small', { className: 'sdk-note' }, '你的任务 · ' + goal),
         view.history?.length > 0 && h('small', null, view.history.join(' → ')),
         view.correction ? h('strong', null, view.correction + '只允许返回结果。') :
           view.corrections > 0 && h('small', null, '已纠正一次详情页错跳')),
       png && h('div', { className: 'sdk-media' },
-        h('img', { src: 'data:image/png;base64,' + png, alt: '资料库当前页面' }),
+        h('img', { src: 'data:image/png;base64,' + png, alt: options ? '当前离线页面' : '资料库当前页面' }),
+        view.controls?.map(c => h('span', { key: c.ref, className: 'sdk-ref' + (point?.ref === c.ref ? ' current' : ''),
+          style: { left: Math.min(96, Math.max(4, (c.role === 'checkbox' && c.x > 72 ? c.x - 48 : c.x) / 8)) + '%',
+            top: (c.role === 'checkbox' && c.x > 72 ? c.y : c.y < 48 ? c.y + 42 : c.y - 42) / 4.8 + '%' } }, c.ref)),
         point && point.kind !== 'scroll' && h('span', { className: 'sdk-point', style: {
           left: point.x / 8 + '%', top: point.y / 4.8 + '%',
         } })),
+      view.controls && h('details', null,
+        h('summary', { style: { cursor: 'pointer' } }, '可见控件 · ' + view.controls.length + ' 个'),
+        view.controls.map(c => h('div', { key: c.ref }, c.ref + '　' + c.name + ' · ' +
+          (c.role === 'checkbox' ? c.checked ? '已勾选' : '未勾选' : c.expanded ? '已展开' : '已折叠') + '　' + c.context))),
       message && h('div', { role: error ? 'alert' : 'status', className: 'sdk-message' }, message),
       h('div', { className: 'sdk-row' },
         !busy && button('本地运行', () => start(false), true, !goal.trim()),
@@ -760,7 +792,9 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         ticket && button('确认本步', approve, true, armed !== ticket.token),
         busy && button('停止任务', () => stop('任务已停止。')),
         button('返回窗口定位', back)),
-      h('small', { className: 'sdk-note' }, '仅限内置资料库。本地运行支持示例句式。DeepSeek 运行支持自由描述，会经 DSH 发送任务和最多 7 张截图，最多 15 次模型调用，可能计费。请勿输入隐私信息。核对目标后逐步确认，每步 30 秒内有效，按 Esc 停止。'));
+      h('small', { className: 'sdk-note' }, options ?
+        '本地运行按文字匹配。DeepSeek 运行会经 DSH 发送目标、控件摘要和最多两张截图，最多四次模型调用，可能计费。每步需确认，按 Esc 停止。关闭后不保存选项。' :
+        '仅限内置资料库。本地运行支持示例句式。DeepSeek 运行支持自由描述，会经 DSH 发送任务和最多 7 张截图，最多 15 次模型调用，可能计费。请勿输入隐私信息。核对目标后逐步确认，每步 30 秒内有效，按 Esc 停止。'));
   }
 
 
@@ -901,6 +935,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }
     }
 
+    if (stage === 'options') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 控件识别' },
+      h('style', null, styles), h(BrowserLab, { web, options: true, back: () => reset() }));
     if (stage === 'browser') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 网页任务' },
       h('style', null, styles), h(BrowserLab, { web, back: () => reset() }));
     if (stage === 'batch') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 多步归档' },
@@ -926,7 +962,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         stage === 'idle' && h('div', { className: 'sdk-row' },
           button('模拟点击', () => { reset(); setStage('lab'); }),
           button('多步归档', () => { reset(); setStage('batch'); }),
-          button('网页任务', () => { reset(); setStage('browser'); })),
+          button('网页任务', () => { reset(); setStage('browser'); }),
+          button('控件识别', () => { reset(); setStage('options'); })),
         watch && h('div', { className: 'sdk-watch' },
           h('div', { className: 'sdk-row' }, h('strong', null, watch.phase),
             h('small', null, '剩余 ' + watch.seconds + ' 秒')),

@@ -2,6 +2,24 @@
 
 在 DSH Web 右侧栏选择窗口，找到目标控件。默认只在本机预览，不录音、不操作鼠标键盘。选择单帧定位，或另行授权自动发送关键帧。两种模式都会调用已配置的 DeepSeek 服务，可能计费。
 
+## 控件识别 · v0.8
+
+按下方[网页任务](#网页任务--v07)中的步骤启用独立浏览器。打开 DSH Web 右侧栏的 **SkydiveKit → 控件识别**。选择表格或折叠卡片，填写能唯一识别目标的名称，例如“深海声学”。默认勾选，打开 **取消勾选** 开关可撤销已有选中状态。
+
+- **本地运行** 按控件名称或附近文字做唯一子串匹配，不调用模型。**DeepSeek 运行** 也接受描述，例如在折叠卡片里输入“能教我听声音识别鸟类的活动”。模型看到目标、截图以及当前可操作控件的编号、名称、类型、附近文字、状态和中心点。每轮最多两张截图和四次模型调用，可能计费。若没有唯一文字锚点，插件要求第二次独立看图定位，坐标须落在同一控件内。模型仍可能误判，请核对红圈和名称。
+- 点击 **确认本步** 后，浏览器仅点击对应原生控件的中心。若需要先展开分组，插件会再次读取页面，只允许操作该组中的复选框，需再次确认。按 Esc 或点 **停止任务** 结束。每步最多等待确认 30 秒。不会提交表单或保存选项。
+- 使用 Chromium 可访问性树和 DOM，支持当前 800 × 480 视口内有名称的原生 checkbox 和 details/summary。没有依赖页面专用的元素 ID 或固定位置。仅处理一层展开，最多检查 48 个相关控件。重名、禁用、图片或控件身份变化、位置核对失败时可能停止。遮挡检查采样中心和四边，不能保证识别所有视觉遮挡。
+
+### 换用自己的静态示例
+
+在可信的单用户本机环境中，可以把一份无隐私的静态 HTML 作为 SKYDIVEKIT_PAGE 环境变量交给 DSH 进程。该变量是页面正文，长度上限 64000 个 UTF-16 代码单元。插件不会按模型给出的路径或网址加载页面。启动后选择 **自备页面**，对下方示例输入“森林徒步”，打开取消勾选开关后运行。
+
+```sh
+SKYDIVEKIT_PAGE="$(cat tests/fixtures/options.html)" SKYDIVEKIT_BROWSER=1 dsh web --host 127.0.0.1
+```
+
+仅使用自己信任的测试文件，避免包含个人信息或密钥。页面在独立离线浏览器中打开，脚本关闭，资源不会从外网加载。DSH 会话可能保留截图和控件摘要，宿主的其他插件也可能读取环境变量。停用时重新启动不带该变量的 DSH。此功能尚不能控制个人浏览器标签页或在线网站。
+
 ## 网页任务 · v0.7
 
 打开 DSH Web 右侧栏的 **SkydiveKit → 网页任务**。插件在独立的无头 Chrome 中运行云帆资料库。搜索表单和链接会打开真实的网页文档。所有页面均由插件在内存中提供，不访问外部站点，不使用个人标签页、账号或浏览器配置。书架在任务结束后清空。
@@ -119,13 +137,18 @@ node tests/dsh-smoke.mjs --packed --ui --lab
 node tests/dsh-smoke.mjs --packed --ui --archive
 node tests/dsh-smoke.mjs --packed --ui --browser
 node tests/dsh-smoke.mjs --packed --ui --browser --divert
+node tests/dsh-smoke.mjs --packed --ui --options
 ```
+
+用 `--ui --options` 测试新布局、遮挡、禁用和重名控件。加 `--live --preview` 后，脚本会在两份内置示例中逐步确认真实模型建议，最多六次计费调用。自备页面测试始终只使用仓库的离线示例。
 
 界面测试需要 Playwright 和 Chromium，支持通过 CHROME_PATH 指定 Chrome。`--ui` 在隔离的无头浏览器里使用合成视频源检查面板。`--ui --tab` 使用 Chrome 原生共享，限定为同一隔离浏览器内新建的随机命名测试标签页，不调用模型。`--ui --watch` 检查连续观察授权和停止。`--ui --lab` 使用预设坐标，在两个行序中验证模拟归档及异常情况。`--ui --archive` 验证两步归档、暂停与第二步失败后的恢复。测试脚本会为 `--ui --browser` 单独启用浏览器功能，检查 Esc、无效目标、搜索、查看详情和加入书架。加 `--divert` 后，最后一轮会引入一次错跳。再加 `--live --preview` 时，仅最后一轮通过真实模型运行，由脚本代替用户逐步确认，最多十五次模型调用，截图保存在被忽略的 `.local` 目录。请勿传入个人浏览器配置。
 
 若已在本地安全配置 DEEPSEEK_API_KEY，运行 `node tests/dsh-smoke.mjs --live` 可另行验证两个合成图用例，最多四次模型调用，可能计费。改用 `--live-dense` 可运行 24 像素组的六个用例，最多十二次模型调用。用 `--ui --live` 单独测试侧栏的六项真实定位，最多十二次模型调用。用 `--ui --watch --live` 运行连续观察，合成按钮先移动再消失，正常发送三帧，每轮最多十二次模型调用。`--ui --lab --live` 使用 DeepSeek 对两张合成收件箱图片分别定位，自动测试会点击确认，最多四次模型调用。`--ui --archive --live` 运行多步归档，脚本代替用户逐步确认，正常两次规划、最多四次计费调用，不会自动重试。不要把真实密钥写入仓库。发布前另行确认包名、目标市场的收录要求和兼容版本。
 
 ## English
+
+Open 控件识别 to try native checkboxes and disclosure controls in offline HTML. The plugin uses Chromium’s accessibility tree and DOM hit testing. It can load a trusted static example from the SKYDIVEKIT_PAGE environment variable. DeepSeek mode sends the goal, visible controls and screenshots to the model. DSH may store them.
 
 The optional 网页任务 lab uses Playwright in a separate headless browser with an in-memory library. Set NODE_PATH and CHROME_PATH as shown above and start DSH Web with SKYDIVEKIT_BROWSER=1. Approve each step separately. Local mode uses no model. Describe a search, detail view or shelf addition in DeepSeek mode. The planner can correct one wrong detail page and make up to fifteen model calls. Press Esc to stop.
 

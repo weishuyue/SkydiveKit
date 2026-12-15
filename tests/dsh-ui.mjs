@@ -72,6 +72,7 @@ export async function exercisePanel(url, live) {
     const mode = value => page.evaluate(v => { window.testCapture.mode = v; }, value);
     const ended = () => page.waitForFunction(() => window.testCapture.track.readyState === 'ended');
     await choose.waitFor();
+    if (process.argv.includes('--options')) return await exerciseOptions(page, button, live);
     if (process.argv.includes('--browser')) return await exerciseBrowser(page, button, live);
     if (process.argv.includes('--archive')) {
       await exerciseArchive(page, button, live);
@@ -602,4 +603,93 @@ async function exerciseBrowser(page, button, live) {
   assert.equal(await page.evaluate(() => window.testCapture.requests.length), 0);
   if (process.argv.includes('--preview')) await lab.screenshot({ path: '.local/' + prefix + 'done.png' });
   console.log('Passed stop, target selection, browser checks and no desktop capture.');
+}
+
+async function exerciseOptions(page, button, live) {
+  await button('控件识别').click();
+  const lab = page.getByRole('region', { name: 'SkydiveKit 控件识别' });
+  const goal = lab.getByRole('textbox');
+  const confirm = button('确认本步');
+  const alert = lab.getByRole('alert');
+  const status = lab.getByRole('status');
+  const local = button('本地运行');
+  const selected = lab.locator('.sdk-ref.current');
+  const frame = lab.getByRole('img', { name: '当前离线页面' });
+  async function ready(ref, count) {
+    await confirm.or(alert).waitFor({ timeout: 42000 });
+    if (await alert.isVisible()) throw Error(await alert.innerText());
+    await page.waitForFunction(() => document.querySelector('.sdk-pane button.sdk-primary:enabled'));
+    assert.equal(await selected.innerText(), ref);
+    assert.equal(await lab.locator('.sdk-ref').count(), count);
+    const dot = await lab.locator('.sdk-point').boundingBox();
+    const box = await frame.boundingBox();
+    return [800 * (dot.x + dot.width / 2 - box.x) / box.width,
+      480 * (dot.y + dot.height / 2 - box.y) / box.height];
+  }
+  async function done() {
+    await local.waitFor({ timeout: 18000 });
+    if (await alert.isVisible()) throw Error(await alert.innerText());
+    assert.match(await status.innerText(), /已验证/);
+    assert.equal(await confirm.count(), 0);
+  }
+  async function shot(label) {
+    if (process.argv.includes('--preview')) await lab.screenshot({ path: '.local/dsh-ax-' + label + '.png' });
+  }
+  await goal.fill('提醒');
+  await local.click();
+  await alert.waitFor({ timeout: 18000 });
+  assert.equal(await confirm.count(), 0);
+  await goal.fill('星际尘埃');
+  await local.click();
+  await status.filter({ hasText: '没有重复点击' }).waitFor({ timeout: 18000 });
+  assert.equal(await confirm.count(), 0);
+  await button('自备页面').click();
+  await goal.fill('山顶日出');
+  await local.click();
+  await alert.waitFor({ timeout: 18000 });
+  assert.equal(await confirm.count(), 0);
+  await goal.fill('森林徒步');
+  await lab.getByRole('checkbox').check();
+  await local.click();
+  const [cx] = await ready('c2', 2);
+  assert.ok(cx > 500);
+  await confirm.click();
+  await done();
+  await lab.locator('summary').click();
+  assert.match(await lab.innerText(), /c2.*未勾选.*森林徒步/);
+  console.log('Passed ambiguous name, unchanged goal, occlusion and uncheck on external fixture.');
+  await button('表格').click();
+  const run = live ? button('DeepSeek 运行') : local;
+  await run.click();
+  const [tx, ty] = await ready('c2', 3);
+  assert.ok(tx > 525 && tx < 570 && ty > 244 && ty < 290);
+  await shot('table');
+  await confirm.click();
+  await done();
+  await lab.locator('summary').click();
+  const table = await lab.innerText();
+  assert.match(table, /c1.*已勾选.*星际尘埃/);
+  assert.match(table, /c2.*已勾选.*深海声学/);
+  assert.match(table, /c3.*未勾选.*极地冰芯/);
+  assert.doesNotMatch(table, /火山地貌/);
+  console.log('Table: correct row, unchanged neighbors, disabled item excluded.');
+  await button('折叠卡片').click();
+  if (live) await goal.fill('能教我听声音识别鸟类的活动');
+  await run.click();
+  const [x, y] = await ready('c2', 2);
+  assert.ok(x > 420 && y > 245 && y < 320);
+  await shot('before');
+  await confirm.click();
+  await page.waitForFunction(() => document.querySelector('.sdk-pane progress')?.value === 1 ||
+    document.querySelector('.sdk-pane [role="alert"]'));
+  const [bx, by] = await ready('c3', 3);
+  assert.ok(bx > 420 && bx < 475 && by > 320 && by < 375);
+  await shot('after');
+  await confirm.click();
+  await done();
+  await lab.locator('summary').click();
+  assert.match(await lab.innerText(), /c3.*已勾选.*鸟鸣辨识/);
+  await shot('done');
+  assert.equal(await page.evaluate(() => window.testCapture.requests.length), 0);
+  console.log('Cards: expanded correct section, rediscovered checkbox and verified final state.');
 }
