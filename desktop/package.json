@@ -1,0 +1,130 @@
+{
+  "name": "skydivekit-desktop",
+  "productName": "SkydiveKit Desktop",
+  "version": "0.7.0",
+  "private": true,
+  "description": "Control your desktop by voice or text",
+  "author": "Saad Kamal and Opensky contributors",
+  "main": "app/main.js",
+  "scripts": {
+    "start": "node scripts/start.js",
+    "test": "node --test",
+    "pack": "electron-builder --dir",
+    "smoke": "node scripts/start.js scripts/smoke.js",
+    "check": "prettier --check app scripts test package.json && node --test",
+    "audit:deps": "node scripts/check-dependencies.js && npm audit --include=dev --include=optional --include=peer --audit-level=moderate && npm audit signatures",
+    "verify:mac": "bash scripts/verify-mac.sh"
+  },
+  "build": {
+    "appId": "io.github.weishuyue.skydivekit.desktop",
+    "files": [
+      "app/**",
+      "assets/**",
+      "!node_modules/@tesseract.js-data/eng/4.0.0/**"
+    ],
+    "npmRebuild": false,
+    "publish": null,
+    "mac": {
+      "target": [
+        "zip",
+        "dmg"
+      ],
+      "hardenedRuntime": true,
+      "entitlements": "packaging/entitlements.mac.plist",
+      "entitlementsInherit": "packaging/entitlements.mac.plist",
+      "signIgnore": [
+        "\\.(pak|bin|dat|car|asar|icns)$"
+      ],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Opensky listens while voice control is active."
+      },
+      "files": [
+        "app/**",
+        "assets/**",
+        "!node_modules/@tesseract.js-data/eng/4.0.0/**",
+        "!node_modules/@koromix/koffi-win32-*/**",
+        "!node_modules/@koromix/koffi-linux-*/**"
+      ]
+    },
+    "win": {
+      "target": [
+        "zip",
+        "nsis"
+      ],
+      "files": [
+        "app/**",
+        "assets/**",
+        "!node_modules/@tesseract.js-data/eng/4.0.0/**",
+        "!node_modules/@koromix/koffi-darwin-*/**",
+        "!node_modules/@koromix/koffi-linux-*/**"
+      ]
+    },
+    "icon": "assets/icon.png",
+    "afterPack": "./scripts/verify-package.js",
+    "linux": {
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ],
+      "category": "Utility",
+      "executableName": "opensky",
+      "files": [
+        "app/**",
+        "assets/**",
+        "!node_modules/@tesseract.js-data/eng/4.0.0/**",
+        "!node_modules/koffi/**",
+        "!node_modules/@koromix/**"
+      ],
+      "extraResources": [
+        "packaging/omarchy/opensky.lua",
+        "assets/icon.png"
+      ]
+    },
+    "artifactName": "SkydiveKit-${version}-${os}-${arch}.${ext}",
+    "extraResources": [
+      "LICENSE"
+    ],
+    "compression": "normal",
+    "toolsets": {
+      "nsis": "1.2.1"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "packElevateHelper": false,
+      "artifactName": "Opensky-${version}-win-${arch}-Setup.exe"
+    }
+  },
+  "devDependencies": {
+    "@electron/asar": "4.3.4",
+    "@resvg/resvg-js": "^2.6.2",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "marked": "18.4.1",
+    "prettier": "^3.10.3"
+  },
+  "dependencies": {
+    "@tesseract.js-data/eng": "1.0.0",
+    "electron-updater": "6.8.11",
+    "koffi": "^3.5.0",
+    "tesseract-wasm": "0.11.0",
+    "ws": "^8.23.2"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/weishuyue/SkydiveKit.git"
+  },
+  "homepage": "https://github.com/weishuyue/SkydiveKit",
+  "bugs": {
+    "url": "https://github.com/weishuyue/SkydiveKit/issues"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "overrides": {
+    "@electron/asar": "$@electron/asar",
+    "tar": "8.1.8",
+    "minimatch@>=7": "11.0.13"
+  }
+}
