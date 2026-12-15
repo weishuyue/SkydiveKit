@@ -72,6 +72,7 @@ export async function exercisePanel(url, live) {
     const mode = value => page.evaluate(v => { window.testCapture.mode = v; }, value);
     const ended = () => page.waitForFunction(() => window.testCapture.track.readyState === 'ended');
     await choose.waitFor();
+    if (process.argv.includes('--browser')) return await exerciseBrowser(page, button, live);
     if (process.argv.includes('--archive')) {
       await exerciseArchive(page, button, live);
       return;
@@ -484,4 +485,81 @@ async function exerciseArchive(page, button, live) {
   assert.equal(await page.evaluate(() => window.testCapture.requests.length), 0);
   if (live && process.argv.includes('--preview')) await lab.screenshot({ path: '.local/dsh-complete.png' });
   console.log('Two approved clicks completed both rows. No OS capture.');
+}
+
+async function exerciseBrowser(page, button, live) {
+  await button('网页任务').click();
+  const lab = page.getByRole('region', { name: 'SkydiveKit 网页任务' });
+  const confirm = button('确认本步');
+  const alert = lab.getByRole('alert');
+  const status = lab.getByRole('status');
+  const frame = lab.getByRole('img', { name: '资料库当前页面' });
+  async function ready() {
+    await confirm.or(alert).waitFor({ timeout: 40000 });
+    if (await alert.isVisible()) throw Error(await alert.innerText());
+    await page.waitForFunction(() => [...document.querySelectorAll('button')]
+      .some(el => el.textContent === '确认本步' && !el.disabled));
+  }
+  await button('本地运行').click();
+  await ready();
+  await page.keyboard.press('Escape');
+  await button('本地运行').waitFor();
+  assert.equal(await confirm.count(), 0);
+  assert.equal(await frame.count(), 0);
+  assert.match(await status.innerText(), /停止/);
+  await button(live ? 'DeepSeek 运行' : '本地运行').click();
+  const images = new Set();
+  // Independently inspect rendered pixels. The second detail link is lower
+  // than the identically named link for the wrong book.
+  async function inspect(index) {
+    const pixels = await frame.evaluate(async img => {
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      let blue = 0, green = 0;
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] === 32 && data[i+1] === 92 && data[i+2] === 187) blue++;
+        if (data[i] === 8 && data[i+1] === 119 && data[i+2] === 97) green++;
+      }
+      return { blue, green, size: [canvas.width, canvas.height] };
+    });
+    assert.deepEqual(pixels.size, [800, 480]);
+    const count = [1, 1, 2, 0, 1, 0][index];
+    assert.ok(pixels.blue >= count * 6500 && pixels.blue <= count * 9000);
+    if (index === 5) assert.ok(pixels.green > 10);
+    if (index === 2) {
+      const mark = await lab.locator('.sdk-point').boundingBox();
+      const box = await frame.boundingBox();
+      const y = (mark.y + mark.height / 2 - box.y) * 480 / box.height;
+      assert.ok(y > 326 && y < 445);
+    }
+    images.add(await frame.getAttribute('src'));
+  }
+  const steps = ['输入「潮汐」', '点击「搜索」', '点击《潮汐图谱》的「查看详情」', '向下滚动一屏', '点击「加入书架」'];
+  for (const [index, label] of steps.entries()) {
+    await ready();
+    assert.ok((await status.innerText()).includes(label));
+    assert.equal(await lab.getByRole('progressbar').getAttribute('value'), String(index));
+    assert.equal(await lab.locator('.sdk-point').count(), index === 3 ? 0 : 1);
+    await inspect(index);
+    console.log('Browser step', index + 1, label);
+    if (process.argv.includes('--preview') && [2, 3, 4].includes(index)) {
+      await lab.screenshot({ path: '.local/dsh-web-' + index + '.png' });
+    }
+    await confirm.click();
+    await page.waitForFunction(n => Number(document.querySelector('.sdk-pane progress')?.value) > n ||
+      document.querySelector('.sdk-pane [role="alert"]'), index, { timeout: 18000 });
+    if (await alert.isVisible()) throw Error(await alert.innerText());
+  }
+  assert.match(await status.innerText(), /已验证.*已关闭/);
+  assert.equal(await confirm.count(), 0);
+  await inspect(5);
+  assert.equal(images.size, 6);
+  assert.equal(await page.evaluate(() => window.testCapture.requests.length), 0);
+  if (process.argv.includes('--preview')) await lab.screenshot({ path: '.local/dsh-web-done.png' });
+  console.log('Passed Escape, 5 approved actions, 6 distinct browser states and no desktop capture.');
 }

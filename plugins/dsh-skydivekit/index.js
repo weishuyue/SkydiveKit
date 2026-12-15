@@ -1,3 +1,4 @@
+import { createWebLab } from './web.js';
 import { locate, planArchive } from './grounding.js';
 
 export const name = 'skydivekit';
@@ -72,10 +73,15 @@ export async function handle(llm, { rawInput, attachments, signal }) {
 }
 
 export function apply(ctx) {
+  const web = process.env.SKYDIVEKIT_BROWSER === '1' ? createWebLab() : null;
+  if (web) ctx.effect(() => () => web.dispose());
   ctx.commands.register({
     name: 'skydive',
     description: 'SkydiveKit 截图定位 · 仅提供建议，定位会调用 DeepSeek',
     input: { hint: '定位 <目标>，附一张截图（最多两次模型调用）', attachments: true },
-    handler: invocation => handle(ctx.llm, invocation),
+    handler: invocation => invocation.rawInput.trim().startsWith('浏览器 ')
+      ? web ? web.execute(ctx.llm, invocation) :
+        { kind: 'error', text: '独立浏览器未开启，请按插件说明配置 SKYDIVEKIT_BROWSER。' }
+      : handle(ctx.llm, invocation),
   });
 }

@@ -6,7 +6,7 @@
 
 你刚看完发给 Maya 的回复，点下批准前，窗口已经切到了 Noah。电脑助手还应该执行刚才的操作吗？SkydiveKit 把这个容易忽略的问题做成了一个可以亲手验证的实验。
 
-**[DeepSeek Harness 插件 v0.5](plugins/dsh-skydivekit/)** · 在 DSH Web 中观察共享窗口，或给模拟收件箱下达一次归档任务，逐步确认两次操作。真实桌面保持只读。DeepSeek 调用可能计费。[DSH 实测记录](docs/dsh-skydivekit.md)
+**[DeepSeek Harness 插件 v0.6](plugins/dsh-skydivekit/)** · 在独立 Chrome 的内置资料库里逐步确认输入、点击和滚动，也可演练模拟收件箱或只读观察共享窗口。DeepSeek 调用可能计费。[DSH 实测记录](docs/dsh-skydivekit.md)
 
 [![SkydiveKit 模拟收件箱、动作轨迹与发送前确认](docs/playground.png)](https://weishuyue.github.io/SkydiveKit/)
 

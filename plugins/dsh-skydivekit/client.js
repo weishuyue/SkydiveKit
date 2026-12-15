@@ -644,7 +644,110 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         button('返回窗口定位', back)));
   }
 
-  function Panel({ submit }) {
+  function BrowserLab({ web, back }) {
+    const active = useRef(null);
+    const [view, show] = useState({ step: 0 });
+    const [armed, setArmed] = useState(null);
+    const { ticket, png, step, message, error, busy } = view;
+    function stop(reason) {
+      const run = active.current;
+      if (!run) return;
+      active.current = null;
+      clearTimeout(run.timer);
+      void web(run.id, 'stop').catch(() => {});
+      if (reason) show({ step: run.step, message: reason });
+    }
+    useLayoutEffect(() => {
+      const escape = e => { if (e.key === 'Escape') stop('任务已停止。'); };
+      const hide = () => { if (document.hidden) stop('页面已隐藏，任务已停止。'); };
+      const leave = () => stop('任务已停止。');
+      document.addEventListener('keydown', escape);
+      document.addEventListener('visibilitychange', hide);
+      window.addEventListener('pagehide', leave);
+      return () => {
+        stop();
+        document.removeEventListener('keydown', escape);
+        document.removeEventListener('visibilitychange', hide);
+        window.removeEventListener('pagehide', leave);
+      };
+    }, []);
+    useLayoutEffect(() => {
+      if (!ticket) return;
+      const delay = setTimeout(() => setArmed(ticket.token), 600);
+      return () => clearTimeout(delay);
+    }, [ticket]);
+
+    async function advance(run, cmd) {
+      const request = async (command, image) => {
+        const reply = await web(run.id, command, image);
+        if (active.current !== run) throw Error('stopped');
+        if (reply.kind !== 'success') {
+          run.error = reply.text;
+          throw Error('rejected');
+        }
+        return JSON.parse(reply.text);
+      };
+      try {
+        const frame = await request(cmd);
+        if (active.current !== run) return;
+        if (frame.step !== run.step + (cmd.startsWith('go-') ? 1 : 0) || !frame.png) throw Error('invalid state');
+        run.step = frame.step;
+        if (frame.done && frame.step === 5) {
+          active.current = null;
+          return show({ ...frame, message: '已验证《潮汐图谱》出现在书架中，独立浏览器已关闭。' });
+        }
+        show({ ...frame, busy: true, message: '正在检查当前页面，规划下一步…' });
+        const next = await request('plan-' + frame.step, run.live ? frame.png : undefined);
+        if (active.current !== run) return;
+        if (next.step !== frame.step || !next.token || !next.action || !(next.validMs > 0)) throw Error('invalid proposal');
+        run.token = next.token;
+        run.timer = setTimeout(() => stop('建议已过期，任务已停止。'), next.validMs);
+        show({ ...frame, busy: true, ticket: next, message: '下一步 · ' + next.label + '。仅本次有效。' });
+      } catch {
+        if (active.current !== run) return;
+        stop();
+        show({ step: run.step, error: true, message: run.error || '无法验证网页任务，已停止。' });
+      }
+    }
+    function start(live) {
+      if (active.current || document.hidden) return;
+      const run = { id: crypto.randomUUID(), live, step: 0 };
+      active.current = run;
+      show({ step: 0, busy: true, message: '正在启动独立浏览器…' });
+      void advance(run, live ? 'live' : 'local');
+    }
+    function approve() {
+      const run = active.current;
+      if (!run || !ticket || ticket.token !== run.token || armed !== ticket.token || document.hidden) return;
+      run.token = null;
+      clearTimeout(run.timer);
+      show({ step, png, busy: true, message: '正在执行并核对页面变化…' });
+      void advance(run, 'go-' + ticket.token);
+    }
+    const point = ticket?.action;
+    return h('div', { className: 'sdk-content' },
+      h('header', null, h(Icon, { size: 30 }), h('strong', null, '网页任务'), h('small', null, '独立 Chrome · 内置页面')),
+      h('div', { className: 'sdk-watch' },
+        h('div', { className: 'sdk-row' }, h('strong', null, '把《潮汐图谱》加入书架'), h('small', null, '已验证 ' + step + ' / 5')),
+        h('progress', { max: 5, value: step, 'aria-label': '已验证步骤' }),
+        h('small', null, '输入「潮汐」 → 搜索 → 查看详情 → 向下滚动 → 加入书架')),
+      png && h('div', { className: 'sdk-media' },
+        h('img', { src: 'data:image/png;base64,' + png, alt: '资料库当前页面' }),
+        point && point.kind !== 'scroll' && h('span', { className: 'sdk-point', style: {
+          left: point.x / 8 + '%', top: point.y / 4.8 + '%',
+        } })),
+      message && h('div', { role: error ? 'alert' : 'status', className: 'sdk-message' }, message),
+      h('div', { className: 'sdk-row' },
+        !busy && button('本地运行', () => start(false), true),
+        !busy && button('DeepSeek 运行', () => start(true)),
+        ticket && button('确认本步', approve, true, armed !== ticket.token),
+        busy && button('停止任务', () => stop('任务已停止。')),
+        button('返回窗口定位', back)),
+      h('small', { className: 'sdk-note' }, '需在 DSH 宿主启用独立浏览器。仅演练内置资料库，不会打开个人标签页。本地运行不调用模型。DeepSeek 运行会交给 DSH 保存并发送 5 张网页截图，最多 9 次模型调用，可能计费。每步最多等待确认 30 秒，按 Esc 停止。'));
+  }
+
+
+  function Panel({ submit, web }) {
     const video = useRef(null);
     const stream = useRef(null);
     const generation = useRef(0);
@@ -781,6 +884,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }
     }
 
+    if (stage === 'browser') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 网页任务' },
+      h('style', null, styles), h(BrowserLab, { web, back: () => reset() }));
     if (stage === 'batch') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 多步归档' },
       h('style', null, styles), h(ArchiveLab, { submit, back: () => reset() }));
     if (stage === 'lab') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 模拟点击' },
@@ -804,7 +909,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         stage === 'idle' && h('div', { className: 'sdk-row' },
           button('模拟点击', () => { reset(); setStage('lab'); }),
           button('多步归档', () => { reset(); setStage('batch'); }),
-          h('small', null, '仅操作模拟收件箱')),
+          button('网页任务', () => { reset(); setStage('browser'); })),
         watch && h('div', { className: 'sdk-watch' },
           h('div', { className: 'sdk-row' }, h('strong', null, watch.phase),
             h('small', null, '剩余 ' + watch.seconds + ' 秒')),
@@ -836,9 +941,9 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           : '仅在确认发送后上传截图。切换或关闭侧栏标签会清除预览。请避开敏感信息。')));
   }
 
-  function Body({ useTabInfo, sessionKey, submit }) {
+  function Body({ useTabInfo, sessionKey, submit, web }) {
     const { tab } = useTabInfo();
-    return tab.visible ? h(Panel, { key: sessionKey, submit }) : null;
+    return tab.visible ? h(Panel, { key: sessionKey, submit, web }) : null;
   }
 
   function apply(ctx) {
@@ -851,6 +956,12 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     ctx.effect(() => ctx.slots.inject(name, () => ctx.slots.register({
       name, key: id, inject: sessionId => ({
         sessionKey: sessionId,
+        async web(run, command, data) {
+          const response = await ctx.remote.commands.execute(sessionId, '/skydive 浏览器 ' + run + ' ' + command,
+            data ? [{ type: 'image', mediaType: 'image/png', data }] : []);
+          if (!response.ok || !response.value?.result) throw Error('DSH command unavailable');
+          return response.value.result;
+        },
         async submit(task, data, previous) {
           const mode = previous === 'plan' ? '多步' : previous === 'demo' ? '演练' : previous ? '观察 ' + previous : '定位';
           const response = await ctx.remote.commands.execute(sessionId, '/skydive ' + mode + ' ' + task,

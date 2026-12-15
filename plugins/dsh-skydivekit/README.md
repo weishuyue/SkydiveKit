@@ -2,6 +2,23 @@
 
 在 DSH Web 右侧栏选择窗口，找到目标控件。默认只在本机预览，不录音、不操作鼠标键盘。选择单帧定位，或另行授权自动发送关键帧。两种模式都会调用已配置的 DeepSeek 服务，可能计费。
 
+## 网页任务 · v0.6
+
+在独立的无头 Chrome 里完成一项固定任务，将《潮汐图谱》加入书架。网页由插件在内存中提供，搜索表单和链接会切换真实文档，不访问外部站点，不使用个人标签页、账号或浏览器配置。只能在这套演练页面里操作，演练结束后书架不持久保存。
+
+浏览器功能默认关闭。安装插件后，在装有 Chrome 的 macOS 上可用以下方式为当前 DSH Web 进程启用。需要本机可信的 Playwright，下面用单独目录安装。已有 Playwright 时可直接将其所在的 node_modules 加入 NODE_PATH。其他平台可将 CHROME_PATH 设为本机 Chrome 的完整路径，或使用 Playwright 自带的 Chromium。
+
+```sh
+npm install --prefix "$HOME/.skydivekit/browser" playwright@1.60.0
+export NODE_PATH="$HOME/.skydivekit/browser/node_modules"
+export CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+SKYDIVEKIT_BROWSER=1 dsh web --host 127.0.0.1
+```
+
+1. 打开右侧栏 **SkydiveKit → 网页任务**。先试 **本地运行**，使用控件的实际中心，不调用模型。**DeepSeek 运行** 会通过 DSH 发送五张资料库截图给 DeepSeek Flash，最多九次计费调用。两种模式的截图和命令结果都可能保存在 DSH 会话记录里。
+2. 检查截图、红圈和拟执行动作，点击 **确认本步**。依次输入“潮汐”、搜索、打开《潮汐图谱》详情、向下滚动、加入书架。滚动不显示红圈。输入步骤含聚焦搜索框和写入固定关键词。每次批准仅执行一个步骤，成功后重新截图。任何核对失败都会结束本轮。
+3. 按 Esc 或点 **停止任务** 终止。隐藏页面、关闭侧栏也会请求停止。已经发出的请求和已执行动作无法撤回。确认最多有效 30 秒，整个任务最多 3 分钟，每个插件实例同时只允许一个任务。若连接中断，宿主会在超时后清理。使用不带 SKYDIVEKIT_BROWSER 的新进程可关闭此功能。
+
 ## 多步归档 · v0.5
 
 未开启窗口共享时，在 DSH Web 右侧栏选择 **SkydiveKit → 多步归档**。这里有两封虚构邮件。任务范围是将它们归档，每次确认只在模拟收件箱内点击一次，无需屏幕录制权限。
@@ -74,7 +91,7 @@ export PATH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/b
 
 第一次询问控件的中心像素。如果目标缺失、遮挡或不唯一，要求模型停止。第二次独立询问同一截图中的控件边界，不传入第一次的坐标。两个请求使用同一模型，仍可能犯相同的错误。只在点位于边界框中心三分之二区域、框宽 4–384 px 且高 4–160 px 时返回建议。该范围为小控件选定，较大的目标可能被拒绝。
 
-每次查询传入当前截图和目标。连续观察的第一次核对还可携带上次有效判断的“已找到”或“未确认”状态，不携带旧图、坐标或模型原文。第二次核对独立进行。DSH 负责附件持久化、缩放、模型请求、文件上传和会话日志，具体端点与保存策略由宿主配置决定。插件没有独立的密钥输入、文件路径读取、外部服务器或第三方依赖。单次命令的模型调用总时限为 30 秒。
+每次查询传入当前截图和目标。连续观察的第一次核对还可携带上次有效判断的“已找到”或“未确认”状态，不携带旧图、坐标或模型原文。第二次核对独立进行。DSH 负责附件持久化、缩放、模型请求、文件上传和会话日志，具体端点与保存策略由宿主配置决定。插件不单独接收密钥。只有可选的网页任务依赖本机 Playwright 和浏览器。单次命令的模型调用总时限为 30 秒。
 
 ## 开发验证
 
@@ -91,12 +108,15 @@ node tests/dsh-smoke.mjs --packed --ui --tab
 node tests/dsh-smoke.mjs --packed --ui --watch
 node tests/dsh-smoke.mjs --packed --ui --lab
 node tests/dsh-smoke.mjs --packed --ui --archive
+node tests/dsh-smoke.mjs --packed --ui --browser
 ```
 
-界面测试需要 Playwright 和 Chromium，支持通过 CHROME_PATH 指定 Chrome。`--ui` 在隔离的无头浏览器里使用合成视频源检查面板。`--ui --tab` 使用 Chrome 原生共享，限定为同一隔离浏览器内新建的随机命名测试标签页，不调用模型。`--ui --watch` 检查连续观察授权和停止。`--ui --lab` 使用预设坐标，在两个行序中验证模拟归档及异常情况。`--ui --archive` 验证两步归档、暂停与第二步失败后的恢复。请勿传入个人浏览器配置。
+界面测试需要 Playwright 和 Chromium，支持通过 CHROME_PATH 指定 Chrome。`--ui` 在隔离的无头浏览器里使用合成视频源检查面板。`--ui --tab` 使用 Chrome 原生共享，限定为同一隔离浏览器内新建的随机命名测试标签页，不调用模型。`--ui --watch` 检查连续观察授权和停止。`--ui --lab` 使用预设坐标，在两个行序中验证模拟归档及异常情况。`--ui --archive` 验证两步归档、暂停与第二步失败后的恢复。测试脚本会为 `--ui --browser` 单独启用浏览器功能，检查 Esc 以及五步任务。加 `--live --preview` 时，脚本会通过真实模型运行一轮并代替用户点击五次确认，最多九次模型调用，截图保存在被忽略的 `.local` 目录。请勿传入个人浏览器配置。
 
 若已在本地安全配置 DEEPSEEK_API_KEY，运行 `node tests/dsh-smoke.mjs --live` 可另行验证两个合成图用例，最多四次模型调用，可能计费。改用 `--live-dense` 可运行 24 像素组的六个用例，最多十二次模型调用。用 `--ui --live` 单独测试侧栏的六项真实定位，最多十二次模型调用。用 `--ui --watch --live` 运行连续观察，合成按钮先移动再消失，正常发送三帧，每轮最多十二次模型调用。`--ui --lab --live` 使用 DeepSeek 对两张合成收件箱图片分别定位，自动测试会点击确认，最多四次模型调用。`--ui --archive --live` 运行多步归档，脚本代替用户逐步确认，正常两次规划、最多四次计费调用，不会自动重试。不要把真实密钥写入仓库。发布前另行确认包名、目标市场的收录要求和兼容版本。
 
 ## English
+
+The optional 网页任务 lab uses Playwright in a separate headless browser with four in-memory pages. Set NODE_PATH and CHROME_PATH as shown above and start DSH Web with SKYDIVEKIT_BROWSER=1. Approve each step separately. Local mode uses no model. DeepSeek mode can make up to nine calls. Press Esc to stop.
 
 SkydiveKit offers read-only window grounding and a separate simulated inbox. Choose 多步归档 to archive both synthetic messages. A fresh frame follows each verified click. Every step needs a new approval. Up to three planning attempts per run can make up to six model calls. Open 模拟点击 with no active share to try local proposals or DeepSeek. An approval expires after 30 seconds and permits one browser click on the mock canvas only. The plugin checks the resulting message states and rendered pixels. In the DSH Web right sidebar, open SkydiveKit, share one window or tab, freeze a frame to end sharing, and review it before sending. Alternatively, enter a target and opt into continuous observation. Stable keyframes are uploaded automatically for up to 60 seconds, six images and twelve model calls per run. Screen changes invalidate the old marker. Install the local bundle as shown above, then attach one redacted screenshot to `/skydive 定位 the checkbox beside the file name`. Use `/skydive help` to check registration. Each submitted frame and target go to the configured DeepSeek route up to twice. Charges may apply. DSH manages storage, credentials, and uploads. The same model proposes a point and separately estimates a bounding box. Agreement does not establish correctness. Verify manually. No desktop input is dispatched.

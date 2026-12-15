@@ -1,5 +1,25 @@
 # DSH 插件验证记录
 
+## v0.6 独立浏览器 · 2026 年 12 月 16 日
+
+[启用方法](../plugins/dsh-skydivekit/README.md#网页任务--v06) · [选择同名按钮](results/dsh-web-2.png) · [滚动前](results/dsh-web-3.png) · [滚动后](results/dsh-web-4.png) · [最终书架](results/dsh-web-done.png)
+
+在 macOS、DSH Web 0.2.2-rc.5 和临时配置中安装 v0.6.0。Playwright 1.60.0 启动两个独立的无头 Chrome。第一个操作 DSH 侧栏，第二个运行插件的[资料库](../plugins/dsh-skydivekit/library.js)，视口为 800 × 480。资料库的四个文档由 Playwright 在内存中响应，不读取真实账号或系统桌面。
+
+一次真实 DeepSeek Flash 演练完成了全部五步。每步都给模型当前截图和同一个任务。模型选择动作，插件只接受预期顺序，输入值、滚动距离和允许命中的控件均由宿主固定。输入和点击还会分别核对控件边界。测试脚本代替用户逐步点击确认，无自动重试。
+
+| 步骤 | 模型建议 | 确认后的核对 |
+| --- | --- | --- |
+| 1 | 在关键词框输入 | 聚焦正确，输入框值为“潮汐” |
+| 2 | 点击搜索 | 提交表单，结果页包含《潮汐图谱》 |
+| 3 | 点击第二行的“查看详情” | 打开目标详情，加入书架按钮仍在视口下方 |
+| 4 | 向下滚动 | 滚动位置改变，按钮完整进入视口 |
+| 5 | 点击加入书架 | 书架页出现书名和成功状态，关闭浏览器 |
+
+[执行端](../plugins/dsh-skydivekit/web.js)对每一步签发一次性确认，派发前重新截图，检查页面状态和实际命中的元素。页面变化、建议过期、动作不符或结果异常会终止本轮。单轮三分钟内最多五次规划、九次模型调用。停止不会撤销已经发出的请求。截图可能进入 DSH 会话记录。书架页是固定内容，成功跳转仅证明在这一组受控网页中完成了流程，无法证明跨站泛化能力或持久保存。
+
+按[开发验证](../plugins/dsh-skydivekit/README.md#开发验证)打包后运行 `node tests/dsh-smoke.mjs --packed --ui --browser`。本地回归检查 Esc、逐步确认、六个不同页面状态和无屏幕采集请求。实测后为[界面测试](../tests/dsh-ui.mjs)补充了独立的截图像素检查，核对蓝色按钮数量、第二行标记与最终书架的绿色文字。加 `--live --preview` 可用真实模型复现并保存截图。另见[过期、并发、停止和模型格式测试](../tests/dsh-browser.test.mjs)。
+
 ## v0.5 多步归档 · 2026 年 12 月 16 日
 
 [使用说明](../plugins/dsh-skydivekit/README.md#多步归档--v05) · [第一步](results/dsh-step-1.png) · [第二步](results/dsh-step-2.png) · [完成状态](results/dsh-complete.png)

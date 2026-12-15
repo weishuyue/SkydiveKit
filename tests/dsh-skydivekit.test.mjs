@@ -32,7 +32,7 @@ function harness(...replies) {
     },
   };
   let definition;
-  apply({ llm, commands: { register(d) { definition = d; } } });
+  apply({ llm, effect() {}, commands: { register(d) { definition = d; } } });
   assert.equal(definition.name, 'skydive');
   assert.equal(definition.input.attachments, true);
   return { calls, run: args => definition.handler({ ...command, ...args }) };
