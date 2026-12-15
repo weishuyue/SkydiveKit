@@ -43,6 +43,64 @@ function verify(point, owner) {
     release(desktop);
   }
 }
+async function exerciseInput(page, owner, point) {
+  // Independent driver test. No approval dialog is clicked or suppressed.
+  await page.setContent(
+    '<title>SkydiveKit · Test input</title><style>body{margin:0}textarea{width:100vw;height:100vh;font:40px system-ui}</style><textarea aria-label="SkydiveKit"></textarea>',
+  );
+  await page.evaluate(() => {
+    window.trusted = false;
+    document.querySelector("textarea").onclick = (e) => {
+      window.trusted = e.isTrusted;
+    };
+  });
+  await wait(300);
+  assert.ok(
+    await page.evaluate(
+      () =>
+        document.hasFocus() && document.querySelector("textarea").value === "",
+    ),
+  );
+  verify(point, owner);
+  driver.click(point, "left", 1);
+  const check = async (value) => {
+    assert.ok(
+      await page.evaluate((expected) => {
+        const area = document.querySelector("textarea");
+        return (
+          window.trusted &&
+          document.hasFocus() &&
+          document.activeElement === area &&
+          area.value === expected
+        );
+      }, value),
+      "Unexpected focus or text; stopping.",
+    );
+    verify(point, owner);
+  };
+  await wait(350);
+  await check("");
+  driver.type("北京 Sky");
+  await wait(400);
+  await check("北京 Sky");
+  driver.press("primary+a");
+  await wait(300);
+  await check("北京 Sky");
+  assert.ok(
+    await page.evaluate(
+      () =>
+        document.activeElement.selectionStart === 0 &&
+        document.activeElement.selectionEnd === 6,
+    ),
+  );
+  driver.type("海棠");
+  await wait(300);
+  await check("海棠");
+  console.log(
+    "Verified native click, Unicode typing, select-all and replacement.",
+  );
+}
+
 async function run() {
   assert.equal(process.platform, "darwin");
   assert.ok(lib.func("bool AXIsProcessTrusted(void)")());
@@ -169,6 +227,8 @@ async function run() {
       assert.match(answer, /海棠/);
       console.log("Confirmed second page title after native voice scroll.");
     }
+    if (process.argv.includes("--input"))
+      await exerciseInput(page, owner, point);
   } finally {
     const now = pointer();
     if (point && point.x === now.x && point.y === now.y) driver.move(initial);

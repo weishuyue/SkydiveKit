@@ -25,7 +25,7 @@ npm run smoke
 
 语音识别使用本地 faster-whisper。用 `SKYDIVEKIT_VOICE_PYTHON` 指向安装好 faster-whisper 和 numpy 的 Python，默认也会查找项目的本地环境及 /opt/anaconda3。提前缓存 tiny 模型或用 `SKYDIVEKIT_WHISPER_MODEL` 指定本机模型目录。识别进程离线运行，不会上传音频。也可在独立启动时设置 `OPENSKY_WHISPER_PORT` 使用已有的 Whisper 服务。
 
-在空闲 Mac 上运行 `node scripts/start.js scripts/check-mac-voice.js` 会移动指针，在两个临时窗口依次播放合成语音数据，检查前台滚动与后台位置。标准滚动条已实测。没有可写滚动条的控件仍依赖系统滚轮事件，部分控件可能不响应。
+在空闲 Mac 上运行 `node scripts/start.js scripts/check-mac-voice.js` 会移动指针，在两个临时窗口依次输入合成语音指令“向下滚动”“再滚动一点”“向下滚动”，检查追问、前台滚动与后台位置。标准滚动条已实测。没有可写滚动条的控件仍依赖系统滚轮事件，部分控件可能不响应。
 
 运行 `node scripts/start.js scripts/check-mac-app.js` 测试浮动栏、AudioWorklet、本地语音识别、系统计算器启动与停止。测试前需退出计算器。添加 `--live` 和 `DEEPSEEK_API_KEY` 后会改用自然语言长句，最多调用两次 DeepSeek。测试程序只允许启动一次计算器，检查系统前台应用标识，根据结果绘制供模型复查的示意图。不会发送桌面截图或使用真人麦克风。
 
@@ -39,7 +39,7 @@ npm run smoke
 
 确保独立 Node.js 能加载 `playwright`、`koffi`，并将 `CHROME_PATH` 指向本机 Chrome 可执行文件。运行 `node scripts/check-mac-chrome.js` 将打开一次性配置的 Chrome，先校验前台窗口和指针下的进程，再通过本机语音路径派发一次原生滚动。测试会移动鼠标，检测到用户移动后会停止。
 
-加上 `--live` 并提供 `DEEPSEEK_API_KEY` 将使用合成语音提出复合请求，最多两次调用模型，可能计费。仅发送临时测试页的视口截图，核对滚动后新出现的第二页花名。浏览器仅用于准备、抓取和读取结果，不通过 Playwright 滚动。
+加上 `--live` 并提供 `DEEPSEEK_API_KEY` 将使用合成语音提出复合请求，最多两次调用模型，可能计费。仅发送临时测试页的视口截图，核对滚动后新出现的第二页花名。浏览器仅用于准备、抓取和读取结果，不通过 Playwright 滚动。附加 `--input` 可在同一个临时 Chrome 窗口中实测原生点击、中文输入、全选与替换。该测试直接调用驱动，检查真实焦点、进程和输入结果，不涉及操作确认按钮。
 
 ## 语音打断
 

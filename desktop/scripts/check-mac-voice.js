@@ -27,6 +27,10 @@ async function run() {
     speech(16000, "向下滚动。", "Tingting"),
     Buffer.alloc(16000),
   ]);
+  const follow = Buffer.concat([
+    speech(16000, "再滚动一点。", "Tingting"),
+    Buffer.alloc(16000),
+  ]);
   const bin = join(dir, "window");
   const env = {
     PATH: "/usr/bin:/bin",
@@ -78,7 +82,9 @@ async function run() {
       },
       async act(steps, local) {
         assert.ok(local);
-        assert.deepEqual(steps, [{ action: "scroll", dy: 600 }]);
+        assert.deepEqual(steps, [
+          { action: "scroll", dy: count === 1 ? 200 : 600 },
+        ]);
         await checkFront();
         assert.deepEqual(screen.getCursorScreenPoint(), center);
         driver.scroll(steps[0].dy, center);
@@ -93,15 +99,16 @@ async function run() {
     await client.voiceReady();
     assert.deepEqual(screen.getCursorScreenPoint(), user);
     driver.move(center);
-    for (const name of ["A", "B"]) {
+    for (const name of ["A", "A follow-up", "B"]) {
+      const audio = name === "A follow-up" ? follow : pcm;
       if (name === "B") target.stdin.write("next\n");
       await wait(500);
       const before = await checkFront();
       result = Promise.withResolvers();
       const start = performance.now();
       const play = async () => {
-        for (let i = 0; i + 640 <= pcm.length; i += 640) {
-          client.audio(pcm.subarray(i, i + 640));
+        for (let i = 0; i + 640 <= audio.length; i += 640) {
+          client.audio(audio.subarray(i, i + 640));
           await wait(20);
         }
       };
@@ -121,10 +128,11 @@ async function run() {
         Math.round(performance.now() - start),
       );
       assert.deepEqual(before.scroll.slice(0, -1), after.scroll.slice(0, -1));
-      assert.equal(before.scroll.at(-1), 0);
-      assert.ok(after.scroll.at(-1) > 0);
+      if (audio === pcm) assert.equal(before.scroll.at(-1), 0);
+      else assert.ok(before.scroll.at(-1) > 0);
+      assert.ok(after.scroll.at(-1) > before.scroll.at(-1));
     }
-    assert.equal(count, 2);
+    assert.equal(count, 3);
   } finally {
     const now = screen.getCursorScreenPoint();
     if (now.x === center.x && now.y === center.y) driver.move(user);
