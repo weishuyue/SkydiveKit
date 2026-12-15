@@ -76,6 +76,18 @@ export async function exercisePanel(url, live, fixture) {
     const mode = value => page.evaluate(v => { window.testCapture.mode = v; }, value);
     const ended = () => page.waitForFunction(() => window.testCapture.track.readyState === 'ended');
     await choose.waitFor();
+    if (process.argv.includes('--desktop')) {
+      const state = panel.getByRole('status');
+      try {
+        await button('打开桌面语音').click();
+        await state.filter({ hasText: '桌面浮动栏已打开。' }).waitFor({ timeout: 18000 });
+        console.log(await state.innerText());
+      } finally {
+        await button('退出浮动栏').click();
+        await state.filter({ hasText: '桌面浮动栏已关闭。' }).waitFor();
+      }
+      return;
+    }
     if (process.argv.includes('--mac') && !process.argv.includes('--mic')) {
       const { exerciseMac } = await import('./dsh-mac-ui.mjs');
       return await exerciseMac(page, button, live, fixture);

@@ -16,9 +16,9 @@ if (trial && (external || !process.argv.includes('--mac'))) throw Error('--trial
 if (external && !process.argv.includes('--mac')) throw Error('--external requires --ui --mac.');
 const ui = process.argv.includes('--ui');
 const dense = process.argv.includes('--live-dense');
-const scenarios = ['--mac', '--control', '--public', '--explore', '--tour', '--dialogue', '--voice', '--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
+const scenarios = ['--desktop', '--mac', '--control', '--public', '--explore', '--tour', '--dialogue', '--voice', '--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
 if (scenarios.length > 1 || (scenarios.length && !ui)) {
-  throw new Error('Select one --ui scenario: --mac, --control, --public, --explore, --tour, --dialogue, --voice, --read, --lab, --watch, --tab, --archive, --browser, --options or --form.');
+  throw new Error('Select one --ui scenario: --desktop, --mac, --control, --public, --explore, --tour, --dialogue, --voice, --read, --lab, --watch, --tab, --archive, --browser, --options or --form.');
 }
 if (process.argv.includes('--mic') && !scenarios.includes('--control') && !external) {
   throw Error('--mic requires --ui --control or --ui --mac --external.');
@@ -66,6 +66,7 @@ if (scenarios.includes('--form')) {
   env.SKYDIVEKIT_PAGE = await readFile(new URL('./fixtures/options.html', import.meta.url), 'utf8');
 }
 const root = fileURLToPath(new URL('../', import.meta.url));
+if (scenarios.includes('--desktop')) env.SKYDIVEKIT_DESKTOP_DIR ??= join(root, 'desktop');
 const options = { env, cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] };
 const dsh = (...args) => execFileSync('dsh', args, options);
 let host, fixture;

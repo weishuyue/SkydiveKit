@@ -16,3 +16,13 @@ npm run smoke
 ## DeepSeek
 
 用 `npm start` 启动。首次连接选择 DeepSeek Flash，使用环境变量 `DEEPSEEK_API_KEY` 或在连接设置中输入密钥并保存到系统密钥库。默认关闭自动监听。模型按需接收屏幕图像与指令，使用 `desktop` 工具执行动作。上一个动作的截图在下一次请求前移除。运行 `node scripts/check-deepseek.js` 用两张合成图测试真实 DeepSeek API，最多两次请求，可能计费。
+
+## DSH 桌面插件 · macOS
+
+安装依赖后在本目录运行 `node scripts/install-dsh.js`。脚本将运行时独立复制到 `~/.dsh/local-plugins/`，更新 `skydivekit-desktop` 符号链接，保留旧版本。使用 `dsh plugin --profile desktop add ../plugins/dsh-skydivekit` 安装插件。看不到入口时保存工作并重启 DSH。
+
+在 DSH 右侧栏打开 **SkydiveKit → 打开桌面语音**。也可以在会话输入 `/skydive 桌面 启动`、`/skydive 桌面 状态` 或 `/skydive 桌面 停止`。启动时不自动监听。浮动栏单独使用 DeepSeek 密钥，不读取 DSH 账户凭据。检查连接设置、麦克风、屏幕录制和辅助功能权限，再点击麦克风。说“向下滚动”测试本地操作。Esc 可中断当前任务，点击 **退出浮动栏** 会关闭由该 DSH 实例启动的进程。
+
+语音识别使用本地 faster-whisper。用 `SKYDIVEKIT_VOICE_PYTHON` 指向安装好 faster-whisper 和 numpy 的 Python，默认也会查找项目的本地环境及 /opt/anaconda3。提前缓存 tiny 模型或用 `SKYDIVEKIT_WHISPER_MODEL` 指定本机模型目录。识别进程离线运行，不会上传音频。也可在独立启动时设置 `OPENSKY_WHISPER_PORT` 使用已有的 Whisper 服务。
+
+在空闲 Mac 上运行 `node scripts/start.js scripts/check-mac-voice.js` 会移动指针，在两个临时窗口依次播放合成语音数据，检查前台滚动与后台位置。标准滚动条已实测。没有可写滚动条的控件仍依赖系统滚轮事件，部分控件可能不响应。

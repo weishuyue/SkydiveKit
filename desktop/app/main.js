@@ -198,7 +198,7 @@ function settings() {
     automaticUpdates: !!config.automaticUpdates,
     provider: provider(),
     locale,
-    fallbackProvider: availableKey(config) || "gemini",
+    fallbackProvider: availableKey(config) || "deepseek",
     defaults,
     models: modelSettings(config),
     liveModels,
@@ -1018,6 +1018,12 @@ else
         console.warn("Could not read preferences. Using defaults.");
       }
     }
+    const fromDsh = process.env.SKYDIVEKIT_DSH === "1";
+    if (fromDsh) {
+      config.provider = "deepseek";
+      config.language ??= "zh-Hans";
+      config.autoListen = false;
+    }
     session.defaultSession.setDisplayMediaRequestHandler(
       async (req, callback) => {
         if (req.frame !== bar.webContents.mainFrame) return callback({});
@@ -1087,7 +1093,16 @@ else
       if (busy || reviewing()) stop(tr("Display changed. Ask again."));
       position(bar.getBounds().height);
     });
-    bar.once("ready-to-show", show);
+    bar.once("ready-to-show", () => {
+      show();
+      if (fromDsh)
+        require("./dsh").attach({
+          quit: () => app.quit(),
+          show,
+          permissions: permissionState,
+          configured: Boolean(availableKey(config) === "deepseek"),
+        });
+    });
     bar.on("closed", () => {
       cleanup();
       app.quit();

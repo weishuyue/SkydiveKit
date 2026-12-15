@@ -1959,7 +1959,28 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     return { stop, recognize };
   }
 
-  function Panel({ submit, interrupt, web }) {
+  function Desktop({ desktop }) {
+    const [message, update] = useState('');
+    const sequence = useRef(0);
+    async function send(action) {
+      const id = ++sequence.current;
+      update(action === '启动' ? '正在启动…' : '正在停止…');
+      try {
+        const result = await desktop(action);
+        if (id === sequence.current) update(result.text);
+      } catch {
+        if (id === sequence.current) update('无法连接桌面插件。');
+      }
+    }
+    return h('div', { className: 'sdk-watch' },
+      h('div', { className: 'sdk-row' },
+        button('打开桌面语音', () => send('启动'), true, message === '正在启动…'),
+        button('退出浮动栏', () => send('停止'))),
+      h('small', null, '在浮动栏开启麦克风后可操作 Mac。非本地指令会向 DeepSeek 发送文字和屏幕画面。'),
+      message && h('small', { role: 'status' }, message));
+  }
+
+  function Panel({ submit, interrupt, web, desktop }) {
     const voice = useRef(null);
     const request = useRef(null);
     const [listening, setListening] = useState('');
@@ -2224,7 +2245,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       h('style', null, styles),
       h('div', { className: 'sdk-content' },
         h('header', null, h(Icon, { size: 30 }), h('strong', null, 'SkydiveKit'),
-          h('small', null, chatting ? '● 语音对话中' : active ? '● 连续观察中' : stage === 'preview' ? '● 本机预览' : frame ? '已停止共享' : '只读模式')),
+          h('small', null, chatting ? '● 语音对话中' : active ? '● 连续观察中' : stage === 'preview' ? '● 本机预览' : frame ? '已停止共享' : stage === 'idle' ? 'DeepSeek' : '只读模式')),
+        stage === 'idle' && h(Desktop, { desktop }),
         h('div', { className: 'sdk-media' },
           h('video', { muted: true, playsInline: true, ref: video, hidden: stage !== 'preview' && !active && !chatting }),
           stage === 'idle' && h('div', { className: 'sdk-intro' },
@@ -2309,9 +2331,9 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           : '仅在确认发送后上传截图。切换或关闭侧栏标签会清除预览。请避开敏感信息。')));
   }
 
-  function Body({ useTabInfo, sessionKey, submit, interrupt, web }) {
+  function Body({ useTabInfo, sessionKey, submit, interrupt, web, desktop }) {
     const { tab } = useTabInfo();
-    return tab.visible ? h(Panel, { key: sessionKey, submit, interrupt, web }) : null;
+    return tab.visible ? h(Panel, { key: sessionKey, submit, interrupt, web, desktop }) : null;
   }
 
   function apply(ctx) {
@@ -2324,6 +2346,11 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     ctx.effect(() => ctx.slots.inject(name, () => ctx.slots.register({
       name, key: id, inject: sessionId => ({
         sessionKey: sessionId,
+        async desktop(action) {
+          const response = await ctx.remote.commands.execute(sessionId, '/skydive 桌面 ' + action, []);
+          if (!response.ok || !response.value?.result) throw Error('DSH command unavailable');
+          return response.value.result;
+        },
         async web(run, command, data) {
           const response = await ctx.remote.commands.execute(sessionId, '/skydive 浏览器 ' + run + ' ' + command,
             data ? [{ type: 'image', mediaType: 'image/png', data }] : []);

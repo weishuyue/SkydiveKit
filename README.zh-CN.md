@@ -6,7 +6,7 @@
 
 你刚看完发给 Maya 的回复，点下批准前，窗口已经切到了 Noah。电脑助手还应该执行刚才的操作吗？SkydiveKit 把这个容易忽略的问题做成了一个可以亲手验证的实验。
 
-**[DeepSeek Harness 插件 v0.19](plugins/dsh-skydivekit/)** · 安装后在 DSH 右侧栏打开 **SkydiveKit → 通用操作 → 试用 Mac 窗口**，让 DeepSeek 规划点击和输入，逐步确认，随时改口。支持独立 Chrome 和指定的原生窗口。第三方应用兼容性仍需验证。[原生控件实测](docs/dsh-skydivekit.md)
+**[DeepSeek Harness 插件 v0.20](desktop/README.md)** · 安装桌面运行时后，打开 **DSH 右侧栏 → SkydiveKit → 打开桌面语音**。浮动栏可对前台 Mac 应用执行语音和文字指令。首次使用需配置 DeepSeek 密钥与系统权限。
 
 [![SkydiveKit 模拟收件箱、动作轨迹与发送前确认](docs/playground.png)](https://weishuyue.github.io/SkydiveKit/)
 
