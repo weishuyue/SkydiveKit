@@ -68,6 +68,10 @@ export async function exerciseVoice(page, panel, button, live) {
         return dest.stream;
       } });
     }, audio.toString('base64'));
+    if (process.argv.includes('--mic')) {
+      const { exerciseControl } = await import('./dsh-control-ui.mjs');
+      return await exerciseControl(page, button, live);
+    }
     if (process.argv.includes('--tour')) return await exerciseTour(page, button);
     if (process.argv.includes('--dialogue')) return await exerciseDialogue(page, panel, button, live);
     if (!live) {

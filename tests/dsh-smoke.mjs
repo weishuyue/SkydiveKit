@@ -12,10 +12,11 @@ const journey = process.argv.includes('--journey');
 const quick = process.argv.includes('--quick');
 const ui = process.argv.includes('--ui');
 const dense = process.argv.includes('--live-dense');
-const scenarios = ['--public', '--explore', '--tour', '--dialogue', '--voice', '--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
+const scenarios = ['--control', '--public', '--explore', '--tour', '--dialogue', '--voice', '--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
 if (scenarios.length > 1 || (scenarios.length && !ui)) {
-  throw new Error('Select one --ui scenario: --public, --explore, --tour, --dialogue, --voice, --read, --lab, --watch, --tab, --archive, --browser, --options or --form.');
+  throw new Error('Select one --ui scenario: --control, --public, --explore, --tour, --dialogue, --voice, --read, --lab, --watch, --tab, --archive, --browser, --options or --form.');
 }
+if (process.argv.includes('--mic') && !scenarios.includes('--control')) throw Error('--mic requires --ui --control.');
 if (process.argv.includes('--divert') && !scenarios.includes('--browser')) throw Error('--divert requires --ui --browser.');
 if (ui && dense) throw new Error('Use --ui with --live or by itself.');
 const live = dense || process.argv.includes('--live');
@@ -33,7 +34,12 @@ const home = await mkdtemp(join(tmpdir(), 'skydive-dsh-'));
 const env = { ...process.env, DSH_HOME: home, SKYDIVE_TEST_LIVE: dense ? 'dense' : live ? '1' : '0' };
 delete env.DEEPSEEK_API_KEY;
 env.SKYDIVE_QUICK = quick ? '1' : '0';
-env.SKYDIVEKIT_BROWSER = scenarios.some(s => ['--public', '--explore', '--tour', '--browser', '--options', '--form'].includes(s)) ? '1' : '0';
+env.SKYDIVEKIT_BROWSER = scenarios.some(s => ['--control', '--public', '--explore', '--tour', '--browser', '--options', '--form'].includes(s)) ? '1' : '0';
+delete env.SKYDIVEKIT_CONTROL_URL;
+delete env.SKYDIVEKIT_CONTROL_HTML;
+if (scenarios.includes('--control')) {
+  env.SKYDIVEKIT_CONTROL_HTML = await readFile(new URL('./fixtures/control.html', import.meta.url), 'utf8');
+}
 delete env.SKYDIVEKIT_PUBLIC_SITES;
 if (scenarios.includes('--public')) env.SKYDIVEKIT_PUBLIC_SITES = 'https://docs.python.org/zh-cn/3/tutorial/';
 delete env.SKYDIVEKIT_SITE;

@@ -1,5 +1,45 @@
 # DSH 插件验证记录
 
+## v0.16 DeepSeek 通用操作 · 2026 年 12 月 16 日
+
+[使用说明](../plugins/dsh-skydivekit/README.md#通用操作--v016) · [输入前的目标标记](results/dsh-control-review16.png) · [实测结果](results/dsh-control-done16.png)
+
+参考 [OpenSky 的本地指令与模型分流方式](https://github.com/saadkamal/opensky#how-fast-is-it)。[会话调度](../plugins/dsh-skydivekit/harness.js)管理指令、打断、单次确认和步数上限。[DeepSeek 适配器](../plugins/dsh-skydivekit/grounding.js)只提出下一步。[浏览器驱动](../plugins/dsh-skydivekit/control.js)负责观察和执行。页面对应的测试目标与预期结果只在测试中指定。
+
+### 一条目标，三次执行，四次模型请求
+
+在 macOS 临时 DSH Web 0.2.2-rc.5 中安装打包插件。向 deepseek-flash 发送[动态测试页](../tests/fixtures/control.html)截图和中文指令“展开设置，将标签名称填为青松，然后点击生成预览。看到预览结果就停止并报告显示的名称。”
+
+| 步骤 | 实际结果 | 最终包累计耗时 |
+| --- | --- | ---: |
+| 点击 | 展开设置，出现输入框和按钮 | 1.905 秒 |
+| 输入 | 标签名称变为青松 | 3.754 秒 |
+| 点击 | 生成预览，页面显示青松 | 5.039 秒 |
+| 核对 | 模型读回青松并停止 | 6.344 秒 |
+
+[界面测试](../tests/dsh-control-ui.mjs)核对每个提议，再代替用户点确认。计时从填写任务前开始，包含自动确认和测试截图，不含启动浏览器和人工思考时间。首轮用时 4.789 秒，两轮均调用模型四次。仅验证了该任务，模型的完成描述仍需要用户核对。
+
+### 分开验证的能力
+
+- 用合成语音、虚拟麦克风和本地 voice.py 在滚动待确认时打断。旧动作没有执行，转写替换了输入框中的指令，未自动发送。随后本地点击、中文填写、上下滚动及 Esc 退出通过。
+- [独立浏览器测试](../tests/dsh-control-probe.mjs)核对被替换的同外观控件、原地修改的链接、密码页面和实际字段值。另在 [Python 中文教程原网页](https://docs.python.org/zh-cn/3/tutorial/)由脚本滚动一次并点击第二章，核对跳转 URL，未调用模型。
+- 120 项 Node 测试通过。安装包回归覆盖旧版离线寻答、资料库错误路径恢复和 10 个离线事件。当前通用操作使用独立 Chrome 的 DOM，尚未接管个人浏览器、系统鼠标键盘或其他应用。
+
+### 复现
+
+按插件说明配置 DSH、Playwright、Chrome。加 `--mic` 还需要本机语音依赖及 v0.11 测试使用的合成音频。倒数第二条只访问公开教程。最后一条使用离线合成页面，真实 DeepSeek 请求最多七次，可能计费。
+
+```sh
+mkdir -p .local
+npm pack ./plugins/dsh-skydivekit --ignore-scripts --pack-destination .local
+node --test tests/dsh-*.test.mjs
+node tests/dsh-control-probe.mjs
+node tests/dsh-smoke.mjs --packed --ui --control --preview
+node tests/dsh-smoke.mjs --packed --ui --control --mic
+node tests/dsh-control-probe.mjs --public
+node tests/dsh-smoke.mjs --packed --ui --control --live --preview
+```
+
 ## v0.15 公开网页寻答 · 2026 年 12 月 16 日
 
 [使用说明](../plugins/dsh-skydivekit/README.md#公开网页寻答--v015) · [界面测试](../tests/dsh-explore-ui.mjs) · [网络与取消测试](../tests/dsh-public.test.mjs) · [离线阅读页测试](../tests/dsh-public-probe.mjs)

@@ -2,6 +2,37 @@
 
 在 DSH Web 右侧栏选择窗口，找到目标控件。默认只在本机预览，不录音、不操作鼠标键盘。选择单帧定位，或另行授权自动发送关键帧。两种模式都会调用已配置的 DeepSeek 服务，可能计费。
 
+## 通用操作 · v0.16
+
+打开 **SkydiveKit → 通用操作**。你可以连续输入不同任务，或用本机语音填入指令。同一独立 Chrome 页面保留操作结果。DeepSeek 每次根据最新画面、可见控件及本轮已执行步骤选择一个动作，侧栏用红圈标记目标。你确认后才执行，随后自动检查新画面。没有旅行、邮件等特定业务的规划规则。
+
+### 试用
+
+按下方“安装与使用”和“网页任务”配置 DSH、Playwright 1.60 和 Chrome。以下命令在仓库根目录运行，使用离线控件样本。插件会执行页面内的 JavaScript。只使用可信、无隐私的内容。
+
+```sh
+SKYDIVEKIT_BROWSER=1 SKYDIVEKIT_CONTROL_HTML="$(cat tests/fixtures/control.html)" dsh web --host 127.0.0.1
+```
+
+1. 点击“打开操作会话”。输入“展开设置，将标签名称填为青松，然后点击生成预览。看到预览结果就停止并报告显示的名称。”
+2. 勾选本次目标的授权，点“DeepSeek 规划”。逐步检查目标、待填文字和新画面，再决定是否点“确认执行本步”。单步有效期 30 秒。模型给出的完成描述可能有误，请查看实际画面。
+3. 在等待模型或确认时点“打断并改口”，可以换任务。“打断并说话”会先取消旧建议，再用本机 voice.py 转写一段语音，最多 8 秒。核对后手动发送。Esc、隐藏页面、收起侧栏或五分钟超时结束会话，已执行操作不会回滚。
+4. 也可以用“本地解析”依次输入 `点击 展开设置`、`填写 标签名称=青松`、`点击 生成预览`。必须精确匹配一个可见名称。上下滚动也可通过按钮发起。每步仍须确认，不使用云模型。
+
+### 使用真实网页
+
+改用 `SKYDIVEKIT_CONTROL_URL`，不要同时设置 `SKYDIVEKIT_CONTROL_HTML`。起始网址必须由启动 DSH 的人指定，使用无查询参数或锚点的 HTTPS。下例打开 Python 中文教程的原始页面。
+
+```sh
+SKYDIVEKIT_BROWSER=1 SKYDIVEKIT_CONTROL_URL=https://docs.python.org/zh-cn/3/tutorial/ dsh web --host 127.0.0.1
+```
+
+这是会运行原站脚本的操作模式，与“公开网页寻答”的纯文字阅读页分开。只配置可信的公开测试站点。网页请求限同源 GET，拦截重定向、跨站资源、WebSocket 和非 GET 请求。页面脚本、点击和输入仍可能产生外部效果，GET 也可能修改服务端状态。禁止用于账号、支付、敏感表单或会造成实际损失的操作。插件不读取个人浏览器配置，不操作其他应用。
+
+- 每次打开会话及刷新均会把页面截图交给 DSH。模型模式每个目标最多 6 步、7 次模型调用，发送当前截图、控件摘要、目标和已执行记录，可能计费。打断无法撤回已发送的请求。
+- 模型只可选可见控件、滚动、回答或停止。填写会替换整个字段，文字必须出现在用户指令中。插件在执行前复查页面像素、控件身份和链接目的地。遇到不稳定页面，请手动刷新后重新下达任务。
+- 浏览器为 960 × 600 的独立无头 Chrome。操作通过网页 DOM 实现，不发送系统键鼠事件。仅支持部分带名称的可见控件，跳过提交按钮、禁用控件和跨站链接。含密码框或嵌入框架的页面会被拒绝。复杂动画、依赖真实按键或跨域资源的应用可能无法使用。
+
 ## 公开网页寻答 · v0.15
 
 从 **SkydiveKit → 网页寻答 → 公开网页** 输入公开文档网址和问题。插件按需联网读取文档，在隔离 Chrome 中显示重新排版的纯文字阅读页。结果包含回答、对应段落、来源网址和操作路径。请用来源核对上下文，文字匹配无法保证选对了答案。
@@ -268,6 +299,8 @@ node tests/dsh-smoke.mjs --packed --ui --form
 若已在本地安全配置 DEEPSEEK_API_KEY，运行 `node tests/dsh-smoke.mjs --live` 可另行验证两个合成图用例，最多四次模型调用，可能计费。改用 `--live-dense` 可运行 24 像素组的六个用例，最多十二次模型调用。用 `--ui --live` 单独测试侧栏的六项真实定位，最多十二次模型调用。用 `--ui --watch --live` 运行连续观察，合成按钮先移动再消失，正常发送三帧，每轮最多十二次模型调用。`--ui --lab --live` 使用 DeepSeek 对两张合成收件箱图片分别定位，自动测试会点击确认，最多四次模型调用。`--ui --archive --live` 运行多步归档，脚本代替用户逐步确认，正常两次规划、最多四次计费调用，不会自动重试。不要把真实密钥写入仓库。发布前另行确认包名、目标市场的收录要求和兼容版本。
 
 ## English
+
+Version 0.16 adds a supervised DeepSeek action loop. Configure SKYDIVEKIT_BROWSER=1 and one trusted SKYDIVEKIT_CONTROL_URL or SKYDIVEKIT_CONTROL_HTML. Open 通用操作 to review and confirm clicks, text replacement and scrolling in a fresh Chromium context. The host runs page scripts. Only use non-sensitive test content. Screenshots reach DSH, and the optional model mode sends the current frame and task to DeepSeek. Press Esc to close. This mode does not control other desktop applications.
 
 Version 0.15 adds an opt-in public documentation reader under 网页寻答 → 公开网页. Configure SKYDIVEKIT_BROWSER=1 and SKYDIVEKIT_PUBLIC_SITES with trusted comma-separated HTTPS directory URLs ending in a slash. Manual and automatic modes fetch public pages. Only automatic mode sends the question, reader screenshots, text and actions to DeepSeek. Use public static UTF-8 HTML only. Source layouts and scripts are discarded. Verify answers against the source URL. Leave the directory list unset for offline sites only.
 

@@ -848,6 +848,175 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       h('small', null, '需启用 SKYDIVEKIT_BROWSER 和本机 voice.py。每次最多监听 60 秒，音频只在本机转写。'));
   }
 
+  function Operator({ web, back }) {
+    const active = useRef(null);
+    const [ui, show] = useState({});
+    const [goal, edit] = useState('');
+    const [consent, allow] = useState(false);
+    const [listening, listen] = useState('');
+    function close(message) {
+      const s = active.current;
+      active.current = null;
+      if (s) {
+        clearTimeout(s.timer);
+        s.voice?.stop();
+        void web(s.id, 'ctrl-close').catch(() => {});
+      }
+      if (message) {
+        show({ message });
+        allow(false);
+        listen('');
+      }
+    }
+    useLayoutEffect(() => {
+      const escape = e => { if (e.key === 'Escape') close('已结束操作。'); };
+      const hide = () => { if (document.hidden) close('已隐藏，操作会话已结束。'); };
+      const exit = () => close();
+      document.addEventListener('keydown', escape);
+      document.addEventListener('visibilitychange', hide);
+      window.addEventListener('pagehide', exit);
+      return () => {
+        document.removeEventListener('keydown', escape);
+        document.removeEventListener('visibilitychange', hide);
+        window.removeEventListener('pagehide', exit);
+        exit();
+      };
+    }, []);
+    function pause() {
+      const s = active.current;
+      if (!s) return;
+      s.epoch++;
+      s.voice?.stop();
+      s.voice = null;
+      listen('');
+      s.busy = false;
+      s.token = null;
+      allow(false);
+      s.paused = web(s.id, 'ctrl-pause').catch(() => null);
+      show({ ...s.frame, message: '已打断。已执行的操作保留，可刷新或换一条指令。' });
+    }
+    function speak() {
+      const s = active.current;
+      if (!s || s.voice || document.hidden) return;
+      pause();
+      const epoch = s.epoch;
+      listen('正在连接');
+      s.voice = dictate(listen, (message, text) => {
+        if (active.current !== s || epoch !== s.epoch) return;
+        s.voice = null;
+        listen('');
+        if (text && text.length <= 160) edit(text);
+        show({ ...s.frame, message: text?.length > 160 ? '请精简到 160 字以内。' : message });
+      });
+    }
+    async function step(which, shortcut) {
+      if (document.hidden) return;
+      if (which === 'open') {
+        if (active.current) return;
+        const fresh = active.current = { id: crypto.randomUUID(), epoch: 0 };
+        fresh.timer = setTimeout(() => close('已到五分钟上限。'), 300000);
+      }
+      const s = active.current;
+      if (!s || s.busy || s.voice || (which === 'plan' && !consent)) return;
+      if (which === 'run' && (!s.token || s.token !== ui.token)) return;
+      const epoch = ++s.epoch;
+      const current = () => active.current === s && epoch === s.epoch && !document.hidden;
+      s.busy = true;
+      allow(false);
+      async function call(cmd, image) {
+        if (!current()) throw Error('cancelled');
+        const result = await web(s.id, 'ctrl-' + cmd, image);
+        if (!current()) throw Error('cancelled');
+        if (result.kind !== 'success') {
+          s.error = result.text;
+          throw Error('rejected');
+        }
+        return JSON.parse(result.text);
+      }
+      try {
+        s.error = '';
+        const token = s.token;
+        s.token = null;
+        const planning = which === 'plan' || which === 'local';
+        if (planning) s.goal = shortcut || goal.trim();
+        show({ ...s.frame, busy: true, message: which === 'open' ? '正在打开独立浏览器…' :
+          which === 'plan' ? 'DeepSeek 正在查看当前画面…' : '正在核对画面和目标…' });
+        if (s.paused) await s.paused;
+        let next = planning
+          ? await call(which + '-' + s.frame.frame + ' ' + s.goal, which === 'plan' ? s.frame.png : undefined)
+          : await call(which === 'run' ? 'run-' + token : which);
+        if (!current()) return;
+        if (next.frame) {
+          s.frame = next;
+          if (!next.more) {
+            show({ ...next, message: next.message || (which === 'run' ? '已执行，画面已更新。' : '已读取当前画面。') });
+            return;
+          }
+          show({ ...next, busy: true, message: '已更新画面，DeepSeek 正在检查结果…' });
+          next = await call('next-' + next.frame, next.png);
+        }
+        if (!current()) return;
+        if (next.done) {
+          show({ ...s.frame, message: next.message });
+          return;
+        }
+        if (!next.token || !next.review) throw Error('missing review');
+        s.token = next.token;
+        show({ ...s.frame, ...next, message: '请核对本步操作，30 秒内有效。' });
+      } catch {
+        if (!current()) return;
+        if (!s.frame) return close(s.error || '无法打开浏览器。');
+        s.paused = web(s.id, 'ctrl-pause').catch(() => null);
+        show({ ...s.frame, message: s.error || '未收到有效回复，请刷新并核对页面。' });
+      } finally {
+        if (current()) s.busy = false;
+      }
+    }
+    const locked = ui.busy || !!ui.review;
+    const idle = !locked && !listening;
+    const marker = ui.review;
+    return h('div', { className: 'sdk-content' },
+      h('header', null, h(Icon, { size: 30 }), h('strong', null, '通用操作'), h('small', null, '独立 Chrome · 逐步确认')),
+      !ui.frame && !ui.busy && h('div', { className: 'sdk-watch' },
+        h('strong', null, '对同一页面连续下达指令'),
+        h('small', null, '在独立浏览器打开宿主配置的可信页面，运行原网页脚本。请勿登录或使用敏感页面。DSH 可能记录截图和输入。'),
+        button('打开操作会话', () => step('open'), true)),
+      ui.frame && h('div', { className: 'sdk-watch' },
+        h('div', { className: 'sdk-row' }, h('strong', null, ui.origin),
+          h('small', null, '已执行 ' + ui.history.length + ' 步')),
+        ui.history.length > 0 && h('small', null, ui.history.join(' → ')),
+        h('div', { className: 'sdk-media' },
+          h('img', { alt: '操作会话当前画面', src: 'data:image/png;base64,' + ui.png }),
+          marker?.x !== undefined && h('span', { className: 'sdk-point',
+            style: { left: marker.x / 9.6 + '%', top: marker.y / 6 + '%' } }))),
+      ui.message && h('div', { className: 'sdk-message', role: 'status' }, ui.message),
+      marker && h('div', { className: 'sdk-watch' },
+        h('strong', null, marker.label), button('确认执行本步', () => step('run'), true)),
+      ui.frame && h('div', { className: 'sdk-watch' },
+        h('div', { className: 'sdk-row' },
+          locked && button('打断并改口', pause),
+          listening ? button('取消语音', pause) : button(locked ? '打断并说话' : '语音输入', speak),
+          listening === '正在听' && button('说完了', () => active.current?.voice?.recognize()),
+          listening && h('small', null, listening),
+          idle && button('刷新画面', () => step('view'))),
+        h('label', null, '操作指令', h('input', { value: goal, disabled: !idle, maxLength: 160,
+          placeholder: '说出目标，或输入本地指令',
+          onChange: e => { edit(e.target.value); allow(false); } })),
+        idle && h('div', { className: 'sdk-row' },
+          button('向上滚动', () => step('local', '向上滚动')),
+          button('向下滚动', () => step('local', '向下滚动')),
+          button('本地解析', () => step('local'), false, !goal.trim())),
+        idle && h('small', null, '本地指令支持“点击 名称”“填写 名称=文字”和上下滚动。语音由本机转写，只填入指令。'),
+        idle && h('label', { className: 'sdk-consent' },
+          h('input', { type: 'checkbox', checked: consent, disabled: !goal.trim(), onChange: e => allow(e.target.checked) }),
+          '同意将本次目标、逐步截图、控件和操作记录发给 DeepSeek'),
+        idle && button('DeepSeek 规划', () => step('plan'), true, !goal.trim() || !consent)),
+      h('div', { className: 'sdk-row' },
+        (ui.busy || ui.frame) && button('结束操作', () => close('已结束操作。')),
+        button('返回窗口定位', back)),
+      h('small', null, '每个目标最多 6 步、7 次模型请求，可能计费。确认后会实际操作页面并读取新画面。Esc 结束，无法撤销已执行的操作。'));
+  }
+
   function Explorer({ web, back }) {
     const active = useRef(null);
     const mic = useRef(null);
@@ -1892,6 +2061,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }
     }
 
+    if (stage === 'operator') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 通用操作' },
+      h('style', null, styles), h(Operator, { web, back: () => reset() }));
     if (stage === 'explore') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 网页寻答' },
       h('style', null, styles), h(Explorer, { web, back: () => reset() }));
     if (stage === 'tour') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 语音逛馆' },
@@ -1924,6 +2095,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           frame && h('img', { alt: '待核对的单帧截图', src: frame.url }),
           result?.point && h('span', { className: 'sdk-point', style: result.point, 'aria-label': '建议位置' })),
         stage === 'idle' && h('div', { className: 'sdk-row' },
+          button('通用操作', () => { reset(); setStage('operator'); }, true),
           button('模拟点击', () => { reset(); setStage('lab'); }),
           button('多步归档', () => { reset(); setStage('batch'); }),
           button('网页任务', () => { reset(); setStage('browser'); }),

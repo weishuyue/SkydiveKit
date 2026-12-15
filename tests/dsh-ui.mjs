@@ -72,11 +72,15 @@ export async function exercisePanel(url, live) {
     const mode = value => page.evaluate(v => { window.testCapture.mode = v; }, value);
     const ended = () => page.waitForFunction(() => window.testCapture.track.readyState === 'ended');
     await choose.waitFor();
+    if (process.argv.includes('--control') && !process.argv.includes('--mic')) {
+      const { exerciseControl } = await import('./dsh-control-ui.mjs');
+      return await exerciseControl(page, button, live);
+    }
     if (process.argv.includes('--explore') || process.argv.includes('--public')) {
       const { exerciseExplorer } = await import('./dsh-explore-ui.mjs');
       return await exerciseExplorer(page, button, live);
     }
-    if (process.argv.includes('--voice') || process.argv.includes('--dialogue') || process.argv.includes('--tour')) {
+    if (process.argv.includes('--mic') || process.argv.includes('--voice') || process.argv.includes('--dialogue') || process.argv.includes('--tour')) {
       const { exerciseVoice } = await import('./dsh-voice-ui.mjs');
       return await exerciseVoice(page, panel, button, live);
     }

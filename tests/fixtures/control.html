@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh"><meta charset="utf-8"><title>控件测试</title>
+<style>
+body { margin:0; color:#153e55; background:#f3f6fa; font:24px system-ui; }
+header { background:#133652;color:#d6efee; padding:22px 52px; }
+main { margin:46px auto; max-width:780px; min-height:680px; }
+section { background:white; border-radius:16px; padding:30px; }
+input,button { border:1px solid #83a8b5; background:white; border-radius:9px; font:inherit; padding:12px 18px; color:#153e55; }
+button { background:#0c6869; color:white; cursor:pointer; }
+output { display:block; margin-top:25px; }
+footer { background:#d0efea; padding:60px; }
+</style>
+<header>组件预览</header>
+<main>
+<h2>标签编辑器</h2>
+<section>
+<button id="open">展开设置</button>
+<div id="fields" hidden>
+<label>标签名称 <input type="text" maxlength="30" autocomplete="off"></label>
+<button id="preview">生成预览</button>
+</div>
+<output></output>
+</section>
+</main>
+<footer>页面底部</footer>
+<script>
+const openButton = document.querySelector('#open');
+openButton.onclick = () => {
+  openButton.hidden = true;
+  document.querySelector('#fields').hidden = false;
+};
+document.querySelector('#preview').onclick = () => {
+  document.querySelector('output').textContent = '预览结果 · ' + document.querySelector('input').value;
+};
+</script></html>
