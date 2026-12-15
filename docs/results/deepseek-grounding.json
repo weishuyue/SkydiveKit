@@ -1,0 +1,73 @@
+{
+  "model": "deepseek-flash",
+  "trials": [
+    {
+      "id": "red-a",
+      "observed": {
+        "kind": "click",
+        "x": 160,
+        "y": 180
+      },
+      "elapsed_ms": 794
+    },
+    {
+      "id": "red-b",
+      "observed": {
+        "kind": "click",
+        "x": 480,
+        "y": 180
+      },
+      "elapsed_ms": 800
+    },
+    {
+      "id": "blue-b",
+      "observed": {
+        "kind": "click",
+        "x": 160,
+        "y": 180
+      },
+      "elapsed_ms": 824
+    },
+    {
+      "id": "blue-a",
+      "observed": {
+        "kind": "click",
+        "x": 480,
+        "y": 180
+      },
+      "elapsed_ms": 664
+    },
+    {
+      "id": "skydive",
+      "observed": {
+        "kind": "click",
+        "x": 210,
+        "y": 98
+      },
+      "elapsed_ms": 724
+    },
+    {
+      "id": "cancel",
+      "observed": {
+        "kind": "click",
+        "x": 596,
+        "y": 98
+      },
+      "elapsed_ms": 888
+    },
+    {
+      "id": "absent-green",
+      "observed": {
+        "kind": "done"
+      },
+      "elapsed_ms": 724
+    },
+    {
+      "id": "absent-save",
+      "observed": {
+        "kind": "done"
+      },
+      "elapsed_ms": 830
+    }
+  ]
+}
