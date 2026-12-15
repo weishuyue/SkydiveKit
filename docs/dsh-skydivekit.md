@@ -1,5 +1,41 @@
 # DSH 插件验证记录
 
+## v0.14 网页寻答 · 2026 年 12 月 16 日
+
+[操作说明](../plugins/dsh-skydivekit/README.md#网页寻答--v014) · [活动页截图](results/dsh-guide14.png) · [船期页截图](results/dsh-ferry14.png) · [自备站点样本](../tests/fixtures/guide-site.json)
+
+在 macOS 临时 DSH Web 0.2.2-rc.5 中安装 v0.14.0 打包文件。两份虚构站点均在隔离的离线 Chrome 中运行。DSH 通过 deepseek-official 调用 deepseek-flash。下表记录最后一轮从点击自动寻答到看到结果的耗时，含启动浏览器和每次执行前的预览。
+
+| 问题 | 模型选择的操作 | 回答 | 调用 | 耗时 |
+| --- | --- | --- | ---: | ---: |
+| 周日的星空摄影课在哪里集合？只回答地点名称 | 活动与课程 → 周日 · 星空摄影课 | 北岸天文台 | 3 | 4.391 秒 |
+| 周日南线的末班船几点离港？仅回答 HH:MM | 周末班次 → 向下滚动 | 18:45 | 3 | 4.401 秒 |
+
+第一题的答案在折叠区里，第二题首屏有周六南线和周日北线两个干扰时间。两次实测均按预期找到两题的原文，合计 12 次模型请求。测试脚本负责输入问题和核对结果，未提供正确路径。模型只能返回当前动作编号、带文本编号的原文片段或停止。插件核对片段存在于当前可见文本，无法保证所选文字与问题语义匹配。样本仅覆盖这两题，不代表任意网站的准确率或响应速度。
+
+### 离线与异常路径
+
+- [侧栏测试](../tests/dsh-explore-ui.mjs)从失物招领页返回首页、改走活动页，随后在另一站点滚动。确认本地模式零次模型请求、修改问题撤销授权、Esc 和停止按钮均可退出。两种模式都未请求桌面共享。
+- [浏览器测试](../tests/dsh-explore-probe.mjs)检查站外链接、下载、弹窗、隐藏和屏幕外文字、两个同名折叠项，并用外观不变的替换节点验证旧目标失效。
+- [单元测试](../tests/dsh-explore.test.mjs)覆盖错误路径、错误证据、重复执行、等待模型时停止和六步上限。第七次请求只能给出答案或停止。
+
+### 回归记录
+
+104 项 Node 测试和 6 项 Python 语音接口测试通过。语音输入在虚拟麦克风和本机转写服务上单独测试，确认只填写问题、释放音轨并清除授权。上表两次自动寻答使用键盘输入。原生标签页共享有一次等待超时，单独重跑通过。语音查书测试改为等待播报开始后再播放下一句，避免启动时被提前打断。离线快测的 10 个事件全部通过。批量运行的最后一项语音对话测试在确认无口令的问题保留在本机后未退出。单独重跑通过了打断、口令停止及轨道释放检查，原进程已清理。挂起原因尚未定位。
+
+### 复现
+
+先按插件说明配置 DSH、Playwright 和 Chrome。在仓库根目录运行以下命令。只有最后一条需要配置 DeepSeek 凭据并产生模型请求，每次运行两题合计最多 14 次。
+
+```sh
+mkdir -p .local
+npm pack ./plugins/dsh-skydivekit --ignore-scripts --pack-destination .local
+node --test tests/dsh-*.test.mjs
+node tests/dsh-explore-probe.mjs
+node tests/dsh-smoke.mjs --packed --ui --explore --preview
+node tests/dsh-smoke.mjs --packed --ui --explore --live --preview
+```
+
 ## v0.13 语音追问、本机播报与离线查书 · 2026 年 12 月 16 日
 
 [操作说明](../plugins/dsh-skydivekit/README.md#语音追问播报与查书--v013) · [追问结果](results/dsh-follow13.png) · [搜索结果](results/dsh-search13.png) · [第一本](results/dsh-open13.png) · [下一本](results/dsh-next13.png)

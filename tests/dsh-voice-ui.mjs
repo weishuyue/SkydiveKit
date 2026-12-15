@@ -70,6 +70,22 @@ export async function exerciseVoice(page, panel, button, live) {
     }, audio.toString('base64'));
     if (process.argv.includes('--tour')) return await exerciseTour(page, button);
     if (process.argv.includes('--dialogue')) return await exerciseDialogue(page, panel, button, live);
+    if (!live) {
+      await button('网页寻答').click();
+      const explorer = page.getByRole('region', { name: 'SkydiveKit 网页寻答' });
+      await explorer.getByRole('checkbox').check();
+      await page.evaluate(() => { window.testVoice.mode = 'question'; });
+      await button('语音输入').click();
+      await explorer.getByText(/已转写/).waitFor({ timeout: 25000 });
+      assert.match(await explorer.getByRole('textbox').inputValue(), /第[一1]行的文[件檔]名/);
+      assert.ok(await button('DeepSeek 自动寻答').isDisabled());
+      assert.equal(await page.evaluate(() => window.testCapture.requests.length), 0);
+      assert.equal(await page.evaluate(() => window.testVoice.requests), 1);
+      await page.waitForFunction(() => window.testVoice.tracks.every(t => t.readyState === 'ended'));
+      await button('返回窗口定位').click();
+      await page.evaluate(() => { Object.assign(window.testVoice, { played: false, requests: 0, mode: 'hold' }); });
+      console.log('Explorer dictation filled the question and cleared consent without starting a search.');
+    }
     await button('选择窗口').click();
     await button('截取一帧并停止共享').click();
     const input = panel.getByRole('textbox');
@@ -153,7 +169,7 @@ async function exerciseTour(page, button) {
     ['open13', '正在查看《星空漫游》'],
     ['next13', '正在查看《星空摄影入门》'],
   ];
-  for (const [file, expected] of cases) {
+  for (const [index, [file, expected]] of cases.entries()) {
     const t = performance.now();
     await playClip(page, file);
     await lab.getByText(expected, { exact: true }).waitFor({ timeout: 15000 }).catch(async () => {
@@ -162,6 +178,8 @@ async function exerciseTour(page, button) {
     assert.equal(await lab.getByRole('img').count(), 1);
     assert.equal(await button('确认本步').count(), 0);
     console.log(file, expected, Math.round(performance.now() - t), 'ms');
+    // Wait for the voice to start before the next utterance interrupts it.
+    await page.waitForFunction(i => window.testVoice.spoken[i]?.events.includes('start'), index);
     if (process.argv.includes('--preview')) await lab.screenshot({ path: '.local/dsh-' + file + '.png' });
   }
   assert.equal(await page.evaluate(() => window.testCapture.requests.length), 0);

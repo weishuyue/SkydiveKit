@@ -848,6 +848,163 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       h('small', null, '需启用 SKYDIVEKIT_BROWSER 和本机 voice.py。每次最多监听 60 秒，音频只在本机转写。'));
   }
 
+  function Explorer({ web, back }) {
+    const active = useRef(null);
+    const mic = useRef(null);
+    const [listening, listen] = useState('');
+    const [site, setSite] = useState('guide');
+    const [question, edit] = useState('周日的星空摄影课在哪里集合？');
+    const [consent, allow] = useState(false);
+    const [view, display] = useState({});
+    function stop(message) {
+      mic.current?.stop();
+      mic.current = null;
+      const run = active.current;
+      active.current = null;
+      if (run) {
+        clearTimeout(run.timer);
+        void web(run.id, 'stop').catch(() => {});
+      }
+      if (message) {
+        listen('');
+        allow(false);
+        display({ message });
+      }
+    }
+    useLayoutEffect(() => {
+      const escape = e => { if (e.key === 'Escape') stop('已停止。'); };
+      const hide = () => { if (document.hidden) stop('页面已隐藏，已停止。'); };
+      const close = () => stop();
+      document.addEventListener('keydown', escape);
+      document.addEventListener('visibilitychange', hide);
+      window.addEventListener('pagehide', close);
+      return () => {
+        document.removeEventListener('keydown', escape);
+        document.removeEventListener('visibilitychange', hide);
+        window.removeEventListener('pagehide', close);
+        close();
+      };
+    }, []);
+
+    function dictateQuestion() {
+      if (mic.current || active.current || document.hidden) return;
+      allow(false);
+      listen('正在连接');
+      mic.current = dictate(listen, (message, text) => {
+        mic.current = null;
+        listen('');
+        if (text && text.length <= 100) edit(text);
+        display({ message: text?.length > 100 ? '问题超过 100 字，请精简。' : message });
+      });
+    }
+    async function advance(run, ref) {
+      if (!run || run.busy || active.current !== run || document.hidden) return;
+      run.busy = true;
+      const current = () => active.current === run && !document.hidden;
+      async function call(command, data) {
+        if (!current()) throw Error('stopped');
+        const reply = await web(run.id, command, data);
+        if (!current()) throw Error('stopped');
+        if (reply.kind !== 'success') {
+          run.error = reply.text;
+          throw Error('rejected');
+        }
+        return JSON.parse(reply.text);
+      }
+      const show = (message, extra) => display({ ...run.frame, message, live: run.live,
+        running: true, calls: run.calls, history: [...run.history], ...extra });
+      try {
+        if (!run.frame) {
+          show('正在启动独立浏览器…');
+          run.frame = await call((run.live ? 'live ' : 'local ') + site + ' ' + run.question);
+        }
+        while (current()) {
+          const frame = run.frame;
+          if (frame.step !== run.history.length || !frame.png || !frame.navigation || frame.step > 6) throw Error('state');
+          if (!run.live && !ref) {
+            show(frame.navigation.actions.length ? '选择当前画面的操作，不调用模型。' : '没有更多操作。', { manual: true });
+            return;
+          }
+          if (run.live) run.calls++;
+          show(run.live ? '正在根据当前画面选择下一步…' : '正在核对目标…');
+          const next = await call(run.live ? 'plan-' + frame.step : 'pick-' + frame.step + '-' + ref,
+            run.live ? frame.png : undefined);
+          if (!current()) return;
+          if (next.step !== frame.step) throw Error('stale');
+          if (next.done) {
+            clearTimeout(run.timer);
+            active.current = null;
+            show(next.stopped ? '未找到足够的可见证据，已停止。' : '已在当前页面核对答案原文。',
+              { running: false, answer: next.answer, evidence: next.evidence });
+            return;
+          }
+          const choice = frame.navigation.actions.find(item => item.ref === next.action?.ref);
+          if (!choice || !next.token || !(next.validMs > 0) || next.label !== choice.label) throw Error('invalid ticket');
+          show('下一步 · ' + next.label, { choice });
+          if (run.live) await new Promise(resolve => setTimeout(resolve, 450));
+          run.frame = await call('go-' + next.token);
+          run.history.push(next.label);
+          ref = null;
+        }
+      } catch {
+        if (active.current === run) stop(run.error || '寻答未完成，已关闭独立浏览器。');
+      } finally {
+        run.busy = false;
+      }
+    }
+    function start(live) {
+      if (active.current || mic.current || document.hidden || (live && (!question.trim() || !consent))) return;
+      const run = { id: crypto.randomUUID(), question: question.trim() || '手动浏览', history: [], calls: 0, live };
+      active.current = run;
+      allow(false);
+      run.timer = setTimeout(() => stop('已到三分钟上限。'), 180000);
+      void advance(run);
+    }
+    function select(value) {
+      setSite(value);
+      allow(false);
+      edit(value === 'guide' ? '周日的星空摄影课在哪里集合？' : '');
+      display({});
+    }
+    const { navigation, history, choice, running } = view;
+    return h('div', { className: 'sdk-content' },
+      h('header', null, h(Icon, { size: 30 }), h('strong', null, '网页寻答'), h('small', null, '独立 Chrome · 离线站点')),
+      !running && !view.answer && h('div', { className: 'sdk-watch' },
+        h('div', { className: 'sdk-row' },
+          button('青屿自然中心', () => select('guide'), site === 'guide', !!listening),
+          button('自备站点', () => select('provided'), site === 'provided', !!listening)),
+        site === 'provided' && h('small', null, '使用宿主配置的 SKYDIVEKIT_SITE。仅用可信且无隐私的静态网页。'),
+        h('label', null, '想查什么？', h('input', { value: question, maxLength: 100, disabled: !!listening,
+          placeholder: '例如，周日的活动几点开始？',
+          onChange: e => { edit(e.target.value); allow(false); display({}); } })),
+        h('div', { className: 'sdk-row' }, listening ? h('small', null, listening) : button('语音输入', dictateQuestion),
+          listening ? button('取消语音', () => stop('已取消录音。')) : button('本地浏览', () => start(false))),
+        h('small', null, '语音输入最多 8 秒，由本机 voice.py 转写。本地浏览由你选择操作。DSH 可能记录页面和输入。'),
+        h('label', { className: 'sdk-consent' },
+          h('input', { type: 'checkbox', checked: consent, disabled: !!listening || !question.trim(),
+            onChange: e => allow(e.target.checked) }), '同意自动浏览并将问题、截图、可见文字和操作记录交给 DeepSeek'),
+        button('DeepSeek 自动寻答', () => start(true), true, !consent || !!listening || !question.trim())),
+      navigation && h('div', { className: 'sdk-watch' },
+        h('strong', null, view.goal),
+        view.answer && h('strong', null, '回答 · ' + view.answer),
+        view.answer && h('div', null, '页面原文「' + view.evidence + '」'),
+        h('div', { className: 'sdk-row' }, h('small', null, '当前页面 ' + navigation.path),
+          h('small', null, '已执行 ' + view.step + ' / 6 步 · 模型调用 ' + view.calls + ' 次')),
+        history.length > 0 && h('small', null, history.join(' → '))),
+      view.png && h('div', { className: 'sdk-media' },
+        h('img', { src: 'data:image/png;base64,' + view.png, alt: '寻答当前页面' }),
+        choice?.x !== undefined && h('span', { className: 'sdk-point',
+          style: { left: choice.x / 8 + '%', top: choice.y / 4.8 + '%' } })),
+      view.message && h('div', { className: 'sdk-message', role: 'status' }, view.message),
+      view.manual && h('div', { className: 'sdk-row' }, ...navigation.actions.map(c =>
+        h('button', { key: c.ref, type: 'button', onClick: () => advance(active.current, c.ref) }, c.label))),
+      h('div', { className: 'sdk-row' },
+        view.answer && button('再问一个问题', () => { display({}); edit(''); }, true),
+        running && button('停止寻答', () => stop('已停止，独立浏览器已关闭。')),
+        button('返回窗口定位', back)),
+      h('small', null, '仅可打开站内链接、展开、滚动和返回。每轮最多 6 步、7 次模型调用，可能计费。按 Esc 停止。请对照原文核实回答。'));
+  }
+
   function BrowserLab({ web, back, options = false, form = false }) {
     const active = useRef(null);
     const [view, show] = useState({ step: 0 });
@@ -1724,6 +1881,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }
     }
 
+    if (stage === 'explore') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 网页寻答' },
+      h('style', null, styles), h(Explorer, { web, back: () => reset() }));
     if (stage === 'tour') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 语音逛馆' },
       h('style', null, styles), h(VoiceLibrary, { web, back: () => reset() }));
     if (stage === 'form') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 表单填写' },
@@ -1757,6 +1916,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           button('模拟点击', () => { reset(); setStage('lab'); }),
           button('多步归档', () => { reset(); setStage('batch'); }),
           button('网页任务', () => { reset(); setStage('browser'); }),
+          button('网页寻答', () => { reset(); setStage('explore'); }),
           button('语音逛馆', () => { reset(); setStage('tour'); }),
           button('控件识别', () => { reset(); setStage('options'); }),
           button('表单填写', () => { reset(); setStage('form'); })),

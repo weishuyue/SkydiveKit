@@ -6,7 +6,7 @@
 
 你刚看完发给 Maya 的回复，点下批准前，窗口已经切到了 Noah。电脑助手还应该执行刚才的操作吗？SkydiveKit 把这个容易忽略的问题做成了一个可以亲手验证的实验。
 
-**[DeepSeek Harness 插件 v0.13](plugins/dsh-skydivekit/)** · 在共享窗口里追问刚才的目标、听取本机中文播报，或用语音浏览独立离线资料库。共享窗口只读，授权后新问题和截图会发给 DeepSeek，可能计费。[追问和自动查书实测](docs/dsh-skydivekit.md)
+**[DeepSeek Harness 插件 v0.14](plugins/dsh-skydivekit/)** · 在独立浏览器中查询自备的离线静态站点。授权后，DeepSeek 根据每屏截图和文字选择链接、展开详情或滚动页面，最后显示答案、原文和操作路径。模型调用可能计费。[网页寻答实测](docs/dsh-skydivekit.md)
 
 [![SkydiveKit 模拟收件箱、动作轨迹与发送前确认](docs/playground.png)](https://weishuyue.github.io/SkydiveKit/)
 

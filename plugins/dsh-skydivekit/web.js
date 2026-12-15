@@ -5,7 +5,8 @@ import { books, decide, localGoal, transition } from './goals.js';
 import { describeControls, openOptions, optionDecision, verifyOption } from './accessibility.js';
 import { FormError, formEntries, formSchema, bindForm, formDecision, verifyForm } from './form.js';
 import { openForm } from './form-page.js';
-import { mapForm, chooseControl, interpretLibrary, planLibrary } from './grounding.js';
+import { available, maxMoves, openExplorer, publicActions, resolveStep, verifyMove } from './explore.js';
+import { planExplorer, mapForm, chooseControl, interpretLibrary, planLibrary } from './grounding.js';
 
 const ok = data => ({ kind: 'success', text: JSON.stringify(data) });
 const fail = text => ({ kind: 'error', text });
@@ -51,7 +52,7 @@ async function propose(run, llm, image, cancel, plan, choose) {
 // At most one disposable browser per plugin instance. The caller supplies no
 // URL, selector, coordinates, keyboard commands or executable path.
 export function createWebLab({ open = openLibrary, options = openOptions, choose = chooseControl,
-  form = openForm, mapper = mapForm, interpret = interpretLibrary, plan = planLibrary, now = () => performance.now() } = {}) {
+  explore = openExplorer, navigate = planExplorer, form = openForm, mapper = mapForm, interpret = interpretLibrary, plan = planLibrary, now = () => performance.now() } = {}) {
   let active;
   async function dispose(run = active) {
     if (!run || active !== run) return;
@@ -61,12 +62,13 @@ export function createWebLab({ open = openLibrary, options = openOptions, choose
     await run.app?.close();
   }
   async function execute(llm, { rawInput, attachments, signal }) {
-    const match = /^浏览器 ([a-f0-9-]{36}) (local|live|stop|plan-(?:[0-9]|1[01])|go-[a-f0-9-]{36})(?: (normal|divert|tour|example|sheet|(?:table|cards|custom)-(?:on|off)) (.{1,320}))?$/u.exec(rawInput.trim());
+    const match = /^浏览器 ([a-f0-9-]{36}) (local|live|stop|pick-[0-5]-a[1-9][0-9]?|plan-(?:[0-9]|1[01])|go-[a-f0-9-]{36})(?: (normal|divert|guide|provided|tour|example|sheet|(?:table|cards|custom)-(?:on|off)) (.{1,320}))?$/u.exec(rawInput.trim());
     if (!match) return fail('未知的网页任务。');
     const [, id, cmd, mode, text] = match;
     const start = cmd === 'live' || cmd === 'local';
     if (!start && mode) return expired();
     if (start) {
+      const explorer = mode === 'guide' || mode === 'provided';
       const isForm = mode === 'example' || mode === 'sheet';
       if (mode === 'tour' && (cmd !== 'local' || !['search', 'detail'].includes(localGoal(text ?? '')?.intent))) {
         return fail('语音逛馆只允许本地搜索和查看详情。');
@@ -75,11 +77,11 @@ export function createWebLab({ open = openLibrary, options = openOptions, choose
       if (mode?.includes('-') && (!text?.trim() || /^(?:请)?(?:不要|取消勾选|勾选|别选)/u.test(text))) {
         return fail('请只填写目标行或选项，用下方开关选择勾选或取消。');
       }
-      if (!text?.trim() || (!isForm && !mode?.includes('-') && /不要|不用|别|取消|删除|移除|清空|不想|禁止|拒绝|无需|不(?:要|可|能|许|必|再|加入|收藏)|勿|撤销|不放|do not|don't|never/iu.test(text))) {
+      if (!text?.trim() || (!explorer && !isForm && !mode?.includes('-') && /不要|不用|别|取消|删除|移除|清空|不想|禁止|拒绝|无需|不(?:要|可|能|许|必|再|加入|收藏)|勿|撤销|不放|do not|don't|never/iu.test(text))) {
         return fail('请明确输入一项查询、查看详情或加入书架的任务。');
       }
       if (active || attachments.length) return fail('已有网页任务，请先停止或等待三分钟后重试。');
-      active = { id, tour: mode === 'tour', form: isForm, options: mode.includes('-'), live: cmd === 'live', step: 0, corrections: 0, stop: new AbortController(), end: now() + duration };
+      active = { id, explorer, tour: mode === 'tour', form: isForm, options: mode.includes('-'), live: cmd === 'live', step: 0, corrections: 0, stop: new AbortController(), end: now() + duration };
       const started = active;
       started.timer = setTimeout(() => { void dispose(started); }, duration);
       started.timer.unref();
@@ -99,15 +101,24 @@ export function createWebLab({ open = openLibrary, options = openOptions, choose
     };
     const fresh = async (choice, action) => {
       const { png, view } = await run.app.snapshot();
-      if (png !== run.png || !isDeepStrictEqual(view, run.view) || !await run.app.hit(choice, action)) {
+      if (png !== run.png || !isDeepStrictEqual(view, run.view) || (choice && !await run.app.hit(choice, action))) {
         throw Error('page or hit changed');
       }
       check();
     };
+    const issue = (run, { choice, action }) => {
+      run.ticket = { token: randomUUID(), choice, action, expires: Math.min(run.end, now() + lifetime) };
+      return ok({ step: run.step, label: choice.label, action, review: run.decision.review, token: run.ticket.token,
+        validMs: Math.floor(run.ticket.expires - now()) });
+    };
     try {
       check();
       if (start) {
-        if (run.form) {
+        if (run.explorer) {
+          run.goal = { label: text };
+          run.used = new Set();
+          run.history = [];
+        } else if (run.form) {
           run.entries = formEntries(text);
           run.goal = { label: '填写表单 · ' + run.entries.length + ' 项' };
         } else if (run.options) {
@@ -121,10 +132,30 @@ export function createWebLab({ open = openLibrary, options = openOptions, choose
           await dispose(run);
           return fail('无法唯一确定目标，请使用馆藏中的主题或书名。');
         }
-        run.app = run.form ? await form(run.stop.signal, mode) : run.options ? await options(run.stop.signal, { mode: mode.split('-')[0] }) :
+        run.app = run.explorer ? await explore(run.stop.signal, mode) : run.form ? await form(run.stop.signal, mode) : run.options ? await options(run.stop.signal, { mode: mode.split('-')[0] }) :
           await open(run.stop.signal, { divert: mode === 'divert' });
         check();
-      } else if (cmd === 'plan-' + run.step && !run.ticket) {
+      } else if (run.explorer && !run.ticket &&
+          (run.live ? cmd === 'plan-' + run.step : cmd.startsWith('pick-' + run.step + '-'))) {
+        const image = attachments[0];
+        if (run.live ? attachments.length !== 1 || image.type !== 'image' || image.offloaded ||
+            image.attachment?.width !== viewport.width || image.attachment?.height !== viewport.height :
+            attachments.length !== 0) throw Error('invalid frame');
+        await fresh();
+        const { choices } = run.decision;
+        const reply = run.live ? await navigate(llm, image, {
+          question: run.goal.label, previousActions: run.history, movesLeft: maxMoves - run.step,
+          lines: run.view.lines, actions: publicActions(choices),
+        }, cancel) : { kind: 'use', ref: cmd.split('-')[2] };
+        check();
+        const result = resolveStep(reply, run.view, choices);
+        await fresh(result.choice, result.action);
+        if (result.done) {
+          await dispose(run);
+          return ok({ step: run.step, ...result });
+        }
+        return issue(run, result);
+      } else if (!run.explorer && cmd === 'plan-' + run.step && !run.ticket) {
         const image = attachments[0];
         if ((run.live && (!run.form || !run.mapping)) ? attachments.length !== 1 || image?.type !== 'image' || image.offloaded ||
             image.attachment?.width !== viewport.width || image.attachment?.height !== viewport.height :
@@ -140,9 +171,7 @@ export function createWebLab({ open = openLibrary, options = openOptions, choose
         const { choice, action } = await propose(run, llm, image, cancel, plan, choose);
         check();
         await fresh(choice, action);
-        run.ticket = { token: randomUUID(), choice, action, expires: Math.min(run.end, now() + lifetime) };
-        return ok({ step: run.step, label: choice.label, action, review: run.decision.review, token: run.ticket.token,
-          validMs: Math.floor(run.ticket.expires - now()) });
+        return issue(run, { choice, action });
       } else if (run.ticket && cmd === 'go-' + run.ticket.token && !attachments.length) {
         const ticket = run.ticket;
         run.ticket = null;
@@ -158,7 +187,14 @@ export function createWebLab({ open = openLibrary, options = openOptions, choose
       const { png, view } = await run.app.snapshot();
       check();
       if (png === run.png) throw Error('no visual change');
-      if (run.form) {
+      if (run.explorer) {
+        if (run.last) {
+          verifyMove(run.last, run.view, view);
+          run.used.add(run.last.key);
+          run.history.push(run.last.label);
+        }
+        run.decision = { choices: available(view, run.used, run.step) };
+      } else if (run.form) {
         if (run.last) verifyForm(run.last, run.view, view);
         run.decision = run.mapping ? formDecision(run.mapping, view) : {};
       } else if (run.options) {
@@ -177,6 +213,7 @@ export function createWebLab({ open = openLibrary, options = openOptions, choose
       else if (run.step >= (run.form ? 12 : maxActions)) throw Error('action limit');
       return ok({ step: run.step, png, done, correction, corrections: run.corrections,
         goal: run.goal.label, review: run.decision.review, last: run.last?.label, unchanged: run.decision.unchanged,
+        navigation: run.explorer ? { path: view.path, actions: publicActions(run.decision.choices) } : undefined,
         tour: run.tour && done ? {
           titles: view.results?.map(id => books.find(book => book.id === id).title),
           title: view.title,
@@ -184,6 +221,8 @@ export function createWebLab({ open = openLibrary, options = openOptions, choose
         controls: run.options ? describeControls(view.controls) : undefined });
     } catch (error) {
       await dispose(run);
+      if (run.explorer) return fail(start ? '无法打开站点，请检查静态页面、站点配置和 Chrome。' :
+        '页面变化、回答缺少原文或请求未通过核对，已停止寻答。');
       if (run.form) return fail(error instanceof FormError ? error.message :
         '表单或操作结果无法核对，已停止且未提交。请检查浏览器、页面与模型配置。');
       if (run.options) return fail(!run.app ? '无法打开页面，请检查浏览器与自备页面配置。' :

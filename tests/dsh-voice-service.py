@@ -69,8 +69,12 @@ class VoiceTest(unittest.TestCase):
         self.assertEqual(self.calls, 0)
 
     def test_oversize_odd_short_or_wrong_content_never_reaches_model(self):
-        for body in [bytes(6398), bytes(6401), bytes(voice.MAX_BYTES + 2)]:
+        for body in [bytes(6398), bytes(6401)]:
             self.assertEqual(self.request(body)[0], 400)
+        # The server must reject the header before attempting to read audio.
+        # Sending a large body races its early close on macOS.
+        oversized = {"Content-Length": str(voice.MAX_BYTES + 2)}
+        self.assertEqual(self.request(b"", **oversized)[0], 400)
         self.assertEqual(self.request(**{"Content-Type": "text/plain"})[0], 400)
         self.assertEqual(self.calls, 0)
 
