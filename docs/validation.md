@@ -1,16 +1,43 @@
 # What we tested on Windows
 
-## Windows preview 1
-
-- **Notepad, 4/4 scripted steps.** The [Rust test at b03c4c9a](https://github.com/weishuyue/SkydiveKit/actions/runs/49571764937) clicked the editor, typed Chinese, pressed Backspace and added punctuation. We checked fresh pixels and the actual editor text. [Steps and failed attempts](notepad.md) · [Recorded actions](results/notepad-manual.json).
-- **Live OCR click, 1/1.** At `fcde822a`, the driver checked every pixel of an 800 × 200 test window against its reference. Windows OCR selected (209, 95). The test window acknowledged both mouse events at that location. One sample took 18.721 ms to capture and verify, 194.436 ms to propose, and 32.975 ms from dispatch start to acknowledgement. The target region was preapproved.
-- **DeepSeek Flash, separate API probe.** Eight synthetic-image requests returned HTTP 200. Six targets were hit and both absent targets produced a stop. Median round trip was 443 ms. [Recorded observations](results/deepseek-synthetic.json) came from a separate client. We have not verified live cloud control through the packaged app.
-
 [简体中文](validation.zh-CN.md) · [Windows samples](results/windows.json) · [Local vision samples](results/smolvlm2.json) · [Browser checks](benchmark.md)
 
-The Windows driver delivered **15 verified actions in one completed run**. The local SmolVLM2 integration **missed all four targets**. These tests exercise different parts of SkydiveKit. A correct click at a supplied coordinate says nothing about whether a model can find that coordinate.
+## Windows preview 1 · 2026-12-15
 
-We ran the Windows tests locally on Windows x64 with MSVC release binaries built by GitHub Actions. The measurements below were recorded on 2026-12-15.
+### Released desktop app with live DeepSeek Flash
+
+We tested the [published Windows executable](https://github.com/weishuyue/SkydiveKit/releases/tag/v0.1.0-preview.1) on Windows x64. A test operator using desktop automation inspected the preview, opted into one upload, reviewed the proposed location and selected **Approve once** in Tauri. The model received a new image for each proposal. No approval was reused. These are individual trials on one machine.
+
+| Task | Independent observation | Desktop preview after input |
+| --- | --- | --- |
+| [Local arithmetic page](lab/calculator.html), 19 + 23 | One trusted click on the equals button. The page displayed 42. | Readback failed after input. The app warned the operator. We did not repeat the action. |
+| Fresh page, 44 − 17 | One trusted click on the equals button. The page displayed 27. | Fresh image showed 27. |
+| Windows Calculator, square 7 | First attempt stopped before input on a window or pixel change. Calculator still showed 7. | After a new capture and approval, the app and Calculator both showed 49. |
+
+The first page capture was also blocked by an overlay before upload. For the successful trials a local test helper kept the dedicated target on top only while it had foreground focus. We moved the pointer away from Calculator before the new capture. The exact causes of the earlier failures are unknown. The app's own checks stayed enabled. If input was sent but the new frame is missing, **inspect the target before doing anything else**. [Trial notes](results/desktop-deepseek.json)
+
+To try the web test, open the [standalone HTML](lab/calculator.html) in an empty browser profile. Start with the default sum or append `#subtract` to the local URL. Use full screen to hide the address bar, since a file URL can reveal your username. Review the entire screenshot before upload, then ask for one click on the equals button. Confirm that both the number and the input count change as expected.
+
+The following opt-in Rust tests use a separate preapproved test policy and GitHub Actions MSVC release binaries.
+
+### DeepSeek Flash in Notepad
+
+The [test at `b03c4c9a`](https://github.com/weishuyue/SkydiveKit/actions/runs/49571764937) completed **4/4 steps with live model calls**. Before each request the supervisor compared a fresh 1076 × 496 editor crop with the reviewed reference. The runner supplied a separate instruction for each step. `deepseek-flash` proposed a click at (538, 248), typing `你好世界`, Backspace and typing `！`. Proposal times were 751, 435, 531 and 486 ms respectively. After each action, the test captured the result and independently read the editor text. It found an empty editor, then `你好世界`, `你好世` and `你好世！`. This run did not test autonomous planning.
+
+The [scripted baseline](results/notepad-manual.json) also completed all four steps without calling a model. The editor already had focus before the first click in both runs. [Reproduce and review earlier failures](notepad.md) · [Live JSON](results/notepad-deepseek.json) · [GIF](notepad-deepseek.gif) · [MP4](notepad-deepseek.mp4)
+
+### Button delivery on Windows
+
+At `fcde822a`, the Rust test checked each pixel of a captured 800 × 200 synthetic window against its reference. In [both live DeepSeek attempts](results/deepseek-button.json) the model proposed (210, 100) on `SKYDIVE`. The test required both mouse events at the proposed coordinates.
+
+| Attempt | Proposal time | Window observation | Exact match |
+| --- | ---: | --- | --- |
+| First | 698.540 ms | Mouse down on the correct button at (213, 120) | Failed |
+| Fresh window after waiting for idle | 610.308 ms | Down and up at (210, 100), observed 22.087 ms after dispatch began | Passed |
+
+These observations do not establish the cause of the mismatch or the reliability of click delivery.
+
+**Windows OCR, separate run.** The same build checked the 800 × 200 window against its reference. Windows OCR selected (209, 95) in a preapproved region. The window acknowledged both mouse events at that point. Capture and verification took 18.721 ms, the proposal took 194.436 ms and acknowledgement came 32.975 ms after dispatch began.
 
 ## Real input in a disposable window
 
@@ -32,6 +59,8 @@ The last two intervals share a start time. The longer interval includes dispatch
 - At `9470607b`, Windows OCR located `SKYDIVE` at **(209, 95)** on five passes over the same [800 × 200 image](../src-tauri/tests/fixtures/ocr.png). P50 was **106.062 ms** and P95 **183.369 ms**. An absent label was rejected. OCR proposed coordinates only. Repetition on one image measures consistency under that layout.
 
 ## Vision proposals on synthetic images
+
+**DeepSeek Flash, separate API probe.** Eight synthetic-image requests returned HTTP 200. Six targets were hit and both absent targets produced a stop. Median round trip was 443 ms. [Recorded observations](results/deepseek-synthetic.json) came from a separate client and did not test Windows input.
 
 **Local Ollama.** The [Rust test](../src-tauri/tests/local_vision.rs) asked `ahmadwaqar/smolvlm2-256m-video:q8_0` to locate red or blue rectangles in two 640 × 360 layouts. Two prompts were in English and two in Chinese. All four requests returned without provider errors. Every point was **(0, 0)**, outside both targets. The test failed its four-hit requirement. The four adapter calls took 9,559, 6,653, 819 and 987 ms in order. This small result applies to this model, adapter and prompt set.
 

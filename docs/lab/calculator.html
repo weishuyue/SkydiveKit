@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>SkydiveKit arithmetic lab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5fc;color:#152441;min-height:100vh;display:grid;place-items:center;font-family:'Segoe UI',sans-serif}
+main{width:min(94vw,510px);padding:18px}
+header{display:flex;justify-content:space-between;align-items:center;font-weight:650;font-size:17px}
+header small{font-size:12px;color:#496081;font-weight:500}
+section{border-radius:18px;background:#172948;color:white;text-align:right;padding:18px 24px;margin:18px 0}
+output{display:block;font-variant-numeric:tabular-nums;font-size:clamp(28px,8vh,55px);font-weight:600}
+#note{color:#becde6;font-size:14px;height:22px}
+#keys{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+button{font:600 clamp(17px,4vh,25px) 'Segoe UI',sans-serif;cursor:pointer;border:1px solid #d5dff0;border-radius:12px;background:white;color:inherit;height:clamp(38px,10vh,69px)}
+button.op{background:#dce8ff;color:#0c49af}
+button#equals{background:#1956db;color:white;font-size:32px}
+button:focus-visible{outline:3px solid #ec882e}
+button:active{filter:brightness(.86)}
+footer{font-size:13px;color:#516483;margin-top:14px;display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<main>
+<header>SkydiveKit <small>ARITHMETIC LAB</small></header>
+<section><div id="note">Ready to calculate</div><output id="display" aria-live="polite">19 + 23</output></section>
+<div id="keys"></div>
+<footer><span>Local test page</span><span id="count">0 inputs</span></footer>
+</main>
+<script>
+const display=document.querySelector('#display'), note=document.querySelector('#note');
+const ops={'+':(a,b)=>a+b,'−':(a,b)=>a-b,'×':(a,b)=>a*b,'÷':(a,b)=>a/b};
+let left='19',op='+',right='23',ended=false,steps=0;
+if(location.hash==='#subtract'){
+  left='44';op='−';right='17';
+  display.textContent=left+' '+op+' '+right;
+}
+function enter(k){
+  if(k==='C'){left='0';op=right='';ended=false}
+  else if(k==='='){
+    if(op && right){
+      const n=ops[op](Number(left),Number(right));
+      note.textContent=left+' '+op+' '+right+' =';
+      left=Number.isFinite(n)?String(Number(n.toPrecision(10))):'Error';
+      ended=true;op=right='';
+    }
+  }else if(Object.hasOwn(ops,k)){
+    if(left==='Error')return;
+    op=k;right='';ended=false;
+  }else{
+    if(ended){left='0';ended=false}
+    if(op)right=(right==='0'?k:right+k).slice(0,9);
+    else left=(left==='0'?k:left+k).slice(0,9);
+  }
+  if(!ended)note.textContent='Ready to calculate';
+  display.textContent=[left,op,right].filter(Boolean).join(' ');
+  steps+=1;
+  document.querySelector('#count').textContent=steps+(steps===1?' input':' inputs');
+}
+for(const key of '789÷456×123−C0+='){
+  const b=document.createElement('button');
+  b.textContent=key;
+  if(Object.hasOwn(ops,key))b.className='op';
+  if(key==='=')b.id='equals';
+  b.addEventListener('click',()=>enter(key));
+  document.querySelector('#keys').appendChild(b);
+}
+</script>
+</body>
+</html>

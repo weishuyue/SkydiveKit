@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-15",
+  "program": "grounded_window.exe",
+  "build": "fcde822aa17a81cd1b18e53d1cb22199ef1580b2",
+  "model": "deepseek-flash",
+  "source": "Live foreground capture, required exact RGB match to tests/fixtures/ocr.png before upload. Each run used a new window. The test policy allowed only a click inside SKYDIVE.",
+  "runs": [
+    {
+      "capture_verify_us": 49266,
+      "proposal_us": 698540,
+      "click": [
+        210,
+        100
+      ],
+      "down": [
+        213,
+        120
+      ],
+      "down_target": "SKYDIVE",
+      "up": null,
+      "strict_pass": false,
+      "reason": "Mouse-down coordinates differed. The test stopped before checking mouse-up. Cause undetermined."
+    },
+    {
+      "capture_verify_us": 11042,
+      "proposal_us": 610308,
+      "click": [
+        210,
+        100
+      ],
+      "down": [
+        210,
+        100
+      ],
+      "up": [
+        210,
+        100
+      ],
+      "down_target": "SKYDIVE",
+      "up_target": "SKYDIVE",
+      "strict_pass": true,
+      "dispatch_us": 21930,
+      "observed_us": 22087,
+      "note": "Waited for idle input before starting this run."
+    }
+  ]
+}

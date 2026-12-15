@@ -1,0 +1,59 @@
+[
+  {
+    "mode": "deepseek",
+    "step": 1,
+    "proposal_ms": 751,
+    "action": {
+      "kind": "click",
+      "x": 538,
+      "y": 248
+    },
+    "verified_text": "",
+    "size": [
+      1076,
+      496
+    ]
+  },
+  {
+    "mode": "deepseek",
+    "step": 2,
+    "proposal_ms": 435,
+    "action": {
+      "kind": "type",
+      "text": "你好世界"
+    },
+    "verified_text": "你好世界",
+    "size": [
+      1076,
+      496
+    ]
+  },
+  {
+    "mode": "deepseek",
+    "step": 3,
+    "proposal_ms": 531,
+    "action": {
+      "kind": "key",
+      "key": "backspace"
+    },
+    "verified_text": "你好世",
+    "size": [
+      1076,
+      496
+    ]
+  },
+  {
+    "mode": "deepseek",
+    "step": 4,
+    "proposal_ms": 486,
+    "action": {
+      "kind": "type",
+      "text": "！"
+    },
+    "verified_text": "你好世！",
+    "size": [
+      1076,
+      496
+    ]
+  }
+]

@@ -22,9 +22,11 @@ The playground is a deterministic simulation with fictional mail and a small bil
 
 [**Download Windows x64**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-windows-x64.zip) · [SHA-256 checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [Offline playground](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-playground.zip)
 
-![Four actual Windows Notepad observations with scripted input and independent text readback](docs/notepad-manual.gif)
+![DeepSeek Flash proposing four supervised Windows inputs, with Notepad images and independent text readback](docs/notepad-deepseek.gif)
 
-The [eight-second walkthrough](docs/notepad-manual.mp4) pairs real editor captures from a [four-step test](docs/notepad.md) with the text read back after each action. It uses scripted input. Live DeepSeek control remains unverified.
+**DeepSeek Flash completed a supervised four-step Notepad test.** Each request used a fresh editor image and one instruction. The Rust test checked the proposal against the allowed step, sent real Windows input and read the result. The [eight-second walkthrough](docs/notepad-deepseek.mp4) shows those captures in sequence. [Reproduce the test](docs/notepad.md) or compare the [scripted baseline](docs/notepad-manual.gif). The runner provides the steps, so this does not measure autonomous planning.
+
+We also ran the released app against Windows Calculator and a [disposable web page](docs/lab/calculator.html). The app read back 49 for 7² and 27 for 44 − 17. One earlier click succeeded but its new screenshot failed. [Review all attempts](docs/validation.md) before trying it yourself.
 
 **The Windows app can send real input.** Start in an empty, disposable Notepad window. Never use a terminal, a password field, a payment page or an elevated app. Check every proposed action. A single click or Enter can submit a form.
 
@@ -50,7 +52,7 @@ Try moving Notepad after capture, then approve the old proposal. The driver shou
 | Local commands | Rust parses one explicit instruction. Pixels stay in the app. | None |
 | Find text | Windows OCR reads the preview locally. Enter a unique visible label to propose a click. | An installed Windows OCR language pack. Try `SKYDIVE` on [this synthetic fixture](src-tauri/tests/fixtures/ocr.png). |
 | Ollama | The selected frame and task go to `127.0.0.1:11434`. | [Install Ollama](https://ollama.com/) and run `ollama pull qwen3-vl:4b`. Select a locally installed vision model. |
-| DeepSeek Flash · experimental | With per-request consent, the selected frame and task go to [DeepSeek Vision](https://api-docs.deepseek.com/zh-cn/guides/vision/) via Chat Completions. | Select `deepseek-flash`. Supply `DEEPSEEK_API_KEY` through the app's process environment. API charges may apply. Live in-app inference is unverified. |
+| DeepSeek Flash · experimental | With per-request consent, the selected frame and task go to [DeepSeek Vision](https://api-docs.deepseek.com/zh-cn/guides/vision/) via Chat Completions. | Select `deepseek-flash`. Supply `DEEPSEEK_API_KEY` through the app's process environment. API charges may apply. [Windows results and limitations](docs/validation.md). |
 | OpenAI | The selected frame and task go to the [Responses API](https://developers.openai.com/api/docs/guides/images-vision) after you opt in for that request. | Set `OPENAI_API_KEY` in the launch environment. Choose an accessible vision model, for example [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra). API charges may apply. |
 
 **Sharing one frame and approving one action are separate decisions.** Inspect the screenshot before consenting to a cloud request. Then review the proposed target, text or key before allowing input. Use a local secret manager or launcher to inject the key into the process. Keep secrets out of command lines, files in the repository, prompts and screenshots.

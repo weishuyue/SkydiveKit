@@ -1,0 +1,74 @@
+{
+  "date": "2026-12-15",
+  "platform": "Windows x64",
+  "release": "v0.1.0-preview.1",
+  "build": "fcde822aa17a81cd1b18e53d1cb22199ef1580b2",
+  "exe_sha256": "aa9411047176533cc6f9b95b60c6a38a83faccde3c99b7cf98e7981a515c7684",
+  "model": "deepseek-flash",
+  "source": "Operator notes from the packaged Tauri interface. Desktop automation selected one upload and approved one proposed action per request. Page checks used the displayed result, input count and browser event. Calculator results were checked visually. No raw desktop captures included.",
+  "setup": "Dedicated test windows. For successful readbacks a test helper kept the target on top only while it had foreground focus. Application guards stayed enabled.",
+  "preflight": "An occluded web capture was blocked before any model request.",
+  "trials": [
+    {
+      "target": "lab/calculator.html",
+      "before": "19 + 23",
+      "capture_px": [
+        1234,
+        1247
+      ],
+      "proposal": "Click equals",
+      "input_sent": true,
+      "observed": "42",
+      "trusted_clicks": 1,
+      "readback": "failed",
+      "follow_up": "No repeat after the warning."
+    },
+    {
+      "target": "lab/calculator.html#subtract",
+      "before": "44 − 17",
+      "capture_px": [
+        1094,
+        1107
+      ],
+      "proposal": "Click equals",
+      "click_px": [
+        909,
+        893
+      ],
+      "input_sent": true,
+      "observed": "27",
+      "trusted_clicks": 1,
+      "readback": "27"
+    },
+    {
+      "target": "Windows Calculator",
+      "before": "7",
+      "capture_px": [
+        1013,
+        1065
+      ],
+      "proposal": "Click square",
+      "input_sent": false,
+      "observed": "7",
+      "readback": null,
+      "stop": "The application detected a window or content change before dispatch."
+    },
+    {
+      "target": "Windows Calculator",
+      "before": "7",
+      "capture_px": [
+        1013,
+        1065
+      ],
+      "proposal": "Click square",
+      "click_px": [
+        102,
+        619
+      ],
+      "input_sent": true,
+      "observed": "sqr(7) = 49",
+      "readback": "49",
+      "note": "New capture and new approval after moving the pointer outside the target."
+    }
+  ]
+}

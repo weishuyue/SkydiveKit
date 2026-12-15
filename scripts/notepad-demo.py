@@ -4,6 +4,7 @@ Requires Python 3.10+, pywin32, psutil and Pillow. No desktop-wide screenshots.
 import argparse
 import base64
 import ctypes
+import hashlib
 import io
 import json
 import os
@@ -37,7 +38,7 @@ def pid_of(hwnd):
 
 
 def cancelled():
-    return user.GetAsyncKeyState(0x1B) < 0
+    return bool(user.GetAsyncKeyState(0x1B) & 0x8000)
 
 
 def launch(reuse=False):
@@ -126,7 +127,7 @@ def verify(target, expected):
     hwnd, pid, edit, path = target
     require(not cancelled() and gui.GetForegroundWindow() == hwnd, "Focus lost or cancelled")
     require(pid_of(hwnd) == pid == pid_of(edit) and gui.IsChild(hwnd, edit), "Invalid window owner")
-    title = gui.GetWindowText(hwnd).removeprefix("*")
+    title = gui.GetWindowText(hwnd).removeprefix("*").lstrip()
     require(title.startswith(path.stem) and gui.IsWindowVisible(edit), "Document changed")
     require(gui.SendMessage(edit, win32con.WM_GETTEXTLENGTH, 0, 0) == len(expected), "Unexpected text length")
     buf = ctypes.create_unicode_buffer(32)
@@ -201,13 +202,23 @@ def allowed(step, action, width, height):
                       {"kind": "key", "key": "backspace"}, {"kind": "type", "text": "！"}][step]
 
 
-def supervise(binary, mode, record, reuse, reference):
+def supervise(binary, mode, record, reuse, reference, approved_sha256=None):
     require(binary.is_file() and binary.name.lower() in {"notepad.exe", "skydivekit-notepad-test.exe"},
             "Select the compiled SkydiveKit test binary")
     require(binary.parent != pathlib.Path(os.environ["SystemRoot"]) / "System32", "Do not select Windows Notepad")
     if mode == "deepseek":
+        require(not reuse, "Use a new test document with DeepSeek")
         require(reference and reference.is_dir(), "Review a recorded manual run and pass --reference DIRECTORY")
-    key = authorize() if mode == "deepseek" else None
+    if approved_sha256 is not None:
+        # Noninteractive opt-in for this exact four-action test only. Both the
+        # reviewed reference and an independently verified build are required.
+        require(mode == "deepseek", "Hash approval requires DeepSeek mode")
+        require(hashlib.sha256(binary.read_bytes()).hexdigest() == approved_sha256.lower(),
+                "Test binary does not match the approved SHA-256")
+        key = os.environ.pop("DEEPSEEK_API_KEY", "").strip()
+        require(key, "No DeepSeek credential in this process")
+    else:
+        key = authorize() if mode == "deepseek" else None
     target = launch(reuse)
     verify(target, "")
     hwnd, pid, edit, path = target
@@ -299,10 +310,14 @@ if __name__ == "__main__":
     parser.add_argument("--mode", choices=["manual", "deepseek"], default="manual")
     parser.add_argument("--record", action="store_true", help="Keep editor-only images for private review")
     parser.add_argument("--reference", type=pathlib.Path, help="Inspected manual run with matching editor crops")
+    parser.add_argument("--approve-four-steps-for-sha256", metavar="SHA256",
+                        help="Authorize up to four billable DeepSeek calls for this verified test binary, "
+                             "using DEEPSEEK_API_KEY. Only the four documented actions are allowed.")
     args = parser.parse_args()
     if args.probe:
         probe(args.reuse_probe)
     elif args.binary:
-        supervise(args.binary.resolve(), args.mode, args.record, args.reuse_probe, args.reference)
+        supervise(args.binary.resolve(), args.mode, args.record, args.reuse_probe, args.reference,
+                  args.approve_four_steps_for_sha256)
     else:
         parser.error("Specify --probe or --binary")
