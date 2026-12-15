@@ -848,6 +848,281 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     return data.buffer;
   }
 
+  function localVoiceAvailable() {
+    return location.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(location.hostname) &&
+      navigator.mediaDevices?.getUserMedia && window.AudioContext;
+  }
+
+  async function voiceCall(path, signal, body) {
+    const response = await fetch(voiceBase + path, {
+      method: 'POST', signal, credentials: 'omit', redirect: 'error',
+      cache: 'no-store', referrerPolicy: 'no-referrer', body,
+      headers: { 'X-SkydiveKit': 'voice-v1', 'Content-Type': 'application/octet-stream' },
+    });
+    if (!response.ok) throw Error('helper unavailable');
+    return response.json();
+  }
+
+  // A short pre-roll preserves the beginning of the wake phrase. Each
+  // buffer holds 20 ms of mono audio. Overlong speech is never split into
+  // several commands, and silence is never sent for recognition.
+  function speechGate(begin, utterance, reject) {
+    let blocks = [], loud = 0, quiet = 0, speaking = false, overflow = false;
+    return block => {
+      const energy = block.reduce((sum, n) => sum + n * n, 0) / block.length;
+      const voiced = energy >= 0.012 ** 2;
+      quiet = voiced ? 0 : quiet + 1;
+      if (overflow) {
+        if (quiet >= 32) overflow = false;
+        return;
+      }
+      blocks.push(block);
+      if (!speaking) {
+        if (blocks.length > 16) blocks.shift();
+        loud = voiced ? loud + 1 : 0;
+        if (loud < 5) return;
+        speaking = true;
+        begin();
+      } else if (voiced) loud++;
+      if (blocks.length < 400 && quiet < 32) return;
+      const audio = blocks;
+      blocks = [];
+      speaking = false;
+      overflow = quiet < 32;
+      const short = loud < 10;
+      loud = 0;
+      if (overflow || short) return reject(overflow ? '这句话太长，请分开说' : '声音太短，请再说一次');
+      const samples = new Float32Array(audio.length * 320);
+      audio.forEach((part, i) => samples.set(part, i * 320));
+      utterance(pcm16(samples));
+    };
+  }
+
+  function spokenIntent(raw) {
+    if (typeof raw !== 'string' || raw.length > 500 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw)) return null;
+    const text = raw.trim().replace(/[！!。.?？]+$/u, '').trim();
+    if (/^(?:停止|结束|結束)(?:对话|對話|共享|监听|監聽)?$/u.test(text)) return { mode: 'stop' };
+    const match = /^(请问|請問|读屏|讀屏|定位|帮我找|幫我找)[\s，,：:、]*(.+)$/u.exec(text);
+    if (!match || !/[\p{L}\p{N}]/u.test(match[2])) return null;
+    const mode = /^(定位|帮我找|幫我找)$/u.test(match[1]) ? 'locate' : 'read';
+    return { mode, task: match[2] };
+  }
+
+  // A speech onset invalidates all older work before ASR finishes. There is
+  // never a queue of questions or images to replay after the page changes.
+  function createDialogue({ sample, capture, transcribe, send, interrupt, update, end,
+    mute = () => {}, now = () => performance.now(), visible = () => !document.hidden, uuid = () => crypto.randomUUID() }) {
+    const deadline = now() + 60000;
+    let epoch = 0, closed = false, sent = 0, turns = 0, stale = 0;
+    let local, remote, anchor, waiting, result, task = '', phase = '正在连接本机语音', last;
+    function invalidate() {
+      epoch++;
+      local?.abort();
+      local = null;
+      if (remote) void interrupt(remote).catch(() => {});
+      remote = null;
+      waiting = anchor = result = null;
+    }
+    function stop() {
+      if (closed) return;
+      closed = true;
+      invalidate();
+    }
+    function finish(reason) {
+      if (closed) return;
+      stop();
+      end(reason, sent, stale);
+    }
+    function allowed() {
+      if (!closed && !visible()) finish('页面已隐藏');
+      if (!closed && now() >= deadline) finish('已到 60 秒上限');
+      return !closed;
+    }
+    function publish(next = phase) {
+      if (closed) return;
+      phase = next;
+      const seconds = Math.max(0, Math.ceil((deadline - now()) / 1000));
+      const key = [phase, task, sent, stale, seconds, epoch].join('|');
+      if (key === last) return;
+      last = key;
+      update({ phase, task, turns, sent, stale, seconds, result });
+    }
+    function discard() {
+      stale++;
+      invalidate();
+      publish('画面已变化，请重新提问');
+    }
+    async function dispatch(intent, shot) {
+      const ticket = epoch;
+      remote = uuid();
+      sent++;
+      publish(intent.mode === 'read' ? '正在读屏' : '正在定位');
+      try {
+        const answer = await send(intent, shot, remote);
+        if (!allowed() || ticket !== epoch) return;
+        remote = null;
+        // A change can occur after the last poll, before a response arrives.
+        if (changed(anchor, sample())) return discard();
+        result = intent.mode === 'read'
+          ? { text: answer.text, error: answer.kind !== 'success' } : suggestion(answer, shot);
+        publish(turns < 6 ? '可以继续说话' : '本轮已结束');
+      } catch {
+        if (!closed && ticket === epoch) finish('请求失败或画面不可用');
+      }
+    }
+    function tick() {
+      if (!allowed()) return;
+      try {
+        if (anchor) {
+          const current = sample();
+          if (waiting) {
+            const time = now();
+            if (time >= waiting.until) {
+              invalidate();
+              return publish('画面未稳定，未发送');
+            }
+            if (changed(anchor, current)) {
+              anchor = current;
+              waiting.since = time;
+            } else if (time - waiting.since >= 300) {
+              const shot = capture();
+              if (changed(anchor, sample())) return discard();
+              if (!allowed()) return;
+              const { intent } = waiting;
+              waiting = null;
+              void dispatch(intent, shot);
+            }
+          } else if (changed(anchor, current)) return discard();
+        }
+        publish();
+      } catch {
+        finish('共享画面不可用');
+      }
+    }
+    function begin() {
+      if (!allowed()) return;
+      if (turns >= 6) return finish('已到六段语音上限');
+      const pending = remote || local || waiting;
+      invalidate();
+      task = '';
+      publish(pending ? '已打断，正在听' : '正在听');
+    }
+    async function utterance(audio) {
+      if (!allowed()) return;
+      if (turns >= 6) return finish('已到六段语音上限');
+      turns++;
+      if (turns === 6) mute();
+      const ticket = epoch;
+      const controller = local = new AbortController();
+      publish('正在本机识别');
+      try {
+        const text = await transcribe(audio, controller.signal);
+        if (!allowed() || ticket !== epoch) return;
+        local = null;
+        const intent = spokenIntent(text);
+        if (intent?.mode === 'stop') return finish('已收到停止指令');
+        if (!intent) return publish('未识别到口令，未发送');
+        task = intent.task;
+        anchor = sample();
+        waiting = { intent, since: now(), until: now() + 2200 };
+        publish('正在核对当前画面');
+      } catch {
+        if (!closed && ticket === epoch) finish('本机识别失败或画面不可用');
+      }
+    }
+    return { begin, utterance, tick, stop, finish, publish };
+  }
+
+  // AudioWorklet runs on the audio clock, independently of sidebar repaint.
+  // No microphone signal is copied to the worklet's speaker output.
+  const processorCode = `
+    class Blocks extends AudioWorkletProcessor {
+      constructor() {
+        super();
+        this.block = new Float32Array(320);
+        this.index = 0;
+      }
+      process(inputs) {
+        const samples = inputs[0][0];
+        if (samples) for (const sample of samples) {
+          this.block[this.index++] = sample;
+          if (this.index === 320) {
+            this.port.postMessage(this.block, [this.block.buffer]);
+            this.block = new Float32Array(320);
+            this.index = 0;
+          }
+        }
+        return true;
+      }
+    }
+    registerProcessor('skydive-blocks', Blocks);
+  `;
+
+  function connectMic(dialogue) {
+    const cancel = new AbortController();
+    const { signal } = cancel;
+    let mic, context, node;
+    const timeout = setTimeout(() => dialogue.finish('麦克风启动超时'), 15000);
+    function close() {
+      if (signal.aborted) return;
+      clearTimeout(timeout);
+      cancel.abort();
+      stopTracks(mic);
+      if (node) {
+        node.port.onmessage = null;
+        node.port.close();
+        node.disconnect();
+      }
+      context?.close().catch(() => {});
+    }
+    async function listen() {
+      if (!localVoiceAvailable() || !window.AudioWorkletNode) {
+        return dialogue.finish('请使用本机 Chrome 并允许麦克风');
+      }
+      try {
+        const ready = await voiceCall('ready', AbortSignal.any([signal, AbortSignal.timeout(3500)]));
+        if (ready.ready !== true) throw Error('offline');
+      } catch {
+        if (!signal.aborted) dialogue.finish('请启动本机 voice.py 并核对端口');
+        return;
+      }
+      if (signal.aborted) return;
+      if (document.hidden) return dialogue.finish('页面已隐藏');
+      dialogue.publish('等待麦克风授权');
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 }, video: false });
+      if (signal.aborted) return stopTracks(stream);
+      mic = stream;
+      const [track] = mic.getAudioTracks();
+      if (!track || track.readyState !== 'live' || document.hidden) return dialogue.finish('麦克风不可用');
+      track.addEventListener('ended', () => dialogue.finish('麦克风已断开'), { once: true });
+      context = new AudioContext({ sampleRate: 16000 });
+      if (context.sampleRate !== 16000) return dialogue.finish('不支持 16 kHz 采样');
+      const url = URL.createObjectURL(new Blob([processorCode], { type: 'text/javascript' }));
+      try {
+        await context.audioWorklet.addModule(url);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      if (signal.aborted) return;
+      await context.resume();
+      if (signal.aborted) return;
+      const gate = speechGate(dialogue.begin, dialogue.utterance, dialogue.publish);
+      node = new AudioWorkletNode(context, 'skydive-blocks');
+      node.port.onmessage = event => { if (!signal.aborted) gate(event.data); };
+      node.onprocessorerror = () => dialogue.finish('音频处理失败');
+      context.createMediaStreamSource(mic).connect(node);
+      node.connect(context.destination);
+      clearTimeout(timeout);
+      dialogue.publish('正在聆听');
+    }
+    queueMicrotask(() => {
+      if (!signal.aborted) listen().catch(() => {
+        if (!signal.aborted) dialogue.finish('无法开始录音，请检查麦克风权限');
+      });
+    });
+    return close;
+  }
+
   // Only the temporary audio buffer goes to the local helper. No DSH
   // command or attachment is created by dictation.
   function dictate(update, complete) {
@@ -879,15 +1154,6 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       clearTimeout(timer);
       timer = setTimeout(() => finish(message), ms);
     }
-    async function call(path, body) {
-      const response = await fetch(voiceBase + path, {
-        method: 'POST', signal, credentials: 'omit', redirect: 'error',
-        cache: 'no-store', referrerPolicy: 'no-referrer', body,
-        headers: { 'X-SkydiveKit': 'voice-v1', 'Content-Type': 'application/octet-stream' },
-      });
-      if (!response.ok) throw Error('helper unavailable');
-      return response.json();
-    }
     function recognize() {
       if (closed || recorder?.state !== 'recording') return;
       timeout(15000, '本机识别超时，请重试。');
@@ -901,7 +1167,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         const audio = await context.decodeAudioData(encoded);
         if (closed) return;
         if (audio.sampleRate !== 16000) throw Error('sample rate');
-        const { text } = await call('transcribe', pcm16(audio.getChannelData(0)));
+        const { text } = await voiceCall('transcribe', signal, pcm16(audio.getChannelData(0)));
         if (typeof text !== 'string' || !text.trim() || text.length > 500 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text)) {
           return finish('未听清，原输入已保留。请再说一次。');
         }
@@ -911,13 +1177,12 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }
     }
     async function start() {
-      if (location.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(location.hostname) ||
-          !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder || !window.AudioContext) {
+      if (!localVoiceAvailable() || !window.MediaRecorder) {
         return finish('语音输入需要本机 DSH Web 和支持录音的浏览器。');
       }
       timeout(3500, '本机语音服务未响应。');
       try {
-        if ((await call('ready')).ready !== true) throw Error('not ready');
+        if ((await voiceCall('ready', signal)).ready !== true) throw Error('not ready');
       } catch {
         return finish('请按插件说明启动本机 voice.py 服务，并核对 DSH 端口。');
       }
@@ -976,6 +1241,9 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     const stream = useRef(null);
     const generation = useRef(0);
     const observer = useRef(null);
+    const conversation = useRef(null);
+    const [talk, setTalk] = useState(null);
+    const [voiceConsent, setVoiceConsent] = useState(false);
     const [watch, setWatch] = useState(null);
     const [consent, setConsent] = useState(false);
     const [stage, setStage] = useState('idle');
@@ -1018,6 +1286,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     }
     function release() {
       invalidate();
+      conversation.current?.stop();
+      conversation.current = null;
       observer.current?.();
       observer.current = null;
       stopTracks(stream.current);
@@ -1029,6 +1299,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       setListening('');
       setHint('');
       setConsent(false);
+      setTalk(null);
+      setVoiceConsent(false);
       setWatch(null);
       setFrame(null);
       setStage('idle');
@@ -1037,10 +1309,15 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     useLayoutEffect(() => {
       const close = () => reset();
       const visibility = () => {
+        if (document.hidden) conversation.current?.finish('页面已隐藏');
         if (document.hidden && (voice.current || request.current)) cancelInput();
         if (document.hidden && observer.current) reset('页面已隐藏，已结束连续观察。');
       };
       const escape = event => {
+        if (event.key === 'Escape' && conversation.current) {
+          event.preventDefault();
+          conversation.current.finish('已按 Esc 停止');
+        }
         if (event.key === 'Escape' && (voice.current || request.current)) {
           event.preventDefault();
           cancelInput();
@@ -1101,6 +1378,38 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       } catch {
         reset('画面不可用或截图过大，未发送。');
       }
+    }
+
+    function converse() {
+      if (stage !== 'preview' || !voiceConsent || conversation.current || document.hidden) return;
+      const source = video.current;
+      const dialogue = createDialogue({
+        mute: () => close(),
+        sample: sampler(source),
+        capture: () => capture(source),
+        transcribe: async (audio, signal) => {
+          const cancel = AbortSignal.any([signal, AbortSignal.timeout(12000)]);
+          return (await voiceCall('transcribe', cancel, audio)).text;
+        },
+        send: ({ mode, task }, shot, id) => submit(task, shot.url.split(',')[1], mode === 'read' ? 'read' : undefined, id),
+        interrupt,
+        update: info => {
+          setTalk(info);
+          setResult(info.result);
+        },
+        end: (reason, sent, stale) => {
+          reset();
+          setResult({ text: reason + '。已结束语音和共享，共发送 ' + sent + ' 帧，清除 ' + stale + ' 次过时画面。' });
+        },
+      });
+      const close = connectMic(dialogue);
+      const timer = setInterval(dialogue.tick, 150);
+      conversation.current = {
+        finish: dialogue.finish,
+        stop() { clearInterval(timer); dialogue.stop(); close(); },
+      };
+      setStage('dialogue');
+      dialogue.tick();
     }
 
     function observe() {
@@ -1170,13 +1479,14 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
 
     const pending = stage === 'sending';
     const active = stage === 'observing';
+    const chatting = stage === 'dialogue';
     return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 窗口定位' },
       h('style', null, styles),
       h('div', { className: 'sdk-content' },
         h('header', null, h(Icon, { size: 30 }), h('strong', null, 'SkydiveKit'),
-          h('small', null, active ? '● 连续观察中' : stage === 'preview' ? '● 本机预览' : frame ? '已停止共享' : '只读模式')),
+          h('small', null, chatting ? '● 语音对话中' : active ? '● 连续观察中' : stage === 'preview' ? '● 本机预览' : frame ? '已停止共享' : '只读模式')),
         h('div', { className: 'sdk-media' },
-          h('video', { muted: true, playsInline: true, ref: video, hidden: stage !== 'preview' && !active }),
+          h('video', { muted: true, playsInline: true, ref: video, hidden: stage !== 'preview' && !active && !chatting }),
           stage === 'idle' && h('div', { className: 'sdk-intro' },
             h(Icon, { size: 48 }), h('strong', null, '在窗口里找一个控件'),
             h('small', null, '本机预览 · 不录音 · 不自动点击'), button('选择窗口', share, true)),
@@ -1194,11 +1504,30 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
             h('small', null, '剩余 ' + watch.seconds + ' 秒')),
           h('progress', { value: watch.sent, max: watchLimits.frames, 'aria-label': '已发送帧数' }),
           h('small', null, '已发送 ' + watch.sent + ' / 6 帧 · 已忽略 ' + watch.stale + ' 个过时结果')),
-        !frame && stage !== 'idle' && h('div', { className: 'sdk-row' },
+        chatting && talk && h('div', { className: 'sdk-watch', 'aria-label': '语音对话状态' },
+          h('div', { className: 'sdk-row' },
+            h('strong', { 'aria-live': 'polite' }, talk.phase),
+            h('small', null, '剩余 ' + talk.seconds + ' 秒')),
+          h('small', null, talk.turns < 6 ? '以“请问”或“帮我找”开头，可以直接插话。说“停止对话”或按 Esc 结束。'
+            : '已到六段上限，麦克风已关闭。按 Esc 结束共享。'),
+          talk.task && h('div', null, '听到「' + talk.task + '」'),
+          h('div', { className: 'sdk-row' },
+            h('small', null, '语音 ' + talk.turns + ' / 6 段 · 已发送 ' + talk.sent + ' 帧 · 已清除 ' + talk.stale + ' 次过时画面'),
+            button('停止对话并结束共享', () => conversation.current?.finish('已手动停止')))),
+        !frame && !chatting && stage !== 'idle' && h('div', { className: 'sdk-row' },
           stage === 'preview' && button('截取一帧并停止共享', freeze, true),
           button(active ? '停止观察并结束共享' : '停止共享', () => reset())),
         frame && h('small', null, frame.width + ' × ' + frame.height + ' px · 仅分析上图'),
-        h('label', null, frame ? '查找目标或输入读屏问题' : '查找目标', h('input', { value: task, maxLength: 500, disabled: pending || active || !!listening,
+        stage === 'preview' && h('details', { className: 'sdk-watch',
+          onToggle: e => { if (!e.currentTarget.open) setVoiceConsent(false); } },
+          h('summary', { style: { cursor: 'pointer', fontWeight: 600 } }, '语音对话 · 边看边问'),
+          h('p', null, '说“请问第一行的文件名是什么”或“帮我找下载按钮”。无需逐次确认，只读，不点击。'),
+          h('small', null, '最多 60 秒、6 段语音。音频由本机 voice.py 转写。口令触发后，DSH 保存并发送当前截图和文字给 DeepSeek，最多 12 次模型调用，可能计费。请避开私密内容和背景人声。'),
+          h('label', { className: 'sdk-consent', style: { marginBlock: 12 } },
+            h('input', { type: 'checkbox', checked: voiceConsent, onChange: e => setVoiceConsent(e.target.checked) }),
+            '同意持续录音和按口令自动发送截图与文字'),
+          button('开始语音对话', converse, true, !voiceConsent)),
+        !chatting && h('label', null, frame ? '查找目标或输入读屏问题' : '查找目标', h('input', { value: task, maxLength: 500, disabled: pending || active || !!listening,
           placeholder: '例如，设计规范.pdf 左侧的复选框',
           onChange: event => { setTask(event.target.value); setHint(''); setResult(null); setConsent(false); } })),
         frame && h('div', { className: 'sdk-watch' },
@@ -1223,7 +1552,9 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           button(pending ? '正在核对…' : '发送这一帧并定位', () => send(), true, pending || !!listening || !task.trim()),
           button('发送这一帧并提问', () => send(true), false, pending || !!listening || !task.trim()),
           button(pending ? '清除并忽略结果' : '丢弃截图', () => reset())),
-        h('small', { className: 'sdk-note' }, active
+        h('small', { className: 'sdk-note' }, chatting
+          ? '音频仅在本机转写。画面变化会清除旧答案，隐藏页面或关闭侧栏会结束对话。已发出的请求可能仍会计费。'
+          : active
           ? '正在自动发送关键帧。隐藏页面或关闭侧栏会停止观察，已发送的请求无法撤回。'
           : frame
           ? '发送后，DSH 会保存附件并将截图和输入交给 DeepSeek Flash。提问调用一次，定位最多两次，可能计费。清除本地截图不会撤回请求。'
@@ -1265,5 +1596,5 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }),
     }, Body)));
   }
-  return { dictate, pcm16, createArchiveRun, readChoice, createReview, readLabPoint, verified, createObserver, changed, inject: ['slots', 'sidebarRightTabs', 'remote', 'remote.commands'], apply };
+  return { speechGate, spokenIntent, createDialogue, dictate, pcm16, createArchiveRun, readChoice, createReview, readLabPoint, verified, createObserver, changed, inject: ['slots', 'sidebarRightTabs', 'remote', 'remote.commands'], apply };
 } });

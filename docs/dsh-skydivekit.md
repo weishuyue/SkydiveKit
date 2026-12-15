@@ -1,5 +1,47 @@
 # DSH 插件验证记录
 
+## v0.12 共享窗口里的语音问答与定位 · 2026 年 12 月 16 日
+
+[使用说明](../plugins/dsh-skydivekit/README.md#语音对话--v012) · [第一次回答](results/dsh-dialogue-0.png) · [恢复行序后的回答](results/dsh-dialogue-1.png) · [定位标记](results/dsh-dialogue-point.png)
+
+在 macOS 临时 DSH Web 0.2.2-rc.5 中安装 v0.12.0。独立 Chrome 以虚拟麦克风播放系统合成的普通话，用合成视频流共享虚构文件列表。语音由本机 faster-whisper tiny 识别，截图和口令后的文字经 DSH 交给真实 DeepSeek Flash。两次问答在同一轮共享中完成，定位另起一轮。
+
+| 说出的问题或目标 | 浏览器中观察到的结果 | 从播放到显示 |
+| --- | --- | ---: |
+| 请问，第一行的文件名是什么？ | 说话期间交换前两行，读出“设计规范.pdf” | 5.685 秒 |
+| 再问同一个问题 | 恢复原顺序，旧答案自动清除，读出“年度规划.pdf” | 5.661 秒 |
+| 帮我找右上角的新建按钮 | 侧栏标记映射到原图 (1820, 124)，在按钮内，没有点击 | 5.894 秒 |
+
+两条问答各用一次模型调用，定位和独立复核合用两次。表中耗时包含播放、停顿、本机识别、等待画面稳定、模型请求和界面更新。测试从原始 1920 × 1080 图片的蓝色像素独立量出“新建”按钮横向范围 [1781, 1876)、纵向范围 [105, 147)。前两张截图拍于追加语音段数显示之前。
+
+### 中断与边界
+
+- [浏览器测试](../tests/dsh-voice-ui.mjs)延迟返回第一次转写，在同一条音轨播放第二句话。第二句话检测到时，第一条请求的取消信号已触发，后来返回的文字未显示。说“停止对话”、按 Esc 或折叠侧栏，音频与视频轨道都结束。再次进入需要重新授权。没有“请问”等前缀的问题只在本机处理。
+- [状态测试](../tests/dsh-dialogue.test.mjs)使用可控的延迟响应检查插话、过期回答、标记移除、持续动画、超时、隐藏页面、录音上限和简繁体口令。第六段结束即关闭麦克风。最后一次请求可在 60 秒内完成，期间仍监测画面变化。
+- 实测仅涵盖这组虚构画面和合成语音。没有测试真实麦克风、嘈杂环境或其他网站。语音活动检测依赖音量，噪声可能打断回答，错误转写也可能触发上传。画面检测使用缩略图，细小变化可能漏掉。此模式只返回文字或标记，不朗读、不点击。每个问题单独看当时的截图。
+
+### 复现
+
+先按下方 v0.11 的步骤准备测试环境、安装包和 .local/question11.wav。测试自行启动本机语音服务。以下命令使用 macOS 的 Tingting 和 ffmpeg，生成的音频仅保存在 .local 下。
+
+```sh
+say -v Tingting -r 165 -o .local/dialog12.aiff '请问，第一行的文件名是什么？'
+say -v Tingting -r 165 -o .local/stop12.aiff '停止对话。'
+say -v Tingting -r 155 -o .local/point12.aiff '帮我找右上角的新建按钮。'
+for sample in dialog12 stop12 point12; do
+  ffmpeg -v error -i ".local/$sample.aiff" -ar 16000 -ac 1 -c:a pcm_s16le ".local/$sample.wav"
+done
+node --test tests/dsh-*.test.mjs
+node tests/dsh-smoke.mjs --packed --ui --dialogue
+```
+
+已配置 DEEPSEEK_API_KEY 且接受计费时，可用以下两条命令分别验证换行问答和语音定位。各自正常最多两次模型调用。测试没有使用真实麦克风或桌面。
+
+```sh
+node tests/dsh-smoke.mjs --packed --ui --dialogue --live --preview
+node tests/dsh-smoke.mjs --packed --ui --dialogue --live --point --preview
+```
+
 ## v0.11 本地中文语音和单帧中断 · 2026 年 12 月 16 日
 
 [本机配置和操作](../plugins/dsh-skydivekit/README.md#本地中文语音--v011) · [真实回答截图](results/dsh-voice.png) · [浏览器测试](../tests/dsh-voice-ui.mjs) · [取消测试](../tests/dsh-voice.test.mjs) · [语音服务测试](../tests/dsh-voice-service.py)

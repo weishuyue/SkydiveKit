@@ -2,6 +2,19 @@
 
 在 DSH Web 右侧栏选择窗口，找到目标控件。默认只在本机预览，不录音、不操作鼠标键盘。选择单帧定位，或另行授权自动发送关键帧。两种模式都会调用已配置的 DeepSeek 服务，可能计费。
 
+## 语音对话 · v0.12
+
+先按下方[本机语音服务](#本机语音服务)的说明启动 voice.py。打开本机 Chrome 中的 DSH Web，选择 **SkydiveKit → 选择窗口**。在预览下方展开 **语音对话 · 边看边问**，确认你愿意持续录音并自动发送截图和文字，再点 **开始语音对话**。每轮需要重新同意。窗口和标签页保持只读。
+
+- 说“请问，第一行的文件名是什么？”可直接读屏。也可以用“读屏”开头。
+- 说“帮我找下载按钮”或“定位搜索框”可标出位置。不会自动点击。
+- 开始说下一句就能打断旧问题。说“停止对话”、按 Esc 或点 **停止对话并结束共享** 结束。语音可能听错，急停请用按键或按钮。
+- 连续对话最多 60 秒，最多转写六段语音，每段约 8 秒以内。背景人声也可能打断回答或消耗次数。达到六段后关闭麦克风，仍可查看最后一条结果。切到后台或收起侧栏会结束对话及共享。
+
+麦克风音频仅交给本机服务。识别到提问或定位口令后，会自动将当前稳定画面和问题或目标文字交给 DSH 保存并发送给 DeepSeek。每次提问调用一次模型，定位最多两次，每轮最多发送六帧、调用十二次，可能计费。识别错误也可能触发发送，请在安静环境使用，避免共享敏感窗口。已发送的请求无法撤回。需要先核对文字时请使用下方单帧模式。
+
+画面变化时，插件会尝试清除旧答案或标记。变化检测采用缩略图采样，细微变化可能漏检，持续动画可能导致本轮不发送。每条问题都基于当时的单张截图，请直接说出目标，避免依赖上轮回答。
+
 ## 本地中文语音 · v0.11
 
 在 DSH Web 里选择窗口，点 **截取一帧并停止共享**。启动下面的本机服务后，点 **语音输入** 并允许麦克风，说“第一行的文件名是什么”。停顿约 0.8 秒后结束，或点 **说完了**，每段最多 8 秒。检查输入框中的文字，再点 **发送这一帧并提问** 或 **发送这一帧并定位**。只有这一步会通过 DSH 发送截图和文字，可能计费。
@@ -21,7 +34,7 @@ python3 -m venv .local/voice-env
 
 将示例地址改成浏览器地址栏中实际的 DSH 来源，只保留协议、主机和端口，不含路径、问号、令牌或末尾斜杠。使用 localhost 打开 DSH 时也要照写 localhost。安装包内的 voice.py 可以单独运行。看到 `SkydiveKit voice ready` 后保持终端打开，结束时按 Ctrl+C。
 
-服务只在 127.0.0.1 的 17653 端口监听。只在可信本机运行，若端口被其他程序占用，请先解决冲突。插件发送单声道 16 kHz PCM 到本机服务，服务使用缓存模型，不写录音文件。转写不会自动进入 DSH 会话。识别可能有误，请避免口述隐私信息。未启动服务时仍可键盘输入。
+服务只在 127.0.0.1 的 17653 端口监听。只在可信本机运行，若端口被其他程序占用，请先解决冲突。插件发送单声道 16 kHz PCM 到本机服务，服务使用缓存模型，不写录音文件。单帧听写的转写不会自动进入 DSH 会话。识别可能有误，请避免口述隐私信息。未启动服务时仍可键盘输入。
 
 ## 截图问答 · v0.10
 
@@ -200,7 +213,7 @@ node tests/dsh-smoke.mjs --packed --ui --form
 
 ## English
 
-Optional Mandarin dictation uses the bundled voice.py helper and a locally cached faster-whisper model. Start it with your exact local DSH origin as shown above. After freezing a frame, choose 语音输入. Review the transcript before sending. Esc cancels dictation or dismisses an in-flight answer. The microphone stays off during screen sharing.
+Optional Mandarin dictation uses the bundled voice.py helper and a locally cached faster-whisper model. Start it with your exact local DSH origin as shown above. After freezing a frame, choose 语音输入. Review the transcript before sending. Esc cancels dictation or dismisses an in-flight answer. For hands-free questions during a share, open 语音对话, opt in to automatic uploads and start listening. Prefix a Mandarin question with 请问 or a target with 帮我找. Up to six utterances in 60 seconds. Recognized commands send the current frame and text to DeepSeek via DSH. Esc stops both sharing and listening.
 
 Use 表单填写 to fill a trusted offline example and check the result without submitting it. Enter up to six field=value pairs separated by semicolons. Local mode uses exact labels. DeepSeek can map aliases to field IDs in one request. The first screenshot may show prefilled values. Use synthetic data only.
 

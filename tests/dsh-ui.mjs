@@ -72,7 +72,7 @@ export async function exercisePanel(url, live) {
     const mode = value => page.evaluate(v => { window.testCapture.mode = v; }, value);
     const ended = () => page.waitForFunction(() => window.testCapture.track.readyState === 'ended');
     await choose.waitFor();
-    if (process.argv.includes('--voice')) {
+    if (process.argv.includes('--voice') || process.argv.includes('--dialogue')) {
       const { exerciseVoice } = await import('./dsh-voice-ui.mjs');
       return await exerciseVoice(page, panel, button, live);
     }

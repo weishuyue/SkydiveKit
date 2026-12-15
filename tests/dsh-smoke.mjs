@@ -12,13 +12,16 @@ const journey = process.argv.includes('--journey');
 const quick = process.argv.includes('--quick');
 const ui = process.argv.includes('--ui');
 const dense = process.argv.includes('--live-dense');
-const scenarios = ['--voice', '--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
+const scenarios = ['--dialogue', '--voice', '--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
 if (scenarios.length > 1 || (scenarios.length && !ui)) {
-  throw new Error('Select one --ui scenario: --voice, --read, --lab, --watch, --tab, --archive, --browser, --options or --form.');
+  throw new Error('Select one --ui scenario: --dialogue, --voice, --read, --lab, --watch, --tab, --archive, --browser, --options or --form.');
 }
 if (process.argv.includes('--divert') && !scenarios.includes('--browser')) throw Error('--divert requires --ui --browser.');
 if (ui && dense) throw new Error('Use --ui with --live or by itself.');
 const live = dense || process.argv.includes('--live');
+if (process.argv.includes('--point') && !(live && scenarios.includes('--dialogue'))) {
+  throw Error('Use --point with --ui --dialogue --live.');
+}
 if (scenarios.includes('--read') && !live) throw Error('Use --ui --read --live for the single-question smoke test.');
 if ((journey && (ui || dense)) || (quick && !journey)) throw Error('Use --journey [--quick] [--live] by itself.');
 if (live && !process.env.DEEPSEEK_API_KEY) throw new Error('Set DEEPSEEK_API_KEY for --live.');
