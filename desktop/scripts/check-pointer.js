@@ -55,3 +55,40 @@ function verify(point, owner) {
 }
 const trusted = lib.func("bool AXIsProcessTrusted(void)");
 module.exports = { pointer, verify, frontmost, trusted };
+
+// Playwright may report both tabs visible. Check only the window belonging
+// to the disposable process and return a boolean, never a desktop title.
+const application = lib.func("void *AXUIElementCreateApplication(int)");
+const copy = lib.func(
+  "int AXUIElementCopyAttributeValue(void *, void *, _Out_ void **)",
+);
+const string = lib.func(
+  "void *CFStringCreateWithCString(void *, const char *, uint32_t)",
+);
+const hasPrefix = lib.func("bool CFStringHasPrefix(void *, void *)");
+const kind = lib.func("unsigned long CFGetTypeID(void *)");
+const textKind = lib.func("unsigned long CFStringGetTypeID(void)")();
+const elementKind = lib.func("unsigned long AXUIElementGetTypeID(void)")();
+function fixtureActive(owner, title) {
+  const refs = [];
+  function keep(ref) {
+    if (ref) refs.push(ref);
+    return ref;
+  }
+  const literal = (s) => keep(string(null, s, 0x08000100));
+  function attribute(ref, name, expected) {
+    const value = [null];
+    if (!ref || copy(ref, literal(name), value)) return;
+    const result = keep(value[0]);
+    if (result && kind(result) === expected) return result;
+  }
+  try {
+    const app = keep(application(owner));
+    const win = attribute(app, "AXFocusedWindow", elementKind);
+    const label = attribute(win, "AXTitle", textKind);
+    return !!label && hasPrefix(label, literal("SkydiveKit · " + title));
+  } finally {
+    for (const ref of refs.reverse()) release(ref);
+  }
+}
+module.exports.fixtureActive = fixtureActive;

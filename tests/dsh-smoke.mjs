@@ -19,6 +19,8 @@ const ui = process.argv.includes('--ui');
 const dense = process.argv.includes('--live-dense');
 const scenarios = ['--desktop', '--mac', '--control', '--public', '--explore', '--tour', '--dialogue', '--voice', '--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
 const cross = process.argv.includes('--cross-app');
+const tabs = process.argv.includes('--tabs');
+if (tabs && !cross) throw Error('Use --tabs with --cross-app.');
 const replay = process.argv.includes('--replay');
 const changes = process.argv.includes('--changes');
 if (replay && ((!cross && !changes) || dense || journey || process.argv.includes('--live'))) throw Error('Use --replay with --ui --desktop and either --changes or --cross-app, without --live.');
@@ -101,7 +103,7 @@ try {
     await symlink(join(root, 'desktop/node_modules'), join(dir, 'node_modules'));
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
     const entry = calculator || changes ? 'desktop/scripts/check-mac-app.js' : 'tests/dsh-desktop-live.cjs';
-    const flags = [...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...cross ? ['--cross-app'] : []];
+    const flags = [...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : []];
     const prepare = 'process.argv.push(...' + JSON.stringify(flags) + ');' + (cross ? 'Object.assign(process.env,' + JSON.stringify({
       SKYDIVEKIT_TEST_PLAYWRIGHT: createRequire(import.meta.url).resolve('playwright'),
       CHROME_PATH: process.env.CHROME_PATH,

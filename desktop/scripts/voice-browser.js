@@ -1,10 +1,16 @@
 // Fixture for a continuous Chrome → Calculator session. The page never
 // navigates to a network URL. Only the disposable viewport may be shared.
-const { pointer, verify, frontmost, trusted } = require("./check-pointer");
+const {
+  pointer,
+  verify,
+  frontmost,
+  trusted,
+  fixtureActive,
+} = require("./check-pointer");
 const { setTimeout: wait } = require("node:timers/promises");
 const assert = require("node:assert/strict");
 const driver = require("../app/native");
-async function browserFixture() {
+async function browserFixture(tabs = false) {
   assert.ok(trusted());
   const { chromium } = require(
     process.env.SKYDIVEKIT_TEST_PLAYWRIGHT || "playwright",
@@ -44,10 +50,33 @@ async function browserFixture() {
     const cdp = await browser.newBrowserCDPSession();
     const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");
     owner = processInfo.find((p) => p.type === "browser").id;
-    const page = await browser.newPage({ viewport: null });
+    const context = await browser.newContext({ viewport: null });
+    const page = await context.newPage();
     await page.setContent(
       "<title>SkydiveKit · Chrome</title><style>body{margin:0;background:#173857;color:white;font:38px system-ui}section{height:100vh;display:grid;place-items:center}section+section{background:#205840;align-items:start;padding-top:35px;box-sizing:border-box}</style><section>第一页 · 山茶</section><section>第二页 · 海棠</section>",
     );
+    let other,
+      active = page;
+    if (tabs) {
+      other = await context.newPage();
+      await other.setContent(
+        "<title>SkydiveKit · Tab 2</title><style>body{margin:0;height:100vh;background:#234732;color:white;font:46px system-ui;display:grid;place-items:center}</style>第二个标签页 · 城市 · 苏州",
+      );
+      async function windowId(tab) {
+        const session = await context.newCDPSession(tab);
+        const { targetInfo } = await session.send("Target.getTargetInfo");
+        return (
+          await cdp.send("Browser.getWindowForTarget", {
+            targetId: targetInfo.targetId,
+          })
+        ).windowId;
+      }
+      assert.equal(
+        await windowId(page),
+        await windowId(other),
+        "Expected two tabs in one Chrome window",
+      );
+    }
     await page.bringToFront();
     await wait(450);
     point = await page.evaluate(() => ({
@@ -68,14 +97,22 @@ async function browserFixture() {
     }));
     return {
       async frame() {
-        assert.equal(page.url(), "about:blank");
-        assert.equal(await page.title(), "SkydiveKit · Chrome");
+        assert.equal(active.url(), "about:blank");
+        assert.equal(
+          await active.title(),
+          active === page ? "SkydiveKit · Chrome" : "SkydiveKit · Tab 2",
+        );
         const data = (
-          await page.screenshot({ type: "png", scale: "css" })
+          await active.screenshot({ type: "png", scale: "css" })
         ).toString("base64");
         return { ...bounds, data };
       },
       async before(step) {
+        if (tabs) {
+          assert.equal(context.pages().length, 2);
+          assert.equal(active, page);
+          assert.ok(fixtureActive(owner, "Chrome"), "First tab is not active");
+        }
         if (step?.x != null) {
           const x = (step.x * bounds.monitorWidth) / 1000,
             y = (step.y * bounds.monitorHeight) / 1000;
@@ -92,13 +129,22 @@ async function browserFixture() {
         verify(point, owner);
       },
       async after() {
+        if (tabs) {
+          for (let n = 0; n < 40 && !fixtureActive(owner, "Tab 2"); n++)
+            await wait(50);
+          assert.ok(fixtureActive(owner, "Tab 2"), "Second tab is not active");
+          verify(point, owner);
+          active = other;
+          offset = 0;
+          return;
+        }
         await page.waitForFunction(() => scrollY > 0, null, { timeout: 3000 });
         offset = await page.evaluate(() => scrollY);
         console.log("Native Chrome scroll", offset);
       },
       async verifyBackground() {
         assert.equal(frontmost(owner), false);
-        assert.equal(await page.evaluate(() => scrollY), offset);
+        assert.equal(await active.evaluate(() => scrollY), offset);
       },
       close,
     };

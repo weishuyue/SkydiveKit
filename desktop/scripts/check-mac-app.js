@@ -62,6 +62,7 @@ if (!managed) process.env.DEEPSEEK_API_KEY = key || "offline-fixture";
 const provider = require("../app/vercel");
 let finished = Promise.withResolvers();
 const cross = process.argv.includes("--cross-app");
+const tabs = process.argv.includes("--tabs");
 let browser,
   scrolled = false,
   stage = "launch";
@@ -162,14 +163,18 @@ provider.DeepSeek = class extends DeepSeek {
         async act(steps, local) {
           attempted++;
           if (changes) throw Error("Unexpected action while comparing");
-          if (stage === "scroll") {
+          if (stage === "scroll" || stage === "tabs") {
             assert.ok(Boolean(local) === !live && !scrolled);
             assert.equal(steps.length, 1);
-            assert.ok(
-              steps[0].action === "scroll" &&
-                steps[0].dy > 0 &&
-                steps[0].dy <= 3000,
-            );
+            if (tabs) {
+              assert.equal(steps[0].action, "press");
+              assert.equal(steps[0].text.toLowerCase(), "primary+2");
+            } else
+              assert.ok(
+                steps[0].action === "scroll" &&
+                  steps[0].dy > 0 &&
+                  steps[0].dy <= 3000,
+              );
             await browser.before(steps[0]);
             const [result] = await Promise.all([
               callbacks.act(steps, local),
@@ -266,11 +271,13 @@ provider.DeepSeek = class extends DeepSeek {
             await delayed.promise;
           } else await wait(750);
           const step =
-            stage === "scroll" && !scrolled
-              ? { action: "scroll", x: 420, y: 480, dy: 600 }
-              : (old || stage === "launch") && !count
-                ? { action: "open", text: "calculator" }
-                : null;
+            stage === "tabs" && !scrolled
+              ? { action: "press", text: "primary+2" }
+              : stage === "scroll" && !scrolled
+                ? { action: "scroll", x: 420, y: 480, dy: 600 }
+                : (old || stage === "launch") && !count
+                  ? { action: "open", text: "calculator" }
+                  : null;
           return Response.json({
             choices: [
               step
@@ -293,9 +300,11 @@ provider.DeepSeek = class extends DeepSeek {
                     message: {
                       content: changes
                         ? "蓝色变成橙色"
-                        : stage === "scroll"
-                          ? "海棠"
-                          : "计算器",
+                        : stage === "tabs"
+                          ? "苏州"
+                          : stage === "scroll"
+                            ? "海棠"
+                            : "计算器",
                     },
                   },
             ],
@@ -310,6 +319,11 @@ require("../app/main");
 ipcMain.on("audio", () => blocks++);
 async function runCheck() {
   assert.equal(process.platform, "darwin");
+  if (tabs)
+    assert.ok(
+      cross && live,
+      "--tabs requires --cross-app with --live or --replay",
+    );
   if (live && !managed && !replay)
     assert.ok(key, "Set DEEPSEEK_API_KEY for --live");
   if (!changes)
@@ -404,12 +418,16 @@ async function runCheck() {
     return;
   }
   if (cross) {
-    browser = await require("./voice-browser").browserFixture();
-    stage = "scroll";
+    browser = await require("./voice-browser").browserFixture(tabs);
+    stage = tabs ? "tabs" : "scroll";
     if (live) {
       await paintBrowser();
-      const answer = await ask("请往下滚动一页，然后告诉我第二页的花名。");
-      assert.match(answer, /海棠/);
+      const answer = await ask(
+        tabs
+          ? "请用快捷键切换到浏览器的第二个标签页然后告诉我城市名。"
+          : "请往下滚动一页，然后告诉我第二页的花名。",
+      );
+      assert.match(answer, tabs ? /苏州|蘇州|Suzhou/i : /海棠/);
       assert.equal(calls, 2);
     } else await ask("向下滚动。");
     assert.ok(scrolled);
