@@ -72,7 +72,7 @@ export async function exercisePanel(url, live, fixture) {
     const mode = value => page.evaluate(v => { window.testCapture.mode = v; }, value);
     const ended = () => page.waitForFunction(() => window.testCapture.track.readyState === 'ended');
     await choose.waitFor();
-    if (process.argv.includes('--mac')) {
+    if (process.argv.includes('--mac') && !process.argv.includes('--mic')) {
       const { exerciseMac } = await import('./dsh-mac-ui.mjs');
       return await exerciseMac(page, button, live, fixture);
     }
@@ -86,7 +86,7 @@ export async function exercisePanel(url, live, fixture) {
     }
     if (process.argv.includes('--mic') || process.argv.includes('--voice') || process.argv.includes('--dialogue') || process.argv.includes('--tour')) {
       const { exerciseVoice } = await import('./dsh-voice-ui.mjs');
-      return await exerciseVoice(page, panel, button, live);
+      return await exerciseVoice(page, panel, button, live, fixture);
     }
     if (process.argv.includes('--form')) return await exerciseForm(page, button, live);
     if (process.argv.includes('--options')) return await exerciseOptions(page, button, live);

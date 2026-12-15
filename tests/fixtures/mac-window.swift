@@ -67,7 +67,7 @@ final class Fixture: NSObject {
     func report() {
         let clip = scroll.contentView.bounds
         let ratio = clip.minY / (scroll.documentView!.bounds.height - clip.height)
-        let state: [String: Any] = ["expanded": expanded, "matches": field.stringValue == "青松",
+        let state: [String: Any] = ["expanded": expanded, "matches": field.stringValue == CommandLine.arguments[2],
                                      "checked": check.state == .on, "percent": Int((100 * ratio).rounded())]
         var data = try! JSONSerialization.data(withJSONObject: state)
         data.append(10)

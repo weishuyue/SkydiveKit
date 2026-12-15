@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 // Use a fresh bundle ID and window title even when two suites run concurrently.
-export async function launchMacFixture(home) {
+export async function launchMacFixture(home, expected = '青松') {
   if (process.platform !== 'darwin') throw Error('Requires macOS');
   const id = randomUUID();
   const bundle = 'test.skydivekit.fixture.x' + id;
@@ -27,7 +27,7 @@ export async function launchMacFixture(home) {
   </dict></plist>`);
   execFileSync('swiftc', [fileURLToPath(new URL('./fixtures/mac-window.swift', import.meta.url)),
     '-o', binary], { env, timeout: 60000 });
-  const child = spawn(binary, [title], { env, stdio: ['pipe', 'pipe', 'inherit'] });
+  const child = spawn(binary, [title, expected], { env, stdio: ['pipe', 'pipe', 'inherit'] });
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   const exited = once(child, 'close');
   child.stdin.on('error', () => child.kill());
@@ -49,6 +49,18 @@ export async function launchMacFixture(home) {
     assert.deepEqual(initial, { expanded: false, matches: false, checked: false, percent: 0 });
     return {
       bundle, title, close,
+      async speech(name) {
+        const [speed, text] = {
+          scroll: [180, '向下滚动。'],
+          order: [185, '请帮我展开设置，填写标签名称为北京，然后勾选显示预览。'],
+          end: [180, '停止。'],
+        }[name];
+        const base = join(home, name);
+        execFileSync('say', ['-v', 'Tingting', '-r', String(speed), '-o', base + '.aiff', text], { env });
+        execFileSync('afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1',
+          base + '.aiff', base + '.wav'], { env });
+        return readFile(base + '.wav');
+      },
       async cover() {
         child.stdin.write('cover\n');
         await read();

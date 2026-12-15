@@ -6,8 +6,9 @@ import { createInterface } from 'node:readline';
 
 // Supply a WAV through a Web Audio graph. The original microphone API is
 // never called. The plugin still records a real MediaStream in Chromium.
-export async function exerciseVoice(page, panel, button, live) {
-  const audio = await readFile(process.env.SKYDIVEKIT_VOICE_WAV || '.local/question11.wav');
+export async function exerciseVoice(page, panel, button, live, fixture) {
+  const audio = fixture ? await fixture.speech('scroll') :
+    await readFile(process.env.SKYDIVEKIT_VOICE_WAV || '.local/question11.wav');
   assert.ok(audio.length > 6400 && audio.length <= 400000);
   const origin = new URL(page.url()).origin;
   const env = Object.fromEntries(['HOME', 'PATH', 'TMPDIR', 'LANG', 'HF_HOME', 'HF_HUB_CACHE']
@@ -68,6 +69,10 @@ export async function exerciseVoice(page, panel, button, live) {
         return dest.stream;
       } });
     }, audio.toString('base64'));
+    if (fixture) {
+      const { exerciseSpokenMac } = await import('./dsh-mac-ui.mjs');
+      return await exerciseSpokenMac(page, button, live, fixture);
+    }
     if (process.argv.includes('--mic')) {
       const { exerciseControl } = await import('./dsh-control-ui.mjs');
       return await exerciseControl(page, button, live);

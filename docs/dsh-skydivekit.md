@@ -1,5 +1,24 @@
 # DSH 插件验证记录
 
+## v0.18 连续语音操作 · 2026 年 12 月 16 日
+
+[语音实测侧栏](results/dsh-operator18.png) · [语音测试](../tests/dsh-mac-ui.mjs) · [使用说明](../plugins/dsh-skydivekit/README.md)
+
+参考 [OpenSky 本地语音路径](https://github.com/saadkamal/opensky/blob/main/docs/fast-voice.md)，上下滚动直接在本机解析。检测到开口就撤销旧提议，允许在旧模型请求尚未返回时接受新目标。正在操作驱动时仍保留互斥检查。
+
+在 DSH Web 0.2.2-rc.5 中以 macOS Tingting 合成的普通话驱动 Chrome 虚拟麦克风。使用真实 AudioWorklet、faster-whisper tiny、DeepSeek、独立 AppKit 进程与本机合成语音。自动化脚本核对并点击确认，播报音量设为零，核验合成结束事件。未使用实体麦克风或测试环境噪声。
+
+- 本地测试说“向下滚动”，再开口打断并重新提出滚动建议。确认一次后应用独立报告 25%。说“停止”释放了麦克风。
+- 联网测试改口说“请帮我展开设置，填写标签名称为北京，然后勾选显示预览”。自安排第二段音频播放起，320 ms 时旧滚动提议消失，滚动位置仍为零。该计时含音频启动延迟，不能与语音结束到首次动作的耗时直接比较。
+- 识别结果将“预览”写成了“遇览”。模型根据当前可用控件选对了目标。展开、填入“北京”和勾选分别在 8051、8456、8940 ms 通过独立核对。9738 ms 收到完成回复，含约 6 秒音频及自动确认。语音停止后会话结束，未请求桌面截图。
+
+复现时使用下方 v0.17.1 的准备步骤，并安装中文 Tingting 语音和缓存好的 faster-whisper tiny。通过 `SKYDIVEKIT_VOICE_PYTHON` 指定 Python。测试自行启动本地语音服务，需空出 17653 端口。第二条使用真实 API，可能计费。
+
+```sh
+node tests/dsh-smoke.mjs --packed --ui --mac --external --mic
+node tests/dsh-smoke.mjs --packed --ui --mac --external --mic --live --preview
+```
+
 ## v0.17.1 跨进程操作 · 2026 年 12 月 16 日
 
 [DeepSeek 运行结果](results/dsh-mac-external.png) · [独立测试应用](../tests/fixtures/mac-window.swift) · [界面测试](../tests/dsh-mac-ui.mjs)

@@ -18,7 +18,9 @@ const scenarios = ['--mac', '--control', '--public', '--explore', '--tour', '--d
 if (scenarios.length > 1 || (scenarios.length && !ui)) {
   throw new Error('Select one --ui scenario: --mac, --control, --public, --explore, --tour, --dialogue, --voice, --read, --lab, --watch, --tab, --archive, --browser, --options or --form.');
 }
-if (process.argv.includes('--mic') && !scenarios.includes('--control')) throw Error('--mic requires --ui --control.');
+if (process.argv.includes('--mic') && !scenarios.includes('--control') && !external) {
+  throw Error('--mic requires --ui --control or --ui --mac --external.');
+}
 if (process.argv.includes('--divert') && !scenarios.includes('--browser')) throw Error('--divert requires --ui --browser.');
 if (ui && dense) throw new Error('Use --ui with --live or by itself.');
 const live = dense || process.argv.includes('--live');
@@ -76,7 +78,7 @@ try {
   await writeFile(patch, '- insert:\n    - id: skydivekit-probe\n      name: ' + JSON.stringify(probe) + '\n');
   if (external) {
     const { launchMacFixture } = await import('./mac-window.mjs');
-    fixture = await launchMacFixture(home);
+    fixture = await launchMacFixture(home, process.argv.includes('--mic') ? '北京' : '青松');
     env.SKYDIVEKIT_MAC_BUNDLE = fixture.bundle;
     env.SKYDIVEKIT_MAC_TITLE = fixture.title;
   }
@@ -120,7 +122,9 @@ try {
   if (host && host.exitCode === null && !host.signalCode) {
     const exit = once(host, 'exit');
     host.kill();
-    await exit;
+    // The disposable web host can keep idle sockets open after live runs.
+    const force = setTimeout(() => host.kill('SIGKILL'), 6000);
+    try { await exit; } finally { clearTimeout(force); }
   }
   await fixture?.close();
   await rm(home, { recursive: true, force: true });
