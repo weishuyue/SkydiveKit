@@ -7,6 +7,32 @@ import { readFile } from 'node:fs/promises';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 
+// Playwright waits for child "close", which also waits for inherited pipes.
+// On Mac, Chrome helpers may retain the pipe long after the browser exits.
+async function launchPanelBrowser(options) {
+  if (process.platform !== 'darwin' || !options.executablePath) return chromium.launch(options);
+  const server = await chromium.launchServer({ ...options, host: '127.0.0.1', port: 0 });
+  const child = server.process();
+  const release = () => {
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+  };
+  if (child.exitCode !== null || child.signalCode) release();
+  else child.once('exit', release);
+  try {
+    const client = await chromium.connect(server.wsEndpoint());
+    return {
+      newContext: settings => client.newContext(settings),
+      async close() {
+        try { await client.close(); } finally { await server.close(); }
+      },
+    };
+  } catch (error) {
+    await server.close();
+    throw error;
+  }
+}
+
 export async function exercisePanel(url, live, fixture) {
   const env = { ...process.env };
   delete env.DEEPSEEK_API_KEY;
@@ -15,7 +41,7 @@ export async function exercisePanel(url, live, fixture) {
   const nativeTab = process.argv.includes('--tab');
   const code = String(100000 + Math.floor(Math.random() * 900000));
   const title = 'SkydiveKit-' + randomUUID();
-  const browser = await chromium.launch({ env, executablePath: process.env.CHROME_PATH || undefined,
+  const browser = await launchPanelBrowser({ env, executablePath: process.env.CHROME_PATH || undefined,
     args: nativeTab ? ['--auto-select-tab-capture-source-by-title=' + title] : [] });
   try {
     const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1400, height: 920 } });
