@@ -1,9 +1,14 @@
-import { spawn } from 'node:child_process';
-import { isAbsolute } from 'node:path';
+import { spawn, execFile } from 'node:child_process';
+import { isAbsolute, join } from 'node:path';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const messages = {
+  trial: '试用窗口需要 macOS 及 Xcode 命令行工具。请确认 Swift 可用。',
   configuration: '请编译并配置 SKYDIVEKIT_MAC_HELPER，选择演示或指定一个应用和窗口。',
   permission: 'macOS 辅助功能权限未开启。可先用 AppKit 演示，真实窗口需在系统设置中授权。',
   window: '未找到唯一匹配的标准窗口。请核对应用、完整标题和窗口可见性。',
@@ -38,8 +43,33 @@ export function macTarget(env) {
 export function openMac(signal, env = process.env) {
   signal.throwIfAborted();
   if (process.platform !== 'darwin') throw new MacError('configuration');
-  const { file, arg, childEnv, origin } = macTarget(env);
+  return connect(signal, macTarget(env));
+}
+
+// Compile only the bundled source in a private, disposable directory.
+// No bundle ID, title or command from the client can select a real target.
+export async function openTrial(signal) {
+  if (process.platform !== 'darwin') throw new MacError('trial');
+  signal.throwIfAborted();
+  const dir = await mkdtemp(join(tmpdir(), 'skydivekit-trial-'));
+  const cleanup = () => rm(dir, { recursive: true, force: true }).catch(() => {});
+  try {
+    const file = join(dir, 'trial');
+    const childEnv = { PATH: '/usr/bin:/bin', HOME: process.env.HOME, TMPDIR: tmpdir() };
+    const source = fileURLToPath(new URL('./mac-control.swift', import.meta.url));
+    await promisify(execFile)('/usr/bin/swiftc', [source, '-o', file],
+      { signal, timeout: 20000, env: childEnv });
+    signal.throwIfAborted();
+    return connect(signal, { file, childEnv, origin: 'AppKit · 试用窗口', arg: '--trial' }, cleanup);
+  } catch {
+    await cleanup();
+    throw new MacError('trial');
+  }
+}
+
+function connect(signal, { file, arg, childEnv, origin }, cleanup) {
   const child = spawn(file, [arg], { env: childEnv, stdio: ['pipe', 'pipe', 'ignore'] });
+  if (cleanup) child.once('close', cleanup);
   const lines = createInterface({ input: child.stdout });
   let pending, closed = false, failure;
   function close() {

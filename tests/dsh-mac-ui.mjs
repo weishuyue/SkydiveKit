@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 export async function exerciseMac(page, button, live, fixture) {
   await button('通用操作').click();
   const panel = page.getByRole('region', { name: 'SkydiveKit 通用操作' });
-  const intro = button('连接原生窗口');
+  const trial = process.argv.includes('--trial');
+  const intro = button(trial ? '试用 Mac 窗口' : '连接原生窗口');
   const goal = panel.getByRole('textbox', { name: '操作指令' });
   const local = button('本地解析');
   const consent = panel.getByRole('checkbox');
@@ -12,8 +13,8 @@ export async function exerciseMac(page, button, live, fixture) {
   const status = panel.getByRole('status');
   const controls = panel.locator('.sdk-fields');
   await intro.click();
-  await controls.waitFor({ timeout: 12000 }).catch(async () => { throw Error(await status.innerText()); });
-  assert.ok((await panel.innerText()).includes(fixture ? 'macOS · ' + fixture.bundle : 'AppKit · 本机演示'));
+  await controls.waitFor({ timeout: 26000 }).catch(async () => { throw Error(await status.innerText()); });
+  assert.ok((await panel.innerText()).includes(fixture ? 'macOS · ' + fixture.bundle : trial ? 'AppKit · 试用窗口' : 'AppKit · 本机演示'));
   assert.equal(await panel.getByRole('img').count(), 0);
   assert.ok(await plan.isDisabled());
   await button('向下滚动').click();
@@ -24,12 +25,14 @@ export async function exerciseMac(page, button, live, fixture) {
   assert.match(await controls.innerText(), /滚动位置 0%/);
 
   await fixture?.verify(0);
-  const actions = ['点击 展开设置', '填写 标签名称=青松', '点击 显示预览'];
-  const names = ['点击「展开设置」', '将「标签名称」替换为「青松」', '点击「显示预览」'];
+  const value = trial ? '北京' : '青松';
+  if (trial) assert.match(await goal.inputValue(), /填写为北京/);
+  const actions = ['点击 展开设置', '填写 标签名称=' + value, '点击 显示预览'];
+  const names = ['点击「展开设置」', '将「标签名称」替换为「' + value + '」', '点击「显示预览」'];
   const checks = ['空白', '已填写', '已选中'];
   const start = performance.now();
   if (live) {
-    await goal.fill('点击展开设置，填写标签名称为青松，然后勾选显示预览。看到已填写并且已选中时就报告完成。');
+    if (!trial) await goal.fill('点击展开设置，填写标签名称为青松，然后勾选显示预览。看到已填写并且已选中时就报告完成。');
     await consent.check();
     await plan.click();
   }
@@ -46,7 +49,7 @@ export async function exerciseMac(page, button, live, fixture) {
     await confirm.click();
     await controls.getByText(new RegExp(checks[i])).waitFor();
     await fixture?.verify(i + 1);
-    assert.doesNotMatch(await controls.innerText(), /青松/);
+    assert.doesNotMatch(await controls.innerText(), /青松|北京/);
     console.log(i + 1, names[i], 'cumulative ms', Math.round(performance.now() - start),
       'confirm to observed ms', Math.round(performance.now() - proposed));
     if (!live) await local.waitFor();
@@ -57,7 +60,7 @@ export async function exerciseMac(page, button, live, fixture) {
     console.log('Native goal finished ms', Math.round(performance.now() - start));
   }
   if (process.argv.includes('--preview')) {
-    await panel.screenshot({ path: fixture ? '.local/dsh-mac-external.png' : '.local/dsh-mac17.png' });
+    await panel.screenshot({ path: trial ? '.local/dsh-trial19.png' : fixture ? '.local/dsh-mac-external.png' : '.local/dsh-mac17.png' });
   }
   if (!live) {
     const positions = fixture ? [25, 50, 75, 100, 75, 50, 25, 0] : [25, 0];

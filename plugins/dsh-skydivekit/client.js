@@ -1017,9 +1017,10 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     }
     async function step(which, shortcut, mic) {
       if (document.hidden) return;
-      const opening = which === 'open' || which === 'mac';
+      const opening = which === 'open' || which === 'mac' || which === 'trial';
       if (opening) {
         if (active.current) return;
+        if (which === 'trial') edit('展开设置，将标签名称填写为北京，然后勾选显示预览。看到已填写和已选中就报告完成。');
         const fresh = active.current = { id: crypto.randomUUID(), epoch: 0 };
         fresh.timer = setTimeout(() => close('已到五分钟上限。'), 300000);
       }
@@ -1047,7 +1048,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         s.token = null;
         const planning = which === 'plan' || which === 'local';
         if (planning) s.goal = shortcut || goal.trim();
-        show({ ...s.frame, busy: true, message: which === 'mac' ? '正在核对指定的原生窗口…' :
+        show({ ...s.frame, busy: true, message: which === 'trial' ? '正在本机编译并打开试用窗口…' :
+          which === 'mac' ? '正在核对指定的原生窗口…' :
           which === 'open' ? '正在打开独立浏览器…' :
           which === 'plan' ? 'DeepSeek 正在查看当前状态…' : '正在核对状态和目标…' });
         if (s.paused) await s.paused;
@@ -1096,9 +1098,12 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       h('header', null, h(Icon, { size: 30 }), h('strong', null, '通用操作'),
         h('small', null, ui.nativeView ? 'macOS · 逐步确认' : '逐步确认')),
       !ui.frame && !ui.busy && h('div', { className: 'sdk-watch' },
-        h('strong', null, 'macOS 原生窗口'),
+        h('strong', null, '快速试用'),
+        h('small', null, '用自带的 Mac 窗口试试点击、输入和勾选。只在本机编译演示程序，无需辅助功能权限。'),
+        button('试用 Mac 窗口', () => step('trial'), true),
+        h('strong', null, '已配置的原生窗口'),
         h('small', null, '只连接宿主预先指定的窗口或 AppKit 演示。DSH 会接收控件名称和状态，不截屏。请避开私人内容。'),
-        button('连接原生窗口', () => step('mac'), true),
+        button('连接原生窗口', () => step('mac')),
         h('strong', null, '独立 Chrome'),
         h('small', null, '在独立浏览器打开宿主配置的可信页面，运行原网页脚本。请勿登录或使用敏感页面。DSH 可能记录截图和输入。'),
         button('打开操作会话', () => step('open'), true)),
@@ -2313,7 +2318,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     ctx.effect(() => ctx.sidebarRightTabs.register({
       id, kind: 'skydivekit', title: () => 'SkydiveKit',
       guide: [{ id: 'locate', order: 32, icon: Icon, title: () => 'SkydiveKit',
-        description: () => '预览窗口并定位控件' }],
+        description: () => '试用 Mac 操作、读屏与语音控制' }],
     }));
     const name = 'sidebar.right.pane.tab';
     ctx.effect(() => ctx.slots.inject(name, () => ctx.slots.register({

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { openControl, size } from './control.js';
-import { openMac, MacError } from './mac.js';
+import { openMac, openTrial, MacError } from './mac.js';
 import { planOperation } from './grounding.js';
 
 const ok = data => ({ kind: 'success', text: JSON.stringify(data) });
@@ -34,7 +34,7 @@ export function describe(action, view, goal) {
 
 // Driver and planner are independent. The host retains the snapshot, task,
 // single-use approval and budget. No client-supplied action is dispatched.
-export function createHarness({ open = openControl, native = openMac, browser = true, plan = planOperation, now = () => performance.now() } = {}) {
+export function createHarness({ open = openControl, native = openMac, trial = openTrial, browser = true, plan = planOperation, now = () => performance.now() } = {}) {
   let active;
   async function dispose(run = active) {
     if (!run || active !== run) return;
@@ -44,7 +44,7 @@ export function createHarness({ open = openControl, native = openMac, browser = 
     await run.driver?.close();
   }
   async function execute(llm, { rawInput, attachments = [], signal }) {
-    const match = /^浏览器 ([a-f0-9-]{36}) ctrl-(open|mac|close|pause|view|plan|next|local|run)(?:-([a-f0-9-]{36}))?(?: (.{1,160}))?$/u.exec(rawInput.trim());
+    const match = /^浏览器 ([a-f0-9-]{36}) ctrl-(open|mac|trial|close|pause|view|plan|next|local|run)(?:-([a-f0-9-]{36}))?(?: (.{1,160}))?$/u.exec(rawInput.trim());
     if (!match) return stale();
     const [, id, cmd, key, goal] = match;
     if (['plan', 'local'].includes(cmd) !== !!goal?.trim() ||
@@ -52,13 +52,13 @@ export function createHarness({ open = openControl, native = openMac, browser = 
         (goal && /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(goal))) return stale();
     const model = cmd === 'plan' || cmd === 'next';
     const img = attachments[0];
-    const starting = cmd === 'open' || cmd === 'mac';
+    const starting = cmd === 'open' || cmd === 'mac' || cmd === 'trial';
     if (cmd === 'open' && !browser) return fail('请先启用 SKYDIVEKIT_BROWSER。');
     if (model && !active?.mac ? attachments.length !== 1 || img?.type !== 'image' || img.offloaded ||
       img.attachment?.width !== size.width || img.attachment?.height !== size.height : attachments.length) return stale();
     if (starting) {
       if (active) return fail('已有操作会话，请先结束。');
-      const run = active = { id, mac: cmd === 'mac', stop: new AbortController(), end: now() + 300000 };
+      const run = active = { id, mac: cmd !== 'open', stop: new AbortController(), end: now() + 300000 };
       run.timer = setTimeout(() => void dispose(run), 300000);
       run.timer.unref();
     }
@@ -100,7 +100,7 @@ export function createHarness({ open = openControl, native = openMac, browser = 
     try {
       check();
       if (starting) {
-        run.driver = await (run.mac ? native : open)(run.stop.signal);
+        run.driver = await (cmd === 'trial' ? trial : run.mac ? native : open)(run.stop.signal);
         if (run.stop.signal.aborted) await run.driver.close();
         check();
         return await capture();

@@ -1,5 +1,16 @@
 # DSH 插件验证记录
 
+## v0.19 插件内直接试用 · 2026 年 12 月 16 日
+
+[试用结果](results/dsh-trial19.png) · [插件说明](../plugins/dsh-skydivekit/README.md)
+
+在干净的 DSH Web 测试配置中安装插件包，清除所有 `SKYDIVEKIT_MAC_*` 配置后，点击“试用 Mac 窗口”。由插件临时编译并启动 AppKit 窗口。验证本地解析、撤销、点击、中文输入、勾选、上下滚动与退出。联网测试由脚本确认三次提议，DeepSeek 报告完成共 2064 ms，不计编译和启动时间。联网测试使用临时配置，未读取桌面端个人会话。第二条命令会调用模型。
+
+```sh
+node tests/dsh-smoke.mjs --packed --ui --mac --trial
+node tests/dsh-smoke.mjs --packed --ui --mac --trial --live --preview
+```
+
 ## v0.18 连续语音操作 · 2026 年 12 月 16 日
 
 [语音实测侧栏](results/dsh-operator18.png) · [语音测试](../tests/dsh-mac-ui.mjs) · [使用说明](../plugins/dsh-skydivekit/README.md)

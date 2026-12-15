@@ -256,7 +256,45 @@ final class Demo: NSObject {
         scroll.documentView = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 1000))
         scroll.contentView.scroll(to: .zero)
     }
-    @objc func reveal() { expand.isHidden = true }
+    var window: NSWindow?
+    func present() {
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 260),
+                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window = win
+        win.title = "SkydiveKit · 试用窗口"
+        win.isReleasedWhenClosed = false
+        let content = win.contentView!
+        let note = NSTextField(labelWithString: "在 DSH 侧栏确认操作，观察这里的变化")
+        note.frame = NSRect(x: 18, y: 215, width: 310, height: 24)
+        content.addSubview(note)
+        expand.frame = NSRect(x: 12, y: 164, width: 125, height: 36)
+        field.frame = NSRect(x: 18, y: 170, width: 176, height: 24)
+        toggle.frame = NSRect(x: 208, y: 170, width: 116, height: 24)
+        field.isHidden = true
+        toggle.isHidden = true
+        scroll.frame = NSRect(x: 18, y: 18, width: 304, height: 134)
+        scroll.hasVerticalScroller = true
+        scroll.scrollerStyle = .legacy
+        let doc = NSView(frame: NSRect(x: 0, y: 0, width: 275, height: 1134))
+        for i in 0..<40 {
+            let line = NSTextField(labelWithString: "试用项目  \(i + 1)")
+            line.frame = NSRect(x: 10, y: 1100 - 28 * i, width: 240, height: 24)
+            doc.addSubview(line)
+        }
+        scroll.documentView = doc
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: 1000))
+        for view in [expand, field, toggle, scroll] as [NSView] { content.addSubview(view) }
+        win.center()
+        win.level = .floating
+        win.orderFrontRegardless()
+        _ = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification,
+            object: win, queue: .main) { _ in NSApp.terminate(nil) }
+    }
+    @objc func reveal() {
+        expand.isHidden = true
+        field.isHidden = false
+        toggle.isHidden = false
+    }
     func observe() throws -> State {
         var state = State()
         if !expand.isHidden {
@@ -275,9 +313,12 @@ final class Demo: NSObject {
             })
         }
         let maxY = scroll.documentView!.frame.height - scroll.contentView.bounds.height
+        let offset = scroll.contentView.bounds.origin.y
+        let y = (window == nil ? offset : maxY - offset) / maxY
         state.scroll = Item(identity: scroll, bounds: scroll.frame, role: "scroll", label: "",
-            value: String(Double(scroll.contentView.bounds.origin.y / maxY))) { [unowned self] raw in
-            self.scroll.contentView.scroll(to: CGPoint(x: 0, y: maxY * CGFloat(Double(raw)!)))
+            value: String(Double(y))) { [unowned self] raw in
+            let fraction = CGFloat(Double(raw)!)
+            self.scroll.contentView.scroll(to: CGPoint(x: 0, y: maxY * (self.window == nil ? fraction : 1 - fraction)))
             self.scroll.reflectScrolledClipView(self.scroll.contentView)
         }
         return state
@@ -317,6 +358,19 @@ func reply(_ data: [String: Any]) {
     }
 }
 
+func process(_ line: String, _ session: Session) {
+    autoreleasepool {
+        do {
+            guard line.utf8.count <= 4096 else { throw Failure.configuration }
+            let req = try JSONDecoder().decode(Request.self, from: Data(line.utf8))
+            reply(try session.handle(req))
+        } catch {
+            session.prior = nil
+            reply(["error": (error as? Failure ?? .unsupported).rawValue])
+        }
+    }
+}
+
 if CommandLine.arguments.count == 2 && CommandLine.arguments[1] == "--check" {
     reply(["accessibility": AXIsProcessTrusted()])
     exit(0)
@@ -328,22 +382,25 @@ do {
     case ["--demo"]:
         _ = NSApplication.shared
         session = Session(Demo().observe)
+    case ["--trial"]:
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        let demo = Demo()
+        demo.present()
+        session = Session(demo.observe)
+        DispatchQueue.global().async {
+            while let line = readLine() {
+                DispatchQueue.main.sync { process(line, session) }
+            }
+            DispatchQueue.main.async { app.terminate(nil) }
+        }
+        app.run()
+        exit(0)
     case ["--window"]:
         session = Session(try WindowSource().observe)
     default: throw Failure.configuration
     }
-    while let line = readLine() {
-        autoreleasepool {
-            do {
-                guard line.utf8.count <= 4096 else { throw Failure.configuration }
-                let req = try JSONDecoder().decode(Request.self, from: Data(line.utf8))
-                reply(try session.handle(req))
-            } catch {
-                session.prior = nil
-                reply(["error": (error as? Failure ?? .unsupported).rawValue])
-            }
-        }
-    }
+    while let line = readLine() { process(line, session) }
 } catch {
     reply(["error": (error as? Failure ?? .configuration).rawValue])
 }

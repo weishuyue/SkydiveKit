@@ -11,6 +11,8 @@ import assert from 'node:assert/strict';
 const journey = process.argv.includes('--journey');
 const quick = process.argv.includes('--quick');
 const external = process.argv.includes('--external');
+const trial = process.argv.includes('--trial');
+if (trial && (external || !process.argv.includes('--mac'))) throw Error('--trial requires --mac without --external.');
 if (external && !process.argv.includes('--mac')) throw Error('--external requires --ui --mac.');
 const ui = process.argv.includes('--ui');
 const dense = process.argv.includes('--live-dense');
@@ -40,7 +42,7 @@ delete env.DEEPSEEK_API_KEY;
 env.SKYDIVE_QUICK = quick ? '1' : '0';
 env.SKYDIVEKIT_BROWSER = scenarios.some(s => ['--control', '--public', '--explore', '--tour', '--browser', '--options', '--form'].includes(s)) ? '1' : '0';
 for (const key of Object.keys(env)) if (key.startsWith('SKYDIVEKIT_MAC_')) delete env[key];
-if (scenarios.includes('--mac')) {
+if (scenarios.includes('--mac') && !trial) {
   env.SKYDIVEKIT_MAC_HELPER = process.env.SKYDIVEKIT_TEST_MAC_HELPER || fileURLToPath(new URL('../.local/skydivekit-mac', import.meta.url));
   if (!external) env.SKYDIVEKIT_MAC_DEMO = '1';
 }

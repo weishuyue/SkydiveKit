@@ -6,7 +6,7 @@ export const name = 'skydivekit';
 export const inject = ['commands', 'llm'];
 
 const help = [
-  'SkydiveKit · 截图定位',
+  'SkydiveKit · 打开右侧栏 → SkydiveKit → 通用操作 → 试用 Mac 窗口。',
   '附上一张截图，输入 /skydive 定位 设计规范.pdf 这一行左侧的复选框',
   '附图输入 /skydive 读屏 下一班车几点出发？将发送截图和问题，调用一次模型，可能计费。',
   '“定位”会通过 DSH 将截图和目标发送给 DeepSeek Flash，最多两次模型调用，可能计费。',
@@ -83,8 +83,8 @@ export async function handle(llm, { rawInput, attachments, signal }) {
 
 export function apply(ctx) {
   const web = process.env.SKYDIVEKIT_BROWSER === '1' ? createWebLab() : null;
-  const harness = web || process.env.SKYDIVEKIT_MAC_HELPER ? createHarness({ browser: !!web }) : null;
-  if (harness) ctx.effect(() => () => Promise.all([web?.dispose(), harness.dispose()]));
+  const harness = createHarness({ browser: !!web });
+  ctx.effect(() => () => Promise.all([web?.dispose(), harness.dispose()]));
   // The sidebar can cancel one in-flight request by its random handle.
   const pending = new Map();
   ctx.effect(() => () => {
@@ -93,10 +93,7 @@ export function apply(ctx) {
   });
   async function dispatch(invocation) {
     const input = invocation.rawInput.trim();
-    if (harness && /^浏览器 [a-f0-9-]{36} ctrl-/u.test(input)) return harness.execute(ctx.llm, invocation);
-    if (/^浏览器 [a-f0-9-]{36} ctrl-mac$/u.test(input)) {
-      return { kind: 'error', text: '请先编译并配置 SKYDIVEKIT_MAC_HELPER。' };
-    }
+    if (/^浏览器 [a-f0-9-]{36} ctrl-/u.test(input)) return harness.execute(ctx.llm, invocation);
     if (input.startsWith('浏览器 ')) return web ? web.execute(ctx.llm, invocation) :
       { kind: 'error', text: '独立浏览器未开启，请按插件说明配置 SKYDIVEKIT_BROWSER。' };
     const stop = /^中断 ([a-f0-9-]{36})$/u.exec(input);

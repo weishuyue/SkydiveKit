@@ -1,8 +1,20 @@
-# SkydiveKit · DSH Web 窗口定位
+# SkydiveKit · DeepSeek Harness 插件
+
+## 在 DSH 里直接试用 · v0.19
+
+插件安装到 **desktop** 配置后，在 DeepSeek Harness 桌面端打开一个会话，选择 **右侧栏 → SkydiveKit → 通用操作 → 试用 Mac 窗口**。首次加载插件时若没有看到入口，保存工作后完全退出并重新打开 DSH。也可以在会话输入 `/skydive 帮助` 检查命令注册。
+
+插件只在点击试用后用本机 Swift 编译随包源码，打开专用 AppKit 窗口。无需设置环境变量、手工运行脚本或授权辅助功能。需要 macOS 及 Xcode 命令行工具。窗口和插件在同一台 Mac 上运行，结束会话后关闭并清理临时程序。
+
+1. 试用窗口已预填三步任务。勾选本次授权，点击 **DeepSeek 规划**，使用当前 DSH 的 DeepSeek 配置，可能计费。逐步核对并确认，观察窗口内展开设置、输入“北京”、勾选预览。
+2. 不调用模型时，把任务替换为 `点击 展开设置`，点 **本地解析** 再确认。之后可填入 `填写 标签名称=北京` 和 `点击 显示预览`。按 DSH 页面上的 Esc 或点“结束操作”退出。
+3. 本入口仅操作自带试用窗口。访问指定外部应用、独立 Chrome 和本机语音服务仍按下文分别配置。试用时无需开启窗口共享。
+
+## 截图定位
 
 在 DSH Web 右侧栏选择窗口，找到目标控件。默认只在本机预览，不录音、不操作鼠标键盘。选择单帧定位，或另行授权自动发送关键帧。两种模式都会调用已配置的 DeepSeek 服务，可能计费。
 
-## 在 Mac 上试用
+## 可选的独立 Mac 开发环境
 
 在仓库根目录运行 `./scripts/try-skydive.command` 或在 Finder 中双击这个文件。需要 DeepSeek Harness、Xcode 命令行工具和 Chrome。语音功能另需下文介绍的 faster-whisper 和已缓存的 tiny 模型。可以用 `SKYDIVEKIT_VOICE_PYTHON` 指定 Python。
 
