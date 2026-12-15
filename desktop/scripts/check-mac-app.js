@@ -9,7 +9,8 @@ const { setTimeout: wait } = require("node:timers/promises");
 const assert = require("node:assert/strict");
 const speech = require("./synthetic-speech");
 const { DeepSeek } = require("../app/vercel");
-const live = process.argv.includes("--live");
+const { managed } = require("../app/dsh");
+const live = managed || process.argv.includes("--live");
 const key = live && process.env.DEEPSEEK_API_KEY;
 delete process.env.DEEPSEEK_API_KEY;
 const system = { env: { PATH: "/usr/bin:/bin", HOME: process.env.HOME } };
@@ -47,7 +48,7 @@ fs.writeFileSync(
     autoListen: false,
   }),
 );
-process.env.DEEPSEEK_API_KEY = key || "offline-fixture";
+if (!managed) process.env.DEEPSEEK_API_KEY = key || "offline-fixture";
 const provider = require("../app/vercel");
 const finished = Promise.withResolvers();
 let propose;
@@ -67,7 +68,8 @@ const until = async (test) => {
   throw Error("Timeout waiting for Mac state.");
 };
 provider.DeepSeek = class extends DeepSeek {
-  constructor(secret, callbacks) {
+  constructor(secret, callbacks, post) {
+    if (managed) assert.ok(typeof post === "function" && !secret && !key);
     propose = callbacks.act;
     super(
       secret,
@@ -113,7 +115,7 @@ provider.DeepSeek = class extends DeepSeek {
             "Speech",
             JSON.parse(options.body).messages.at(-1).content[0].text,
           );
-        assert.ok(live && key && ++calls <= 2);
+        assert.ok(live && (managed || key) && ++calls <= 2);
         assert.equal(url, DeepSeek.endpoint);
         const body = JSON.parse(options.body);
         if (calls === 2)
@@ -126,7 +128,7 @@ provider.DeepSeek = class extends DeepSeek {
             " && display===testStream && video.srcObject===testStream",
         );
         assert.ok(matches, "Unexpected capture source");
-        return fetch(url, options);
+        return managed ? post(url, options) : fetch(url, options);
       },
     );
   }
@@ -135,7 +137,7 @@ require("../app/main");
 ipcMain.on("audio", () => blocks++);
 async function runCheck() {
   assert.equal(process.platform, "darwin");
-  if (live) assert.ok(key, "Set DEEPSEEK_API_KEY for --live");
+  if (live && !managed) assert.ok(key, "Set DEEPSEEK_API_KEY for --live");
   assert.equal(calculator(), "", "Quit Calculator before testing.");
   assert.equal(systemPreferences.getMediaAccessStatus("microphone"), "granted");
   await until(
@@ -270,6 +272,21 @@ function finish(code) {
       ],
       system,
     );
+  }
+  if (managed) {
+    fs.writeFileSync(
+      path.join(dir, "result"),
+      code === 0
+        ? "pass"
+        : "failed after " +
+            calls +
+            " model requests, " +
+            count +
+            " launches and " +
+            stops +
+            " spoken stops",
+    );
+    return;
   }
   app.exit(code);
 }

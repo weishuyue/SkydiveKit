@@ -91,7 +91,9 @@ export async function exercisePanel(url, live, fixture) {
             if (!result) await page.waitForTimeout(200);
           }
           assert.equal(result, 'pass');
-          console.log('DSH DeepSeek returned a validated click and confirmed the second fixture.');
+          console.log(process.argv.includes('--calculator')
+            ? 'DSH DeepSeek opened Calculator by voice, verified focus and cancelled the approval on spoken stop.'
+            : 'DSH DeepSeek returned a validated click and confirmed the second fixture.');
         }
       } finally {
         await button('退出浮动栏').click();

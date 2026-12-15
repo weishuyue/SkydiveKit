@@ -1979,7 +1979,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         button('退出浮动栏', () => send('停止'))),
       h('label', null, h('input', { type: 'checkbox', checked: managed, onChange: e => select(e.target.checked) }),
         ' 使用 DSH 的 DeepSeek 配置，并将发送的截图保存到本机 DSH 附件库'),
-      h('small', null, '在浮动栏开启麦克风后可操作 Mac。非本地指令会向 DeepSeek 发送文字和屏幕画面。'),
+      h('small', null, '在浮动栏开启麦克风后可操作 Mac。非本地指令会向 DeepSeek 发送文字和屏幕画面。说“停止”或按 Esc 可中断。'),
       message && h('small', { role: 'status' }, message));
   }
 
