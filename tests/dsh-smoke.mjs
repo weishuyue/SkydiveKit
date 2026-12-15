@@ -1,0 +1,59 @@
+// Launch a disposable local DSH web profile. Never echo its browser token.
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawn, execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import assert from 'node:assert/strict';
+
+const dense = process.argv.includes('--live-dense');
+const live = dense || process.argv.includes('--live');
+if (live && !process.env.DEEPSEEK_API_KEY) throw new Error('Set DEEPSEEK_API_KEY for --live.');
+const home = await mkdtemp(join(tmpdir(), 'skydive-dsh-'));
+const env = { ...process.env, DSH_HOME: home, SKYDIVE_TEST_LIVE: dense ? 'dense' : live ? '1' : '0' };
+delete env.DEEPSEEK_API_KEY;
+const root = fileURLToPath(new URL('../', import.meta.url));
+const options = { env, cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] };
+const dsh = (...args) => execFileSync('dsh', args, options);
+let host;
+try {
+  console.log('Testing DSH', dsh('--version').trim());
+  dsh('web', '--dump-config');
+  const bundle = process.argv.includes('--packed')
+    ? './.local/dsh-skydivekit-0.1.0.tgz' : './plugins/dsh-skydivekit';
+  dsh('plugin', '--profile', 'web', 'add', bundle);
+  assert.match(dsh('web', '--dump-config'), /name: ['"]?dsh-skydivekit/);
+  const probe = fileURLToPath(new URL('./dsh-probe.mjs', import.meta.url));
+  const patch = join(home, 'test.yml');
+  await writeFile(patch, '- insert:\n    - id: skydivekit-probe\n      name: ' + JSON.stringify(probe) + '\n');
+  if (live) env.DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
+  host = spawn('dsh', ['web', '--patch', patch, '--no-open', '--host', '127.0.0.1', '--port', '0'], options);
+  const timer = setTimeout(() => host.kill(), dense ? 205000 : live ? 85000 : 12000);
+  host.once('exit', () => clearTimeout(timer));
+  const out = createInterface({ input: host.stdout });
+  host.stderr.on('data', data => {
+    if (String(data).includes('listen EPERM')) console.error('Loopback listener denied');
+  });
+  let report;
+  for await (const line of out) {
+    if (line.startsWith('SKYDIVE_TEST ')) {
+      report = JSON.parse(line.slice('SKYDIVE_TEST '.length));
+      break;
+    }
+  }
+  assert.ok(report, 'DSH exited without a test report');
+  assert.ok(!report.error, JSON.stringify(report));
+  console.log('Passed bundle installation, command registration, help and image admission checks.');
+  for (const result of report.results) console.log(JSON.stringify(result));
+  assert.equal(report.results.length, dense ? 6 : live ? 2 : 0);
+  assert.ok(report.results.every(item => item.hit), 'Live result missed a target');
+} finally {
+  if (host && host.exitCode === null && !host.signalCode) {
+    const exit = once(host, 'exit');
+    host.kill();
+    await exit;
+  }
+  await rm(home, { recursive: true, force: true });
+}

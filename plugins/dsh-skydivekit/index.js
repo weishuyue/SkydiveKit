@@ -1,0 +1,62 @@
+import { locate } from './grounding.js';
+
+export const name = 'skydivekit';
+export const inject = ['commands', 'llm'];
+
+const help = [
+  'SkydiveKit · 截图定位',
+  '附上一张截图，输入 /skydive 定位 设计规范.pdf 这一行左侧的复选框',
+  '“定位”会通过 DSH 将截图和目标发送给 DeepSeek Flash，最多两次模型调用，可能计费。',
+  '只返回建议，不会操作桌面。请先遮挡敏感信息。',
+].join('\n');
+
+const stops = {
+  missing: '未找到唯一可见的目标。',
+  unconfirmed: '第二次检查未确认目标可见。',
+  disagreement: '两次定位结果不一致，或目标范围不适合小控件定位。',
+};
+
+export async function handle(llm, { rawInput, attachments, signal }) {
+  const input = rawInput.trim();
+  if (!input || input === '帮助' || input === 'help') return { kind: 'success', text: help };
+  const task = /^定位\s+(.+)$/u.exec(input)?.[1].trim();
+  if (!task || task.length > 500) {
+    return { kind: 'error', text: '请用 /skydive 定位 <目标>，目标限单行 500 个字符。' };
+  }
+  const [image] = attachments;
+  if (attachments.length !== 1 || image.type !== 'image' || image.offloaded) {
+    return { kind: 'error', text: '请在这条命令中附上一张截图。' };
+  }
+  const { width, height } = image.attachment;
+  if (![width, height].every(n => Number.isSafeInteger(n) && n >= 1 && n <= 8192)) {
+    return { kind: 'error', text: '截图尺寸无效或单边超过 8192 像素。' };
+  }
+  const deadline = AbortSignal.timeout(30000);
+  const cancel = AbortSignal.any([signal, deadline]);
+  try {
+    const result = await locate(llm, image, task, cancel);
+    cancel.throwIfAborted();
+    if (result.status !== 'suggestion') {
+      return { kind: 'success', text: '已停止。' + stops[result.status] + '未执行点击。' };
+    }
+    return {
+      kind: 'success',
+      text: '建议位置 (' + result.x + ', ' + result.y + ') · 截图 ' + width + ' × ' + height +
+        ' px，原点在左上角。请核对画面，未执行点击。',
+    };
+  } catch {
+    // Provider exceptions may contain credentials, model text or image data.
+    const text = signal.aborted ? '定位已取消。' : deadline.aborted ? '定位超时。' :
+      '定位失败。请检查 DSH 的 DeepSeek API 配置、网络或模型返回格式。';
+    return { kind: 'error', text };
+  }
+}
+
+export function apply(ctx) {
+  ctx.commands.register({
+    name: 'skydive',
+    description: 'SkydiveKit 截图定位 · 仅提供建议，定位会调用 DeepSeek',
+    input: { hint: '定位 <目标>，附一张截图（最多两次模型调用）', attachments: true },
+    handler: invocation => handle(ctx.llm, invocation),
+  });
+}

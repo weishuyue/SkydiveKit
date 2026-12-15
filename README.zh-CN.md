@@ -6,6 +6,8 @@
 
 你刚看完发给 Maya 的回复，点下批准前，窗口已经切到了 Noah。电脑助手还应该执行刚才的操作吗？SkydiveKit 把这个容易忽略的问题做成了一个可以亲手验证的实验。
 
+**[DeepSeek Harness 插件](plugins/dsh-skydivekit/)** · 在 DSH 里附上一张截图，输入 `/skydive 定位 <目标>`。插件通过 DeepSeek Flash 最多核对两次，可能计费。只返回建议，不操作桌面。 [DSH 实测记录](docs/dsh-skydivekit.md)
+
 [![SkydiveKit 模拟收件箱、动作轨迹与发送前确认](docs/playground.png)](https://weishuyue.github.io/SkydiveKit/)
 
 ## 20 秒体验一次过期审批

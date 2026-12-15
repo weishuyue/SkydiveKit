@@ -1,0 +1,17 @@
+{
+  "name": "dsh-skydivekit",
+  "version": "0.1.0",
+  "description": "用 DeepSeek 两次核对截图中的可见控件，返回定位建议。Read-only screenshot grounding for DeepSeek Harness.",
+  "type": "module",
+  "main": "index.js",
+  "files": ["index.js", "grounding.js", "cordis.patch.yml", "icon.svg"],
+  "icon": "icon.svg",
+  "license": "MIT",
+  "keywords": ["dsh-plugin", "dsh", "deepseek", "skydivekit", "computer-use"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/weishuyue/SkydiveKit.git",
+    "directory": "plugins/dsh-skydivekit"
+  },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}
