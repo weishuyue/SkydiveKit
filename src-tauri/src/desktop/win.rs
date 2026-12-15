@@ -227,8 +227,29 @@ fn copy_pixels(frame: &Frame, source: isize, operation: u32) -> Result<Vec<u8>, 
 }
 
 pub fn capture() -> Result<Frame, String> {
+    capture_checked(None)
+}
+
+/// Like capture(), but reject an unexpected foreground window *before*
+/// reading pixels. Never activate a window to satisfy the request.
+pub fn capture_target(hwnd: isize, pid: u32, title: &str) -> Result<Frame, String> {
+    capture_checked(Some((hwnd, pid, title)))
+}
+
+fn capture_checked(target: Option<(isize, u32, &str)>) -> Result<Frame, String> {
     let _dpi = Dpi::enter()?;
+    if let Some((hwnd, _, _)) = target {
+        if hwnd == 0 || unsafe { GetForegroundWindow() } != hwnd {
+            return Err(STALE.into());
+        }
+    }
     let mut frame = foreground()?;
+    if let Some(identity) = target {
+        if (frame.hwnd, frame.pid, frame.title.as_str()) != identity {
+            return Err(STALE.into());
+        }
+        recheck(&frame)?;
+    }
     let rgb = pixels(&frame)?;
     recheck(&frame)?;
     encode(&mut frame, &rgb)?;

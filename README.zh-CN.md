@@ -50,4 +50,4 @@ cargo run --release
 
 [OpenAI 发布说明](https://openai.com/index/meet-skydive/)介绍了持续桌面视频、流式语音、执行中纠偏与实时安全审查，[系统卡](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive)说明底层使用 GPT-6.1 Terra。当前项目使用逐帧截图和逐步确认。语音听写与轨迹回放在模拟实验台中提供，Windows 真机端使用文字指令。
 
-这是社区独立实现，与 OpenAI 无隶属关系，未包含官方源码、模型权重或内部流式接口。暂未完成与其他项目的同条件速度或成功率对测。[测试命令](README.md#run-the-tests) · [如何贡献](CONTRIBUTING.md)
+这是社区独立实现，与 OpenAI 无隶属关系，未包含官方源码、模型权重或内部流式接口。[浏览器模拟评测](docs/benchmark.md)已跑通 4 轮共 36 项检查。暂未完成与其他项目的同条件速度或成功率对测。[测试命令](README.md#run-the-tests) · [如何贡献](CONTRIBUTING.md)

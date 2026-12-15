@@ -18,7 +18,7 @@ mod ffi;
 #[cfg(windows)]
 mod win;
 #[cfg(windows)]
-pub use win::{capture, escape_pressed, execute};
+pub use win::{capture, capture_target, escape_pressed, execute};
 
 #[cfg(not(windows))]
 pub fn capture() -> Result<Frame, String> {

@@ -49,7 +49,7 @@ The model proposes a single structured action. Rust checks its shape, bounds and
 
 [OpenAI's launch post](https://openai.com/index/meet-skydive/) describes continuous desktop video, streaming voice, in-flight steering and real-time safeguards. Its [system card](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive) identifies GPT-6.1 Terra. Our experiment uses one reviewed screenshot at a time. The public playground has voice transcription and replay. The desktop preview has typed instructions, single-window capture and real input on Windows.
 
-We focus on a reproducible failure case. If the recipient, draft, window or target pixels change while an action waits, can the controller reject the old approval? See [the test matrix and related projects](docs/architecture.md#reproducible-checks). We have no head-to-head speed or accuracy results.
+We focus on a reproducible failure case. If the recipient, draft, window or target pixels change while an action waits, can the controller reject the old approval? See [the test matrix and related projects](docs/architecture.md#reproducible-checks). All 36 checks passed in our [four-round browser benchmark](docs/benchmark.md). We have no head-to-head speed or accuracy results.
 
 SkydiveKit is a community project unaffiliated with OpenAI. It contains no proprietary Skydive software, model weights or private streaming interface.
 
