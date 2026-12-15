@@ -5,6 +5,7 @@
 
 use skydivekit::{desktop, Action, Controller};
 use std::{
+    cell::Cell,
     env,
     process::{Child, Command, Stdio},
     ptr::null,
@@ -17,6 +18,9 @@ const ENV: &str = "SKYDIVEKIT_FIXTURE_NONCE";
 const RESET: u32 = 0x8001;
 const MUTATE: u32 = 0x8002;
 const VERIFY: u32 = 0x8003;
+const STARTED: u32 = 0x8004;
+const WATCHDOG: usize = 0x534b;
+const STATUS: &str = "SkydiveKit.Fixture.Status";
 const TEST_TEXT: &str = "Skydive 你好Z";
 const CHANGED: &str = "Changed by the fixture. Old approval must fail.";
 const ROUNDS: usize = 5;
@@ -80,9 +84,10 @@ extern "system" {
     fn SetWindowTextW(hwnd: isize, text: *const u16) -> i32;
     fn FindWindowW(class: *const u16, title: *const u16) -> isize;
     fn GetWindowThreadProcessId(hwnd: isize, pid: *mut u32) -> u32;
-    fn SendMessageTimeoutW(
-        hwnd: isize, msg: u32, w: usize, l: isize, flags: u32, ms: u32, output: *mut usize,
-    ) -> isize;
+    fn PostMessageW(hwnd: isize, msg: u32, w: usize, l: isize) -> i32;
+    fn SetPropW(hwnd: isize, name: *const u16, value: isize) -> i32;
+    fn GetPropW(hwnd: isize, name: *const u16) -> isize;
+    fn RemovePropW(hwnd: isize, name: *const u16) -> isize;
 }
 
 fn matches_text(hwnd: isize, expected: &str) -> bool {
@@ -95,35 +100,59 @@ fn matches_text(hwnd: isize, expected: &str) -> bool {
 // child itself can reset or mutate the fixed, in-memory fixture text.
 unsafe extern "system" fn window_proc(hwnd: isize, msg: u32, w: usize, l: isize) -> isize {
     match msg {
-        0x0002 => { PostQuitMessage(0); 0 } // WM_DESTROY
+        0x0002 => { // WM_DESTROY
+            RemovePropW(hwnd, wide(STATUS).as_ptr());
+            PostQuitMessage(0);
+            0
+        }
         // Never resume an interrupted run, even if the window regains focus
         // between two parent polls. Exit on WM_ACTIVATEAPP(FALSE).
-        0x001c if w == 0 => { PostQuitMessage(0); 0 }
-        0x0113 => { DestroyWindow(hwnd); 0 } // watchdog if the parent exits
+        0x001c if w == 0 => {
+            RemovePropW(hwnd, wide(STATUS).as_ptr());
+            PostQuitMessage(0);
+            0
+        }
+        0x0113 if w == WATCHDOG => { DestroyWindow(hwnd); 0 }
+        STARTED => {
+            // This is a queued message. A visible HWND alone does not mean
+            // that ShowWindow, foreground activation and SetFocus have returned.
+            if SetPropW(hwnd, wide(STATUS).as_ptr(), 1) == 0 {
+                PostQuitMessage(1);
+            }
+            0
+        }
         RESET | MUTATE | VERIFY => {
             let first = GetDlgItem(hwnd, 101);
             let second = GetDlgItem(hwnd, 102);
-            if first == 0 || second == 0 || GetForegroundWindow() != hwnd {
+            if first == 0 || second == 0 || GetForegroundWindow() != hwnd
+                || l < 2 || l % 2 != 0 || GetPropW(hwnd, wide(STATUS).as_ptr()) == 0 {
                 return 0;
             }
-            if msg == RESET {
+            let success = if msg == RESET {
                 SetWindowTextW(first, wide("").as_ptr());
                 SetWindowTextW(second, wide("").as_ptr());
                 SetFocus(first);
-                return 1;
-            }
-            if msg == MUTATE {
-                return SetWindowTextW(second, wide(CHANGED).as_ptr()) as isize;
-            }
-            let expected = match w {
-                0 | 1 => "",
-                2 => TEST_TEXT,
-                3 => "Skydive 你好",
-                4 => CHANGED,
-                _ => return 0,
+                GetFocus() == first
+            } else if msg == MUTATE {
+                SetWindowTextW(second, wide(CHANGED).as_ptr()) != 0
+            } else {
+                let expected = match w {
+                    0 | 1 => "",
+                    2 => TEST_TEXT,
+                    3 => "Skydive 你好",
+                    4 => CHANGED,
+                    _ => return 0,
+                };
+                let focus = if w == 0 { first } else { second };
+                GetFocus() == focus && matches_text(first, "") && matches_text(second, expected)
             };
-            let focus = if w == 0 { first } else { second };
-            (GetFocus() == focus && matches_text(first, "") && matches_text(second, expected)) as isize
+            // One response per request. The low bit carries the boolean;
+            // upper bits identify this poll, never a previous verification.
+            if GetForegroundWindow() == hwnd && GetPropW(hwnd, wide(STATUS).as_ptr()) != 0
+                && SetPropW(hwnd, wide(STATUS).as_ptr(), l | success as isize) == 0 {
+                PostQuitMessage(1);
+            }
+            0
         }
         _ => DefWindowProcW(hwnd, msg, w, l),
     }
@@ -153,10 +182,11 @@ fn fixture_child() {
                 0x50800080, 12, y, 416, 80, hwnd, id, instance, null());
             assert_ne!(edit, 0);
         }
-        assert_ne!(SetTimer(hwnd, 1, 30_000, 0), 0);
+        assert_ne!(SetTimer(hwnd, WATCHDOG, 30_000, 0), 0);
         ShowWindow(hwnd, 5);
         SetForegroundWindow(hwnd);
         SetFocus(GetDlgItem(hwnd, 101));
+        assert_ne!(PostMessageW(hwnd, STARTED, 0, 0), 0, "ready post: {}", std::io::Error::last_os_error());
         let mut message = Message::default();
         while GetMessageW(&mut message, 0, 0, 0) > 0 {
             TranslateMessage(&message);
@@ -169,6 +199,7 @@ struct Fixture {
     child: Child,
     hwnd: isize,
     title: String,
+    next_request: Cell<isize>,
 }
 
 impl Fixture {
@@ -182,20 +213,22 @@ impl Fixture {
             .env(ENV, nonce)
             .stdin(Stdio::null()).stdout(Stdio::null())
             .spawn().expect("cannot launch the E2E fixture child");
-        let mut fixture = Self { child, hwnd: 0, title };
+        let mut fixture = Self { child, hwnd: 0, title, next_request: Cell::new(2) };
         let ident = wide(&fixture.title);
+        let status = wide(STATUS);
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(8) {
             assert!(fixture.child.try_wait().unwrap().is_none(), "fixture exited at startup");
             let hwnd = unsafe { FindWindowW(ident.as_ptr(), ident.as_ptr()) };
-            if hwnd != 0 && unsafe { GetForegroundWindow() } == hwnd {
+            if hwnd != 0 && unsafe { GetForegroundWindow() } == hwnd
+                && unsafe { GetPropW(hwnd, status.as_ptr()) } == 1 {
                 fixture.hwnd = hwnd;
                 fixture.check();
                 return fixture;
             }
             sleep(POLL);
         }
-        panic!("The test window did not receive focus. No capture or input attempted.");
+        panic!("The test window did not become ready and focused. No capture or input attempted. Win32: {}", std::io::Error::last_os_error());
     }
 
     fn check(&self) {
@@ -205,15 +238,31 @@ impl Fixture {
         assert_ne!(unsafe { GetWindowThreadProcessId(self.hwnd, &mut pid) }, 0);
         assert_eq!(pid, self.child.id(), "fixture process changed");
         assert!(matches_text(self.hwnd, &self.title), "fixture title changed");
+        assert_ne!(unsafe { GetPropW(self.hwnd, wide(STATUS).as_ptr()) }, 0, "fixture left the message loop");
     }
 
     fn query(&self, msg: u32, stage: usize) -> bool {
         self.check();
-        let mut result = 0;
-        let ok = unsafe { SendMessageTimeoutW(self.hwnd, msg, stage, 0, 2, 500, &mut result) };
-        assert_ne!(ok, 0, "fixture did not respond");
-        self.check();
-        result == 1
+        let token = self.next_request.get();
+        self.next_request.set(token + 2);
+        let status = wide(STATUS);
+        let start = Instant::now();
+        // SetFocus and the two EDIT controls run normally on the child's
+        // message pump. Never enter them via a synchronous cross-process send.
+        if unsafe { PostMessageW(self.hwnd, msg, stage, token) } == 0 {
+            panic!("fixture post failed msg={msg:#x} stage={stage} Win32: {}", std::io::Error::last_os_error());
+        }
+        loop {
+            self.check();
+            let result = unsafe { GetPropW(self.hwnd, status.as_ptr()) };
+            if result & !1 == token {
+                return result & 1 != 0;
+            }
+            if start.elapsed() > Duration::from_secs(4) {
+                panic!("fixture timeout msg={msg:#x} stage={stage} request={token} last_ack={result} Win32: {}", std::io::Error::last_os_error());
+            }
+            sleep(Duration::from_millis(1));
+        }
     }
 
     fn verify(&self, stage: usize) {
