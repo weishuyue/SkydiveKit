@@ -10,7 +10,8 @@ const {
 const { setTimeout: wait } = require("node:timers/promises");
 const assert = require("node:assert/strict");
 const driver = require("../app/native");
-async function browserFixture(tabs = false) {
+async function browserFixture(tabs = false, windows = false) {
+  const second = windows ? "Window 2" : "Tab 2";
   assert.ok(trusted());
   const { chromium } = require(
     process.env.SKYDIVEKIT_TEST_PLAYWRIGHT || "playwright",
@@ -57,13 +58,18 @@ async function browserFixture(tabs = false) {
     );
     let other,
       active = page;
-    if (tabs) {
-      other = await context.newPage();
+    if (tabs || windows) {
+      other = windows
+        ? await browser.newPage({ viewport: null })
+        : await context.newPage();
       await other.setContent(
-        "<title>SkydiveKit · Tab 2</title><style>body{margin:0;height:100vh;background:#234732;color:white;font:46px system-ui;display:grid;place-items:center}</style>第二个标签页 · 城市 · 苏州",
+        "<title>SkydiveKit · " +
+          second +
+          "</title><style>body{margin:0;height:100vh;background:#234732;color:white;font:46px system-ui;display:grid;place-items:center}</style>" +
+          (windows ? "第二个窗口 · 城市 · 杭州" : "第二个标签页 · 城市 · 苏州"),
       );
       async function windowId(tab) {
-        const session = await context.newCDPSession(tab);
+        const session = await tab.context().newCDPSession(tab);
         const { targetInfo } = await session.send("Target.getTargetInfo");
         return (
           await cdp.send("Browser.getWindowForTarget", {
@@ -71,11 +77,17 @@ async function browserFixture(tabs = false) {
           })
         ).windowId;
       }
-      assert.equal(
-        await windowId(page),
-        await windowId(other),
-        "Expected two tabs in one Chrome window",
-      );
+      const firstId = await windowId(page),
+        otherId = await windowId(other);
+      assert.ok(Number.isInteger(firstId) && Number.isInteger(otherId));
+      if (windows)
+        assert.notEqual(firstId, otherId, "Expected two separate windows");
+      else
+        assert.equal(
+          firstId,
+          otherId,
+          "Expected two tabs in one Chrome window",
+        );
     }
     await page.bringToFront();
     await wait(450);
@@ -87,31 +99,33 @@ async function browserFixture(tabs = false) {
     driver.move(point);
     await wait(350);
     let offset;
-    const bounds = await page.evaluate(() => ({
-      x: screenX + Math.round((outerWidth - innerWidth) / 2),
-      y: screenY + outerHeight - innerHeight,
-      width: innerWidth,
-      height: innerHeight,
-      monitorWidth: screen.width,
-      monitorHeight: screen.height,
-    }));
+    const area = (tab) =>
+      tab.evaluate(() => ({
+        x: screenX + Math.round((outerWidth - innerWidth) / 2),
+        y: screenY + outerHeight - innerHeight,
+        width: innerWidth,
+        height: innerHeight,
+        monitorWidth: screen.width,
+        monitorHeight: screen.height,
+      }));
+    const bounds = await area(page);
     return {
       async frame() {
         assert.equal(active.url(), "about:blank");
         assert.equal(
           await active.title(),
-          active === page ? "SkydiveKit · Chrome" : "SkydiveKit · Tab 2",
+          active === page ? "SkydiveKit · Chrome" : "SkydiveKit · " + second,
         );
         const data = (
           await active.screenshot({ type: "png", scale: "css" })
         ).toString("base64");
-        return { ...bounds, data };
+        return { ...(windows ? await area(active) : bounds), data };
       },
       async before(step) {
-        if (tabs) {
-          assert.equal(context.pages().length, 2);
+        if (tabs || windows) {
+          assert.equal(browser.contexts().flatMap((c) => c.pages()).length, 2);
           assert.equal(active, page);
-          assert.ok(fixtureActive(owner, "Chrome"), "First tab is not active");
+          assert.ok(fixtureActive(owner, "Chrome"), "First page is not active");
         }
         if (step?.x != null) {
           const x = (step.x * bounds.monitorWidth) / 1000,
@@ -129,10 +143,10 @@ async function browserFixture(tabs = false) {
         verify(point, owner);
       },
       async after() {
-        if (tabs) {
-          for (let n = 0; n < 40 && !fixtureActive(owner, "Tab 2"); n++)
+        if (tabs || windows) {
+          for (let n = 0; n < 40 && !fixtureActive(owner, second); n++)
             await wait(50);
-          assert.ok(fixtureActive(owner, "Tab 2"), "Second tab is not active");
+          assert.ok(fixtureActive(owner, second), second + " is not active");
           verify(point, owner);
           active = other;
           offset = 0;

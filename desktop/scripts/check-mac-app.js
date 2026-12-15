@@ -65,6 +65,7 @@ const provider = require("../app/vercel");
 let finished = Promise.withResolvers();
 const cross = process.argv.includes("--cross-app");
 const tabs = process.argv.includes("--tabs");
+const windows = process.argv.includes("--windows");
 let browser,
   scrolled = false,
   stage = "launch";
@@ -168,12 +169,15 @@ provider.DeepSeek = class extends DeepSeek {
         async act(steps, local) {
           attempted++;
           if (changes) throw Error("Unexpected action while comparing");
-          if (stage === "scroll" || stage === "tabs") {
+          if (["scroll", "tabs", "windows"].includes(stage)) {
             assert.ok(Boolean(local) === !live && !scrolled);
             assert.equal(steps.length, 1);
-            if (tabs) {
+            if (tabs || windows) {
               assert.equal(steps[0].action, "press");
-              assert.equal(steps[0].text.toLowerCase(), "primary+2");
+              assert.equal(
+                steps[0].text.toLowerCase(),
+                windows ? "primary+grave" : "primary+2",
+              );
             } else
               assert.ok(
                 steps[0].action === "scroll" &&
@@ -281,13 +285,15 @@ provider.DeepSeek = class extends DeepSeek {
             await delayed.promise;
           } else await wait(750);
           const step =
-            stage === "tabs" && !scrolled
-              ? { action: "press", text: "primary+2" }
-              : stage === "scroll" && !scrolled
-                ? { action: "scroll", x: 420, y: 480, dy: 600 }
-                : (old || stage === "launch") && !count
-                  ? { action: "open", text: "calculator" }
-                  : null;
+            stage === "windows" && !scrolled
+              ? { action: "press", text: "cmd+backtick" }
+              : stage === "tabs" && !scrolled
+                ? { action: "press", text: "primary+2" }
+                : stage === "scroll" && !scrolled
+                  ? { action: "scroll", x: 420, y: 480, dy: 600 }
+                  : (old || stage === "launch") && !count
+                    ? { action: "open", text: "calculator" }
+                    : null;
           return Response.json({
             choices: [
               step
@@ -312,11 +318,13 @@ provider.DeepSeek = class extends DeepSeek {
                         ? transient
                           ? "蓝色，橙色，蓝色"
                           : "蓝色变成橙色"
-                        : stage === "tabs"
-                          ? "苏州"
-                          : stage === "scroll"
-                            ? "海棠"
-                            : "计算器",
+                        : stage === "windows"
+                          ? "杭州"
+                          : stage === "tabs"
+                            ? "苏州"
+                            : stage === "scroll"
+                              ? "海棠"
+                              : "计算器",
                     },
                   },
             ],
@@ -331,10 +339,10 @@ require("../app/main");
 ipcMain.on("audio", () => blocks++);
 async function runCheck() {
   assert.equal(process.platform, "darwin");
-  if (tabs)
+  if (tabs || windows)
     assert.ok(
-      cross && live,
-      "--tabs requires --cross-app with --live or --replay",
+      cross && live && !(tabs && windows),
+      "--tabs or --windows requires --cross-app with --live or --replay",
     );
   if (live && !managed && !replay)
     assert.ok(key, "Set DEEPSEEK_API_KEY for --live");
@@ -446,16 +454,21 @@ async function runCheck() {
     return;
   }
   if (cross) {
-    browser = await require("./voice-browser").browserFixture(tabs);
-    stage = tabs ? "tabs" : "scroll";
+    browser = await require("./voice-browser").browserFixture(tabs, windows);
+    stage = windows ? "windows" : tabs ? "tabs" : "scroll";
     if (live) {
       await paintBrowser();
       const answer = await ask(
-        tabs
-          ? "请用快捷键切换到浏览器的第二个标签页然后告诉我城市名。"
-          : "请往下滚动一页，然后告诉我第二页的花名。",
+        windows
+          ? "请切换到当前应用的下一个窗口然后告诉我城市名。"
+          : tabs
+            ? "请用快捷键切换到浏览器的第二个标签页然后告诉我城市名。"
+            : "请往下滚动一页，然后告诉我第二页的花名。",
       );
-      assert.match(answer, tabs ? /苏州|蘇州|Suzhou/i : /海棠/);
+      assert.match(
+        answer,
+        windows ? /杭州|Hangzhou/i : tabs ? /苏州|蘇州|Suzhou/i : /海棠/,
+      );
       assert.equal(calls, 2);
     } else await ask("向下滚动。");
     assert.ok(scrolled);
