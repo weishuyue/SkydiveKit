@@ -10,8 +10,9 @@ const assert = require("node:assert/strict");
 const speech = require("./synthetic-speech");
 const { DeepSeek } = require("../app/vercel");
 const { managed } = require("../app/dsh");
-const live = managed || process.argv.includes("--live");
-const key = live && process.env.DEEPSEEK_API_KEY;
+const replay = process.argv.includes("--replay");
+const live = replay || managed || process.argv.includes("--live");
+const key = live && !replay && process.env.DEEPSEEK_API_KEY;
 delete process.env.DEEPSEEK_API_KEY;
 const system = { env: { PATH: "/usr/bin:/bin", HOME: process.env.HOME } };
 const calculator = () => {
@@ -60,8 +61,40 @@ function progress(event) {
   if (managed) fs.writeFileSync(path.join(dir, "progress"), marker);
   else console.log(marker);
 }
-const expectedCalls = live ? (cross ? 3 : 2) : 0;
+const expectedCalls = live ? (cross ? 5 : 2) : 0;
+async function paintBrowser() {
+  await run("drawPage(" + JSON.stringify(await browser.frame()) + ")");
+  await wait(260);
+}
 let propose;
+let failure = "unknown";
+function failureClass(message) {
+  const known = [
+    "Paused · You took control",
+    "Paused · The target changed",
+    "Paused · Another action",
+    "Paused · Waiting",
+    "DSH DeepSeek",
+    "Unexpected capture source",
+    "Paused",
+    "Invalid",
+    "No completion",
+    "Timeout",
+    "Unsupported app",
+    "Unsupported tool",
+    "Unsupported shortcut",
+    "Unsupported action",
+    "Unsupported",
+    "The expression",
+    "Expected",
+    "No response",
+    "No answer",
+    "Cancelled",
+    "The model",
+    "Cannot",
+  ];
+  return known.find((prefix) => message.startsWith(prefix)) || "other";
+}
 const { reviewing } = require("../app/controls/review");
 let count = 0,
   calls = 0,
@@ -91,11 +124,21 @@ provider.DeepSeek = class extends DeepSeek {
         },
         async act(steps, local) {
           if (stage === "scroll") {
-            assert.ok(local && !scrolled);
-            assert.deepEqual(steps, [{ action: "scroll", dy: 600 }]);
-            await browser.before();
-            const result = await callbacks.act(steps, local);
-            await browser.after();
+            assert.ok(Boolean(local) === !live && !scrolled);
+            assert.equal(steps.length, 1);
+            assert.ok(
+              steps[0].action === "scroll" &&
+                steps[0].dy > 0 &&
+                steps[0].dy <= 3000,
+            );
+            await browser.before(steps[0]);
+            const [result] = await Promise.all([
+              callbacks.act(steps, local),
+              (async () => {
+                await browser.after();
+                if (live) await paintBrowser();
+              })(),
+            ]);
             scrolled = true;
             return result;
           }
@@ -126,6 +169,7 @@ provider.DeepSeek = class extends DeepSeek {
           finished.resolve(message);
         },
         error(message) {
+          failure = failureClass(message);
           progress("error");
           callbacks.error(message);
           finished.reject(Error(message));
@@ -138,15 +182,12 @@ provider.DeepSeek = class extends DeepSeek {
             JSON.parse(options.body).messages.at(-1).content[0].text,
           );
         assert.ok(
-          stage !== "scroll" &&
-            live &&
-            (managed || key) &&
-            ++calls <= expectedCalls,
+          live && (managed || key || replay) && ++calls <= expectedCalls,
         );
         progress("request-" + calls);
         assert.equal(url, DeepSeek.endpoint);
         const body = JSON.parse(options.body);
-        if (calls === 3) {
+        if (stage === "follow") {
           assert.equal(body.messages[1].role, "user");
           assert.equal(body.messages[2].role, "assistant");
           assert.ok(
@@ -163,6 +204,40 @@ provider.DeepSeek = class extends DeepSeek {
             " && display===testStream && video.srcObject===testStream",
         );
         assert.ok(matches, "Unexpected capture source");
+        if (replay) {
+          await wait(750);
+          const step =
+            stage === "scroll" && !scrolled
+              ? { action: "scroll", x: 420, y: 480, dy: 600 }
+              : stage === "launch" && !count
+                ? { action: "open", text: "calculator" }
+                : null;
+          return Response.json({
+            choices: [
+              step
+                ? {
+                    finish_reason: "tool_calls",
+                    message: {
+                      tool_calls: [
+                        {
+                          type: "function",
+                          id: "replay-" + calls,
+                          function: {
+                            name: "desktop",
+                            arguments: JSON.stringify({ steps: [step] }),
+                          },
+                        },
+                      ],
+                    },
+                  }
+                : {
+                    message: {
+                      content: stage === "scroll" ? "海棠" : "计算器",
+                    },
+                  },
+            ],
+          });
+        }
         return managed ? post(url, options) : fetch(url, options);
       },
     );
@@ -172,7 +247,8 @@ require("../app/main");
 ipcMain.on("audio", () => blocks++);
 async function runCheck() {
   assert.equal(process.platform, "darwin");
-  if (live && !managed) assert.ok(key, "Set DEEPSEEK_API_KEY for --live");
+  if (live && !managed && !replay)
+    assert.ok(key, "Set DEEPSEEK_API_KEY for --live");
   assert.equal(calculator(), "", "Quit Calculator before testing.");
   assert.equal(systemPreferences.getMediaAccessStatus("microphone"), "granted");
   await until(
@@ -229,8 +305,13 @@ async function runCheck() {
   if (cross) {
     browser = await require("./voice-browser").browserFixture();
     stage = "scroll";
-    await ask("向下滚动。");
-    assert.ok(scrolled && !calls);
+    if (live) {
+      await paintBrowser();
+      const answer = await ask("请往下滚动一页，然后告诉我第二页的花名。");
+      assert.match(answer, /海棠/);
+      assert.equal(calls, 2);
+    } else await ask("向下滚动。");
+    assert.ok(scrolled);
     stage = "launch";
   }
   await ask(prompt);
@@ -284,14 +365,34 @@ async function runCheck() {
   assert.equal(writes, 0);
   assert.ok(!reviewing());
   console.log("Spoken stop dismissed the real approval without typing.");
-  console.log("Voice bar stopped.", blocks, "PCM blocks,", calls, "API calls.");
+  console.log(
+    "Voice bar stopped.",
+    blocks,
+    "PCM blocks,",
+    calls,
+    replay ? "replayed responses." : "API calls.",
+  );
 }
 function setup() {
   const canvas = document.createElement("canvas");
   canvas.width = 800;
   canvas.height = 480;
   const c = canvas.getContext("2d");
+  window.drawPage = async (frame) => {
+    const bytes = Uint8Array.from(atob(frame.data), (s) => s.charCodeAt(0));
+    const image = await createImageBitmap(
+      new Blob([bytes], { type: "image/png" }),
+    );
+    canvas.width = frame.monitorWidth;
+    canvas.height = frame.monitorHeight;
+    c.fillStyle = "#efece8";
+    c.fillRect(0, 0, canvas.width, canvas.height);
+    c.drawImage(image, frame.x, frame.y, frame.width, frame.height);
+    image.close();
+  };
   window.paintState = (label) => {
+    canvas.width = 800;
+    canvas.height = 480;
     c.fillStyle = "#103460";
     c.fillRect(0, 0, 800, 480);
     c.fillStyle = "white";
@@ -339,18 +440,23 @@ app
   .then(runCheck)
   .finally(async () => {
     progress("closing");
-    await browser?.close();
+    try {
+      closeCalculator();
+    } finally {
+      await browser?.close();
+    }
     progress("closed");
   })
   .then(
     () => finish(0),
     (err) => {
       console.error(err.message);
+      if (failure === "unknown") failure = failureClass(err.message);
       progress("failed-" + err.name);
       finish(1);
     },
   );
-function finish(code) {
+function closeCalculator() {
   if (opened && calculator() === opened && front()) {
     execFileSync(
       "/usr/bin/osascript",
@@ -365,12 +471,17 @@ function finish(code) {
       system,
     );
   }
+}
+function finish(code) {
   if (managed) {
     fs.writeFileSync(
       path.join(dir, "result"),
       code === 0
         ? "pass"
-        : "failed after " +
+        : stage +
+            " " +
+            failure +
+            " after " +
             calls +
             " model requests, " +
             count +
