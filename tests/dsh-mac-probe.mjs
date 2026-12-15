@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { openMac } from '../plugins/dsh-skydivekit/mac.js';
 
-const helper = fileURLToPath(new URL('../.local/skydivekit-mac', import.meta.url));
+const helper = process.env.SKYDIVEKIT_TEST_MAC_HELPER || fileURLToPath(new URL('../.local/skydivekit-mac', import.meta.url));
 const env = { ...process.env, SKYDIVEKIT_MAC_HELPER: helper, SKYDIVEKIT_MAC_DEMO: '1' };
 const controller = new AbortController();
 const app = openMac(controller.signal, env);

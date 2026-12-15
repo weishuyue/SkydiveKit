@@ -1,10 +1,50 @@
 # DSH 插件验证记录
 
+## v0.17.1 跨进程操作 · 2026 年 12 月 16 日
+
+[DeepSeek 运行结果](results/dsh-mac-external.png) · [独立测试应用](../tests/fixtures/mac-window.swift) · [界面测试](../tests/dsh-mac-ui.mjs)
+
+在 macOS 14.6.1 上用临时 DSH Web 0.2.2-rc.5 安装插件包。辅助功能检查通过后，测试启动一个独立的 AppKit 应用，使用每轮随机生成的应用标识和完整窗口标题。测试程序在每一步向目标进程查询真实控件状态，文字只核对是否等于“青松”。未操作个人应用。截图只保存 DSH 测试侧栏。
+
+### DeepSeek 实测
+
+以一条中文指令发起任务。deepseek-flash 逐步提出动作，测试脚本核对目标、代替用户点击确认。每步执行后重新读取原生控件。以下为单次累计耗时，包含自动确认和状态核对，不含编译、启动和建立会话。
+
+| 检查点 | 累计耗时 |
+| --- | ---: |
+| 展开设置，出现输入框和复选框 | 1215 ms |
+| 独立进程确认文本恰为“青松” | 2141 ms |
+| 独立进程确认已勾选“显示预览” | 2659 ms |
+| DeepSeek 根据最新状态报告完成 | 3469 ms |
+
+### 本地操作和回归
+
+- 取消第一条待执行的滚动建议，目标仍在顶部。点击、填入中文和勾选均通过。
+- 旧助手拒绝了标准滚动条操作。诊断发现中心命中的是滚动条内部的 `AXIncrementPage`。新助手只额外接受同进程、同窗口、直接隶属于目标滚动条的翻页按钮或滑块，仍只写原滚动条的值。
+- 按每次 25% 从顶端滚到底部再返回，目标应用独立核实了全部 8 次位置变化。重新提出滚动建议后由同一应用的第二个窗口遮住目标，确认时操作被拒绝，位置保持 0%。
+- 125 项 Node 测试通过。测试仅覆盖所列 AppKit 控件，未验证第三方应用。
+
+### 复现
+
+先按[插件说明](../plugins/dsh-skydivekit/README.md)配置 DSH、Playwright、Chrome 和辅助功能权限。从仓库根目录运行。最后一条需要在本地提供 `DEEPSEEK_API_KEY`，最多调用模型 7 次，可能计费。测试会短暂显示窗口并自动关闭。
+
+```sh
+mkdir -p .local
+export SKYDIVEKIT_TEST_MAC_HELPER="$PWD/.local/skydivekit-mac-0.17.1"
+swiftc -O plugins/dsh-skydivekit/mac-control.swift -o "$SKYDIVEKIT_TEST_MAC_HELPER"
+"$SKYDIVEKIT_TEST_MAC_HELPER" --check
+npm pack ./plugins/dsh-skydivekit --ignore-scripts --pack-destination .local
+node --test tests/dsh-*.test.mjs
+node tests/dsh-mac-probe.mjs
+node tests/dsh-smoke.mjs --packed --ui --mac --external
+node tests/dsh-smoke.mjs --packed --ui --mac --external --live --preview
+```
+
 ## v0.17 macOS 原生控件 · 2026 年 12 月 16 日
 
 [使用说明](../plugins/dsh-skydivekit/README.md#macos-原生控件--v017) · [侧栏实测截图](results/dsh-mac17.png) · [Swift 助手](../plugins/dsh-skydivekit/mac-control.swift) · [DSH 驱动](../plugins/dsh-skydivekit/mac.js)
 
-本次验证覆盖助手自己创建的 AppKit 控件和外部应用的权限拒绝路径。测试环境为 macOS 14.6.1、Swift 5.10 和临时 DSH Web 0.2.2-rc.5。辅助功能信任检查返回 false，未修改系统设置，未对其他应用执行操作。**跨进程 AX 操作尚未验证成功。**
+本次验证覆盖助手自己创建的 AppKit 控件和外部应用的权限拒绝路径。测试环境为 macOS 14.6.1、Swift 5.10 和临时 DSH Web 0.2.2-rc.5。辅助功能信任检查返回 false，未修改系统设置，未对其他应用执行操作。跨进程验证结果见上方 v0.17.1。
 
 设计参考 [OpenSky macOS 控件驱动](https://github.com/saadkamal/opensky/blob/main/app/controls/mac.js)及其[控件测试](https://github.com/saadkamal/opensky/blob/main/test/mac-controls.test.js)。本项目用 Swift 持有控件对象，通过标准输入输出连接 DSH。只对外提供当前编号、控件类型、名称和状态。模型输入还包含用户目标和本轮操作记录，可能包括用户新指定的文字。没有调用截屏接口。报告中的截图由界面测试单独保存。
 

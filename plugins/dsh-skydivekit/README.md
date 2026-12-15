@@ -35,7 +35,7 @@ SKYDIVEKIT_MAC_BUNDLE='org.example.MyApp' SKYDIVEKIT_MAC_TITLE='测试窗口' \
   dsh web --host 127.0.0.1
 ```
 
-助手只接受一个匹配的进程和一个标题完全匹配的标准窗口，并在本次会话保留窗口与控件身份。当前支持部分有名称的按钮、单选项、复选框、可写普通文本框及唯一可写的纵向滚动条。点击使用 AXPress，输入替换整个字段并读回核对。无法访问、控件发生变化或中心被遮挡时会停止当前动作。没有全局鼠标、键盘或剪贴板回退。部分应用不会提供标准 AX 控件或接受后台操作。本版本的实测覆盖本机 AppKit 演示和缺少权限的拒绝路径，尚未验证跨进程操作成功。
+助手只接受一个匹配的进程和一个标题完全匹配的标准窗口，并在本次会话保留窗口与控件身份。当前支持部分有名称的按钮、单选项、复选框、可写普通文本框及唯一可写的纵向滚动条。点击使用 AXPress，输入替换整个字段并读回核对。无法访问、控件发生变化或中心被遮挡时会停止当前动作。没有全局鼠标、键盘或剪贴板回退。部分应用不会提供标准 AX 控件或接受后台操作。v0.17.1 已通过独立 AppKit 测试窗口的跨进程点击、中文输入、勾选、滚动和遮挡拒绝测试。旧助手需要重新编译才能使用滚动修复，建议另存为新文件，更新 `SKYDIVEKIT_MAC_HELPER` 并在启动环境复查 `--check`。
 
 **隐私和限制**　原生模式不截屏。窗口标题、原文本框内容和原生对象引用不作为模型输入。DSH 接收控件列表、应用标识和输入，授权后通过 DeepSeek 发送任务、控件名称和状态及本轮操作记录。名称可能包含文档内容，用户要求填写的新文字也会出现在目标和记录里。请避开敏感窗口。字段状态只显示是否有值，模型无法据此读取原文。逐步确认不等于撤销能力，点击可能产生实际影响。单步有效期 30 秒，每个目标最多 6 步、7 次模型请求，整个会话最长 5 分钟。
 
@@ -337,7 +337,7 @@ node tests/dsh-smoke.mjs --packed --ui --form
 
 ## English
 
-Version 0.17 adds a macOS Accessibility adapter under 通用操作 → 连接原生窗口. Build mac-control.swift locally as described above. Start with SKYDIVEKIT_MAC_DEMO=1 to exercise AppKit controls owned by the helper. The experimental external mode requires an exact bundle ID and window title plus Accessibility permission. It has only been tested for permission denial. The model receives control metadata, the task and action history without a screenshot. Labels and commands can contain private information.
+Version 0.17 adds a macOS Accessibility adapter under 通用操作 → 连接原生窗口. Build mac-control.swift locally as described above. Start with SKYDIVEKIT_MAC_DEMO=1 to exercise AppKit controls owned by the helper. The experimental external mode requires an exact bundle ID and window title plus Accessibility permission. Version 0.17.1 was tested with a separate AppKit test application, including text entry, clicks, scrolling and refusal when covered. Rebuild the Swift helper to get the scrollbar fix. The model receives control metadata, the task and action history without a screenshot. Labels and commands can contain private information.
 
 Version 0.16 adds a supervised DeepSeek action loop. Configure SKYDIVEKIT_BROWSER=1 and one trusted SKYDIVEKIT_CONTROL_URL or SKYDIVEKIT_CONTROL_HTML. Open 通用操作 to review and confirm clicks, text replacement and scrolling in a fresh Chromium context. The host runs page scripts. Only use non-sensitive test content. Screenshots reach DSH, and the optional model mode sends the current frame and task to DeepSeek. Press Esc to close. This mode does not control other desktop applications.
 

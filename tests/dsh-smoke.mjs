@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 
 const journey = process.argv.includes('--journey');
 const quick = process.argv.includes('--quick');
+const external = process.argv.includes('--external');
+if (external && !process.argv.includes('--mac')) throw Error('--external requires --ui --mac.');
 const ui = process.argv.includes('--ui');
 const dense = process.argv.includes('--live-dense');
 const scenarios = ['--mac', '--control', '--public', '--explore', '--tour', '--dialogue', '--voice', '--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
@@ -37,8 +39,8 @@ env.SKYDIVE_QUICK = quick ? '1' : '0';
 env.SKYDIVEKIT_BROWSER = scenarios.some(s => ['--control', '--public', '--explore', '--tour', '--browser', '--options', '--form'].includes(s)) ? '1' : '0';
 for (const key of Object.keys(env)) if (key.startsWith('SKYDIVEKIT_MAC_')) delete env[key];
 if (scenarios.includes('--mac')) {
-  env.SKYDIVEKIT_MAC_HELPER = fileURLToPath(new URL('../.local/skydivekit-mac', import.meta.url));
-  env.SKYDIVEKIT_MAC_DEMO = '1';
+  env.SKYDIVEKIT_MAC_HELPER = process.env.SKYDIVEKIT_TEST_MAC_HELPER || fileURLToPath(new URL('../.local/skydivekit-mac', import.meta.url));
+  if (!external) env.SKYDIVEKIT_MAC_DEMO = '1';
 }
 delete env.SKYDIVEKIT_CONTROL_URL;
 delete env.SKYDIVEKIT_CONTROL_HTML;
@@ -60,7 +62,7 @@ if (scenarios.includes('--form')) {
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = { env, cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] };
 const dsh = (...args) => execFileSync('dsh', args, options);
-let host;
+let host, fixture;
 try {
   console.log('Testing DSH', dsh('--version').trim());
   dsh('web', '--dump-config');
@@ -72,6 +74,12 @@ try {
   const probe = fileURLToPath(new URL(journey ? './dsh-journey.mjs' : './dsh-probe.mjs', import.meta.url));
   const patch = join(home, 'test.yml');
   await writeFile(patch, '- insert:\n    - id: skydivekit-probe\n      name: ' + JSON.stringify(probe) + '\n');
+  if (external) {
+    const { launchMacFixture } = await import('./mac-window.mjs');
+    fixture = await launchMacFixture(home);
+    env.SKYDIVEKIT_MAC_BUNDLE = fixture.bundle;
+    env.SKYDIVEKIT_MAC_TITLE = fixture.title;
+  }
   if (live) env.DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
   host = spawn('dsh', ['web', ...ui ? [] : ['--patch', patch], '--no-open', '--host', '127.0.0.1', '--port', '0'], options);
   const timer = setTimeout(() => host.kill(), journey ? 115000 : dense || (live && ui) ? 245000 : live || ui ? 85000 : 12000);
@@ -86,7 +94,7 @@ try {
       const address = line.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/)?.[0];
       if (!address) continue;
       const { exercisePanel } = await import('./dsh-ui.mjs');
-      await exercisePanel(address, live);
+      await exercisePanel(address, live, fixture);
       report = { results: [] };
       break;
     }
@@ -114,6 +122,7 @@ try {
     host.kill();
     await exit;
   }
+  await fixture?.close();
   await rm(home, { recursive: true, force: true });
 }
 

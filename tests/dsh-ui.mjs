@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-export async function exercisePanel(url, live) {
+export async function exercisePanel(url, live, fixture) {
   const env = { ...process.env };
   delete env.DEEPSEEK_API_KEY;
   // Optional native-picker test targets only a uniquely named page inside
@@ -74,7 +74,7 @@ export async function exercisePanel(url, live) {
     await choose.waitFor();
     if (process.argv.includes('--mac')) {
       const { exerciseMac } = await import('./dsh-mac-ui.mjs');
-      return await exerciseMac(page, button, live);
+      return await exerciseMac(page, button, live, fixture);
     }
     if (process.argv.includes('--control') && !process.argv.includes('--mic')) {
       const { exerciseControl } = await import('./dsh-control-ui.mjs');

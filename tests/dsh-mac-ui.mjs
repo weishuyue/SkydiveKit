@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function exerciseMac(page, button, live) {
+export async function exerciseMac(page, button, live, fixture) {
   await button('通用操作').click();
   const panel = page.getByRole('region', { name: 'SkydiveKit 通用操作' });
   const intro = button('连接原生窗口');
@@ -13,7 +13,7 @@ export async function exerciseMac(page, button, live) {
   const controls = panel.locator('.sdk-fields');
   await intro.click();
   await controls.waitFor({ timeout: 12000 }).catch(async () => { throw Error(await status.innerText()); });
-  assert.match(await panel.innerText(), /AppKit · 本机演示/);
+  assert.ok((await panel.innerText()).includes(fixture ? 'macOS · ' + fixture.bundle : 'AppKit · 本机演示'));
   assert.equal(await panel.getByRole('img').count(), 0);
   assert.ok(await plan.isDisabled());
   await button('向下滚动').click();
@@ -23,6 +23,7 @@ export async function exerciseMac(page, button, live) {
   assert.equal(await confirm.count(), 0);
   assert.match(await controls.innerText(), /滚动位置 0%/);
 
+  await fixture?.verify(0);
   const actions = ['点击 展开设置', '填写 标签名称=青松', '点击 显示预览'];
   const names = ['点击「展开设置」', '将「标签名称」替换为「青松」', '点击「显示预览」'];
   const checks = ['空白', '已填写', '已选中'];
@@ -44,6 +45,7 @@ export async function exerciseMac(page, button, live) {
     const proposed = performance.now();
     await confirm.click();
     await controls.getByText(new RegExp(checks[i])).waitFor();
+    await fixture?.verify(i + 1);
     assert.doesNotMatch(await controls.innerText(), /青松/);
     console.log(i + 1, names[i], 'cumulative ms', Math.round(performance.now() - start),
       'confirm to observed ms', Math.round(performance.now() - proposed));
@@ -53,13 +55,30 @@ export async function exerciseMac(page, button, live) {
     await plan.or(confirm).waitFor({ timeout: 35000 });
     assert.match(await status.innerText(), /DeepSeek ·/);
     console.log('Native goal finished ms', Math.round(performance.now() - start));
-    if (process.argv.includes('--preview')) await panel.screenshot({ path: '.local/dsh-mac17.png' });
-  } else {
-    for (const [name, position] of [['向下滚动', '25%'], ['向上滚动', '0%']]) {
-      await button(name).click();
+  }
+  if (process.argv.includes('--preview')) {
+    await panel.screenshot({ path: fixture ? '.local/dsh-mac-external.png' : '.local/dsh-mac17.png' });
+  }
+  if (!live) {
+    const positions = fixture ? [25, 50, 75, 100, 75, 50, 25, 0] : [25, 0];
+    let previous = 0;
+    for (const position of positions) {
+      await button(position > previous ? '向下滚动' : '向上滚动').click();
       await confirm.click();
       await local.waitFor();
-      assert.ok((await controls.innerText()).includes('滚动位置 ' + position));
+      assert.ok((await controls.innerText()).includes('滚动位置 ' + position + '%'), await status.innerText());
+      await fixture?.verify(3, position);
+      previous = position;
+    }
+    if (fixture) {
+      await button('向下滚动').click();
+      await confirm.waitFor();
+      await fixture.cover();
+      await confirm.click();
+      await local.waitFor();
+      assert.match(await status.innerText(), /被遮挡/);
+      await fixture.verify(3, 0);
+      console.log('Covered scrollbar rejected.');
     }
   }
   await page.keyboard.press('Escape');

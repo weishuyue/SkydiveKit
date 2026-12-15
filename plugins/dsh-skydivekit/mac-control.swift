@@ -142,6 +142,22 @@ final class WindowSource {
         return win
     }
 
+    // AppKit returns the page button or thumb under the pointer for a
+    // standard scrollbar. Never dispatch an action to the hit child.
+    func hitsTarget(_ hit: AXUIElement, _ el: AXUIElement, _ win: AXUIElement, _ role: String) -> Bool {
+        if CFEqual(hit, el) { return true }
+        var pid: pid_t = 0
+        guard role == kAXScrollBarRole,
+              AXUIElementGetPid(hit, &pid) == .success, pid == app.processIdentifier,
+              let owner = attribute(hit, kAXWindowAttribute), CFEqual(owner, win),
+              let parent = attribute(hit, kAXParentAttribute), CFEqual(parent, el),
+              let childRole = attribute(hit, kAXRoleAttribute) as? String else { return false }
+        if childRole == kAXValueIndicatorRole { return true }
+        guard childRole == kAXButtonRole,
+              let subrole = attribute(hit, kAXSubroleAttribute) as? String else { return false }
+        return subrole == kAXIncrementPageSubrole || subrole == kAXDecrementPageSubrole
+    }
+
     func requireHit(_ el: AXUIElement, _ rect: CGRect, _ win: AXUIElement, _ role: String, _ name: String? = nil) throws {
         var hit: AXUIElement?
         var pid: pid_t = 0
@@ -151,7 +167,7 @@ final class WindowSource {
               name == nil || nameOf(el) == name,
               AXUIElementGetPid(el, &pid) == .success, pid == app.processIdentifier,
               AXUIElementCopyElementAtPosition(system, Float(rect.midX), Float(rect.midY), &hit) == .success,
-              let item = hit, CFEqual(item, el),
+              let item = hit, hitsTarget(item, el, win, role),
               let owner = attribute(el, kAXWindowAttribute), CFEqual(owner, win) else { throw Failure.stale }
     }
 
