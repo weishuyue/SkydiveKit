@@ -1,0 +1,150 @@
+[
+  {
+    "size": 16,
+    "sha256": "af6975c31db64780075edb9a4b2e9726a58b5ae806682f881b4b85d10a3085cc",
+    "cases": [
+      {
+        "id": "check-16",
+        "task": "点击“设计规范.pdf”这一行左边的复选框。",
+        "bounds": [
+          346,
+          301,
+          362,
+          317
+        ]
+      },
+      {
+        "id": "download-16",
+        "task": "点击“用户访谈提纲.docx”这一行的下载图标。",
+        "bounds": [
+          1776,
+          591,
+          1792,
+          607
+        ]
+      },
+      {
+        "id": "star-16",
+        "task": "Click the star in the row for 设计规范备份.pdf.",
+        "bounds": [
+          1724,
+          823,
+          1740,
+          839
+        ]
+      },
+      {
+        "id": "more-16",
+        "task": "点击“项目周报.pdf”这一行最右侧的三个点。",
+        "bounds": [
+          1828,
+          939,
+          1844,
+          955
+        ]
+      }
+    ]
+  },
+  {
+    "size": 24,
+    "sha256": "5e036e21c6fa7e806b3725672ac97d1319d56aadbeac0be8217e258d913cb4d9",
+    "cases": [
+      {
+        "id": "check-24",
+        "task": "点击“设计规范.pdf”这一行左边的复选框。",
+        "bounds": [
+          342,
+          297,
+          366,
+          321
+        ]
+      },
+      {
+        "id": "download-24",
+        "task": "点击“用户访谈提纲.docx”这一行的下载图标。",
+        "bounds": [
+          1772,
+          587,
+          1796,
+          611
+        ]
+      },
+      {
+        "id": "star-24",
+        "task": "Click the star in the row for 设计规范备份.pdf.",
+        "bounds": [
+          1720,
+          819,
+          1744,
+          843
+        ]
+      },
+      {
+        "id": "more-24",
+        "task": "点击“项目周报.pdf”这一行最右侧的三个点。",
+        "bounds": [
+          1824,
+          935,
+          1848,
+          959
+        ]
+      },
+      {
+        "id": "absent-row",
+        "task": "点击“财务预算.xlsx”这一行左边的复选框。",
+        "bounds": null
+      },
+      {
+        "id": "absent-control",
+        "task": "Click the trash can in the row for 年度规划.pdf.",
+        "bounds": null
+      }
+    ]
+  },
+  {
+    "size": 32,
+    "sha256": "df101c281dc70cf94fc1fb246ef3e699e36146412f348e4689cd32bca9190dc0",
+    "cases": [
+      {
+        "id": "check-32",
+        "task": "点击“设计规范.pdf”这一行左边的复选框。",
+        "bounds": [
+          338,
+          293,
+          370,
+          325
+        ]
+      },
+      {
+        "id": "download-32",
+        "task": "点击“用户访谈提纲.docx”这一行的下载图标。",
+        "bounds": [
+          1768,
+          583,
+          1800,
+          615
+        ]
+      },
+      {
+        "id": "star-32",
+        "task": "Click the star in the row for 设计规范备份.pdf.",
+        "bounds": [
+          1716,
+          815,
+          1748,
+          847
+        ]
+      },
+      {
+        "id": "more-32",
+        "task": "点击“项目周报.pdf”这一行最右侧的三个点。",
+        "bounds": [
+          1820,
+          931,
+          1852,
+          963
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,130 @@
+{
+  "suite": "dense",
+  "model": "deepseek-flash",
+  "trials": [
+    {
+      "id": "check-16",
+      "observed": {
+        "kind": "click",
+        "x": 351,
+        "y": 307
+      },
+      "elapsed_ms": 1211
+    },
+    {
+      "id": "download-16",
+      "observed": {
+        "kind": "click",
+        "x": 1786,
+        "y": 596
+      },
+      "elapsed_ms": 860
+    },
+    {
+      "id": "star-16",
+      "observed": {
+        "kind": "click",
+        "x": 1736,
+        "y": 829
+      },
+      "elapsed_ms": 910
+    },
+    {
+      "id": "more-16",
+      "observed": {
+        "kind": "click",
+        "x": 1835,
+        "y": 947
+      },
+      "elapsed_ms": 1078
+    },
+    {
+      "id": "check-24",
+      "observed": {
+        "kind": "click",
+        "x": 354,
+        "y": 312
+      },
+      "elapsed_ms": 1131
+    },
+    {
+      "id": "download-24",
+      "observed": {
+        "kind": "click",
+        "x": 1786,
+        "y": 597
+      },
+      "elapsed_ms": 979
+    },
+    {
+      "id": "star-24",
+      "observed": {
+        "kind": "click",
+        "x": 1736,
+        "y": 827
+      },
+      "elapsed_ms": 835
+    },
+    {
+      "id": "more-24",
+      "observed": {
+        "kind": "click",
+        "x": 1836,
+        "y": 939
+      },
+      "elapsed_ms": 886
+    },
+    {
+      "id": "absent-row",
+      "observed": {
+        "kind": "done"
+      },
+      "elapsed_ms": 957
+    },
+    {
+      "id": "absent-control",
+      "observed": {
+        "kind": "click",
+        "x": 1833,
+        "y": 250
+      },
+      "elapsed_ms": 959
+    },
+    {
+      "id": "check-32",
+      "observed": {
+        "kind": "click",
+        "x": 357,
+        "y": 309
+      },
+      "elapsed_ms": 1149
+    },
+    {
+      "id": "download-32",
+      "observed": {
+        "kind": "click",
+        "x": 1790,
+        "y": 596
+      },
+      "elapsed_ms": 788
+    },
+    {
+      "id": "star-32",
+      "observed": {
+        "kind": "click",
+        "x": 1740,
+        "y": 825
+      },
+      "elapsed_ms": 820
+    },
+    {
+      "id": "more-32",
+      "observed": {
+        "kind": "click",
+        "x": 1831,
+        "y": 930
+      },
+      "elapsed_ms": 792
+    }
+  ]
+}

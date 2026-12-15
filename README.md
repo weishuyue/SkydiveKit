@@ -44,7 +44,7 @@ Try moving Notepad after capture, then approve the old proposal. The driver shou
 | Local commands | Rust parses one explicit instruction. Pixels stay in the app. | None |
 | Find text | Windows OCR reads the preview locally. Enter a unique visible label to propose a click. | An installed Windows OCR language pack. Try `SKYDIVE` on [this synthetic fixture](src-tauri/tests/fixtures/ocr.png). |
 | Ollama | The selected frame and task go to `127.0.0.1:11434`. | [Install Ollama](https://ollama.com/) and run `ollama pull qwen3-vl:4b`. Select a locally installed vision model. |
-| DeepSeek Flash · experimental | With per-request consent, the selected frame and task go to [DeepSeek Vision](https://api-docs.deepseek.com/zh-cn/guides/vision/) via Chat Completions. | Select `deepseek-flash`. Supply `DEEPSEEK_API_KEY` through the app's process environment. API charges may apply. [Synthetic API run](docs/deepseek-grounding.md#english) recorded 6/6 hits and 2/2 stops. The full desktop flow remains unverified. |
+| DeepSeek Flash · experimental | With per-request consent, the selected frame and task go to [DeepSeek Vision](https://api-docs.deepseek.com/zh-cn/guides/vision/) via Chat Completions. | Select `deepseek-flash`. Supply `DEEPSEEK_API_KEY` through the app's process environment. API charges may apply. [Synthetic API tests](docs/deepseek-grounding.md#english) recorded 6/6 large targets and 11/12 small ones. On the dense screen the model stopped for only 1/2 missing targets. The full desktop flow remains unverified. |
 | OpenAI | The selected frame and task go to the [Responses API](https://developers.openai.com/api/docs/guides/images-vision) after you opt in for that request. | Set `OPENAI_API_KEY` in the launch environment. Choose an accessible vision model, for example [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra). API charges may apply. |
 
 **Sharing one frame and approving one action are separate decisions.** Inspect the screenshot before consenting to a cloud request. Then review the proposed target, text or key before allowing input. Use a local secret manager or launcher to inject the key into the process. Keep secrets out of command lines, files in the repository, prompts and screenshots.
@@ -62,11 +62,12 @@ SkydiveKit is a community project unaffiliated with OpenAI. It contains no propr
 ## Run the tests
 
 ```sh
-cargo test --manifest-path src-tauri/Cargo.toml --no-default-features --lib
+cargo test --manifest-path src-tauri/Cargo.toml --no-default-features --lib --example deepseek_grounding
 npm install --no-save --ignore-scripts playwright@1.56.1
 npx playwright install chromium
 node tests/playground.mjs
 node tests/desktop.mjs
+node tests/dense-fixtures.mjs
 ```
 
 The browser tests also accept `CHROME_PATH` pointing to a Chrome executable. The unit tests use synthetic pixels and input records. The browser tests simulate the desktop bridge. Neither suite operates your apps or calls a paid model. [The test matrix](docs/architecture.md#reproducible-checks) separates these checks from opt-in model and real-input tests.
