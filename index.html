@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>SkydiveKit · Playground</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="fixtures.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="brand"><img src="mark.svg" alt="" width="33" height="33">SkydiveKit</div>
+    <span class="section" data-i="playground">Playground</span>
+    <div class="spacer"></div>
+    <button id="desktop" data-i="desktop" hidden>Desktop</button>
+    <button id="about"><i data-icon="shield"></i><span data-i="local">Local sandbox</span></button>
+    <button id="language"><i data-icon="globe"></i><span>中文</span></button>
+    <button id="reset"><i data-icon="reset"></i><span data-i="reset">Reset</span></button>
+  </header>
+  <main>
+    <section class="stage">
+      <div class="window">
+        <nav class="toolbar">
+          <div class="traffic" aria-hidden="true"><b></b><b></b><b></b></div>
+          <div class="mail-logo"><i data-icon="mail"></i><span data-i="mail">Mail</span></div>
+          <label class="search"><i data-icon="search"></i>
+            <input id="search" type="search" maxlength="80" autocomplete="off">
+          </label>
+        </nav>
+        <div class="workspace">
+          <div class="list">
+            <div class="folder"><strong id="folder-name"></strong><span id="count"></span>
+              <button id="folder" class="icon-btn"></button>
+            </div>
+            <div id="threads"></div>
+          </div>
+          <article id="message"></article>
+        </div>
+      </div>
+      <div class="dock">
+        <div id="samples"></div>
+        <form id="command">
+          <i class="pulse" data-icon="pulse"></i>
+          <input id="prompt" type="text" autocomplete="off" maxlength="500">
+          <button type="button" class="icon-btn" id="voice"><i data-icon="mic"></i></button>
+          <button id="go" class="primary" type="submit"></button>
+        </form>
+      </div>
+      <div class="pointer" id="pointer" hidden>
+        <svg width="27" height="29" viewBox="0 0 27 29" aria-hidden="true">
+          <path d="m3 3 20 12.8-9.5 1.9-5.2 8.1z" stroke="white" stroke-width="2.4" stroke-linejoin="round" fill="#2359f5"/>
+        </svg><span>SkydiveKit</span>
+      </div>
+    </section>
+    <aside class="inspector">
+      <div class="trace-head"><i data-icon="activity"></i><h1 data-i="trace">Action trace</h1><span id="state" aria-live="polite"></span></div>
+      <div class="trace-body">
+        <div id="events" role="log"></div>
+        <div id="review"></div>
+      </div>
+      <div class="trace-tools">
+        <button id="replay"><i data-icon="replay"></i><span data-i="replay">Replay</span></button>
+        <button id="export"><i data-icon="download"></i><span data-i="export">Export JSON</span></button>
+      </div>
+    </aside>
+  </main>
+  <dialog id="dialog">
+    <h2></h2><p></p><div class="actions">
+      <button id="close"></button><button id="confirm" class="primary"></button>
+    </div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SkydiveKit · Desktop</title>
+  <link rel="stylesheet" href="desktop.css">
+  <link rel="icon" href="mark.svg">
+  <script defer src="desktop.js"></script>
+</head>
+<body>
+<header>
+  <img src="mark.svg" alt="" width="33" height="33"><b>SkydiveKit</b>
+  <span data-t="Desktop|桌面控制"></span>
+  <a href="index.html" data-t="Open playground ↗|打开实验台 ↗"></a>
+  <button id="lang">中文</button>
+</header>
+<main>
+  <section>
+    <div id="canvas">
+      <div id="empty">
+        <svg width="68" height="68" viewBox="0 0 72 72" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+          <rect x="8" y="11" width="56" height="40" rx="6"/><path d="M26 61h16M32 51v10M41 33l22 12-10 3-3 11z" fill="white"/>
+        </svg>
+        <h1 data-t="Choose one window|选择一个窗口"></h1>
+        <p data-t="Open a blank Notepad first. During the three-second countdown, bring it to the front. Keep it visible and still.|先打开一个空白记事本。倒计时 3 秒内，将它切到前台，并保持窗口完整可见、静止。"></p>
+        <button id="capture" class="blue" data-t="Capture in 3 seconds|3 秒后截取窗口"></button>
+      </div>
+      <div id="frame" hidden><img id="preview" alt="Window captured locally"><i id="pin" hidden></i></div>
+    </div>
+    <footer><span id="title"></span><button id="clear" hidden data-t="Discard frame|丢弃截图"></button></footer>
+  </section>
+  <aside>
+    <div class="line"><h2 data-t="Next action|下一步操作"></h2><small data-t="Supervised|逐步确认"></small></div>
+    <label for="provider" data-t="Controller|控制方式"></label>
+    <select id="provider">
+      <option value="manual" data-t="Local commands · No model|本地指令 · 免模型"></option>
+      <option value="ollama">Ollama · 127.0.0.1</option>
+      <option value="openai">OpenAI · Cloud</option>
+    </select>
+    <div id="modelBox" hidden><label for="model" data-t="Vision model|视觉模型"></label><input id="model" maxlength="128" autocomplete="off"></div>
+    <label for="task" data-t="Instruction|指令"></label>
+    <textarea id="task" rows="3" maxlength="1500" spellcheck="false">type Hello from SkydiveKit!</textarea>
+    <p id="hint"></p>
+    <label id="cloud" hidden><input id="consent" type="checkbox"><span data-t="Send this image and task to OpenAI. API charges may apply.|将本次截图和指令发往 OpenAI，可能产生 API 费用。"></span></label>
+    <button class="blue" id="plan" disabled data-t="Preview action|预览动作"></button>
+    <div id="review" hidden>
+      <strong data-t="Check before running|运行前核对"></strong>
+      <code id="action"></code>
+      <p data-t="The app will minimize. Return to the same window in 3 seconds. Hold Esc to cancel.|应用会最小化。请在 3 秒内切回同一窗口，按住 Esc 可取消。"></p>
+      <button class="blue" id="approve" data-t="Approve once · 3s|仅批准一次 · 3 秒"></button>
+    </div>
+    <button id="stop" hidden data-t="Stop & discard|停止并丢弃"></button>
+    <div id="status" role="status" aria-live="polite"></div>
+    <div class="bottom" data-t="Only use disposable windows. A click or Enter can submit a form. Hold Esc during either countdown to stop.|仅在测试窗口中使用。点击或回车可能提交表单。倒计时期间按住 Esc 可中止。"></div>
+  </aside>
+</main>
+</body>
+</html>
