@@ -861,27 +861,115 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       (view.up || view.down) && h('small', null, '纵向滚动位置 ' + Math.round(view.y * 100) + '%'));
   }
 
+  function operatorIntent(raw) {
+    if (typeof raw !== 'string' || raw.length > 180 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw)) return;
+    const line = raw.trim().replace(/[。.!！?？]+$/u, '').trim();
+    const wake = /^(?:请帮我|請幫我)[\s，,、：:]*(.+)$/u.exec(line);
+    const goal = (wake?.[1] || line).trim();
+    if (/^(?:停止|结束|結束)(?:操作|监听|監聽)?$/u.test(goal)) return { mode: 'stop' };
+    if (/^(?:暂停|暫停|取消|等一下|停一下|别动|別動)$/u.test(goal)) return { mode: 'pause' };
+    const scroll = /^(?:向|往)?([上下])(?:滚动|滾動|滚|滾)$/u.exec(goal);
+    if (scroll) return { mode: 'local', goal: '向' + scroll[1] + '滚动' };
+    if (wake && goal.length <= 160 && /[\p{L}\p{N}]/u.test(goal)) return { mode: 'plan', goal };
+  }
+
+  // Speech can propose a new task but never redeem a review token.
+  function operatorMic({ transcribe, interrupt, submit, end, publish, visible = () => !document.hidden }) {
+    let pending, closed = false, turns = 0, goals = 0;
+    const stop = () => {
+      closed = true;
+      pending?.abort();
+    };
+    function finish(reason) {
+      if (closed) return;
+      stop();
+      end(reason);
+    }
+    function begin() {
+      if (closed || !visible()) return;
+      pending?.abort();
+      pending = null;
+      interrupt();
+      publish('正在听');
+    }
+    async function utterance(audio) {
+      if (closed || !visible()) return;
+      if (++turns > 6) return finish('已到六段语音上限。');
+      const task = pending = new AbortController();
+      const valid = () => !closed && visible() && pending === task;
+      publish('正在本机识别');
+      try {
+        const intent = operatorIntent(await transcribe(audio, task.signal));
+        if (!valid()) return;
+        if (!intent) return publish('未发送。请用“请帮我”开头');
+        if (intent.mode === 'stop') return finish('已收到停止指令。');
+        if (intent.mode === 'pause') return publish('已暂停，继续聆听');
+        if (intent.mode === 'plan' && ++goals > 3) return finish('已到三个语音目标上限。');
+        publish('正在聆听');
+        submit(intent.mode, intent.goal);
+      } catch {
+        if (valid()) publish('本机识别失败，请再说一次');
+      }
+    }
+    return { begin, utterance, finish, stop, publish: msg => { if (!closed) publish(msg); } };
+  }
+
   function Operator({ web, back }) {
     const active = useRef(null);
     const [ui, show] = useState({});
     const [goal, edit] = useState('');
     const [consent, allow] = useState(false);
     const [listening, listen] = useState('');
+    const [phase, setPhase] = useState('');
+    function stopMic(s) {
+      s.mic?.stop();
+      s.mic = null;
+      clearTimeout(s.micTimer);
+      s.disconnect?.();
+      s.disconnect = null;
+      s.speaker?.stop();
+      s.speaker = null;
+    }
+    function startMic() {
+      const s = active.current;
+      if (!s?.frame || s.mic || s.voice || s.busy || s.token || document.hidden) return;
+      allow(false);
+      setPhase('正在连接本机语音');
+      s.speaker = localSpeaker(window.speechSynthesis, window.SpeechSynthesisUtterance,
+        () => { if (active.current === s && s.mic) setPhase('正在聆听 · 播报不可用'); });
+      const mic = s.mic = operatorMic({
+        transcribe: async (audio, signal) => (await voiceCall('dialogue',
+          AbortSignal.any([signal, AbortSignal.timeout(12000)]), audio)).text,
+        interrupt: () => pause(true),
+        submit: (mode, text) => {
+          if (active.current !== s || !s.mic) return;
+          edit(text);
+          void step(mode, text, s.mic);
+        },
+        end: message => { if (active.current === s) close(message); },
+        publish: setPhase,
+      });
+      s.disconnect = connectMic(mic);
+      s.micTimer = setTimeout(() => mic.finish('连续语音已到 60 秒。'), 60000);
+    }
     function close(message) {
       const s = active.current;
       active.current = null;
       if (s) {
         clearTimeout(s.timer);
+        stopMic(s);
         s.voice?.stop();
         void web(s.id, 'ctrl-close').catch(() => {});
       }
       if (message) {
         show({ message });
+        setPhase('');
         allow(false);
         listen('');
       }
     }
     useLayoutEffect(() => {
+      window.speechSynthesis?.getVoices();
       const escape = e => { if (e.key === 'Escape') close('已结束操作。'); };
       const hide = () => { if (document.hidden) close('已隐藏，操作会话已结束。'); };
       const exit = () => close();
@@ -895,9 +983,14 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         exit();
       };
     }, []);
-    function pause() {
+    function pause(keepMic = false) {
       const s = active.current;
       if (!s) return;
+      s.speaker?.stop();
+      if (keepMic !== true) {
+        stopMic(s);
+        setPhase('');
+      }
       s.epoch++;
       s.voice?.stop();
       s.voice = null;
@@ -922,7 +1015,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         show({ ...s.frame, message: text?.length > 160 ? '请精简到 160 字以内。' : message });
       });
     }
-    async function step(which, shortcut) {
+    async function step(which, shortcut, mic) {
       if (document.hidden) return;
       const opening = which === 'open' || which === 'mac';
       if (opening) {
@@ -931,7 +1024,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         fresh.timer = setTimeout(() => close('已到五分钟上限。'), 300000);
       }
       const s = active.current;
-      if (!s || s.busy || s.voice || (which === 'plan' && !consent)) return;
+      if (!s || s.busy || s.voice || (mic && mic !== s.mic) ||
+          (which === 'plan' && !consent && !mic)) return;
       if (which === 'run' && (!s.token || s.token !== ui.token)) return;
       const epoch = ++s.epoch;
       const current = () => active.current === s && epoch === s.epoch && !document.hidden;
@@ -957,6 +1051,11 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           which === 'open' ? '正在打开独立浏览器…' :
           which === 'plan' ? 'DeepSeek 正在查看当前状态…' : '正在核对状态和目标…' });
         if (s.paused) await s.paused;
+        if (mic) {
+          const fresh = await call('view');
+          if (!current()) return;
+          s.frame = fresh;
+        }
         let next = planning
           ? await call(which + '-' + s.frame.frame + ' ' + s.goal, which === 'plan' ? s.frame.png : undefined)
           : await call(which === 'run' ? 'run-' + token : which);
@@ -965,6 +1064,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           s.frame = next;
           if (!next.more) {
             const label = next.nativeView ? '控件状态' : '画面';
+            if (which === 'run') s.speaker?.say(next.message ? '请检查当前状态。' : '操作已执行。');
             show({ ...next, message: next.message || (which === 'run' ? '已执行，' + label + '已更新。' : '已读取当前' + label + '。') });
             return;
           }
@@ -974,6 +1074,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         if (!current()) return;
         if (next.done) {
           show({ ...s.frame, message: next.message });
+          s.speaker?.say(next.message?.startsWith('DeepSeek ·') ? '规划结束，请查看结果。' : '请查看提示。');
           return;
         }
         if (!next.token || !next.review) throw Error('missing review');
@@ -989,7 +1090,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }
     }
     const locked = ui.busy || !!ui.review;
-    const idle = !locked && !listening;
+    const idle = !locked && !listening && !phase;
     const marker = ui.review;
     return h('div', { className: 'sdk-content' },
       h('header', null, h(Icon, { size: 30 }), h('strong', null, '通用操作'),
@@ -1018,10 +1119,14 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       ui.frame && h('div', { className: 'sdk-watch' },
         h('div', { className: 'sdk-row' },
           locked && button('打断并改口', pause),
-          listening ? button('取消语音', pause) : button(locked ? '打断并说话' : '语音输入', speak),
+          phase ? button('关闭连续语音', () => pause()) :
+            listening ? button('取消语音', pause) : button(locked ? '打断并说话' : '语音输入', speak),
           listening === '正在听' && button('说完了', () => active.current?.voice?.recognize()),
           listening && h('small', null, listening),
           idle && button(ui.nativeView ? '刷新控件' : '刷新画面', () => step('view'))),
+        phase && h('div', { className: 'sdk-message' },
+          h('strong', null, '连续语音 · ' + phase),
+          h('div', null, '说“请帮我…”提出新目标。开口即打断，执行仍需点击确认。说“停止”结束。')),
         h('label', null, '操作指令', h('input', { value: goal, disabled: !idle, maxLength: 160,
           placeholder: '说出目标，或输入本地指令',
           onChange: e => { edit(e.target.value); allow(false); } })),
@@ -1034,7 +1139,12 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           h('input', { type: 'checkbox', checked: consent, disabled: !goal.trim(), onChange: e => allow(e.target.checked) }),
           ui.nativeView ? '同意将本次目标、控件名称和状态、操作记录发给 DeepSeek' :
             '同意将本次目标、逐步截图、控件和操作记录发给 DeepSeek'),
-        idle && button('DeepSeek 规划', () => step('plan'), true, !goal.trim() || !consent)),
+        idle && button('DeepSeek 规划', () => step('plan'), true, !goal.trim() || !consent),
+        idle && h('details', null, h('summary', null, '连续语音操作 · 60 秒'),
+          h('p', null, '麦克风在本机转写，建议戴耳机。上下滚动、暂停和停止在本机处理。以“请帮我”开头会自动发送目标、' +
+            (ui.nativeView ? '控件名称和状态' : '逐步截图和控件') +
+            '及操作记录给 DeepSeek，可能计费。最多 6 段语音、3 个模型目标。每步须点击确认，本机播报结果提示。'),
+          button('同意并开启连续语音', startMic, true))),
       h('div', { className: 'sdk-row' },
         (ui.busy || ui.frame) && button('结束操作', () => close('已结束操作。')),
         button('返回窗口定位', back)),
@@ -2229,5 +2339,5 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }),
     }, Body)));
   }
-  return { tourCommand, browseTour, localSpeaker, speechGate, spokenIntent, createDialogue, dictate, pcm16, createArchiveRun, readChoice, createReview, readLabPoint, verified, createObserver, changed, inject: ['slots', 'sidebarRightTabs', 'remote', 'remote.commands'], apply };
+  return { operatorMic, operatorIntent, tourCommand, browseTour, localSpeaker, speechGate, spokenIntent, createDialogue, dictate, pcm16, createArchiveRun, readChoice, createReview, readLabPoint, verified, createObserver, changed, inject: ['slots', 'sidebarRightTabs', 'remote', 'remote.commands'], apply };
 } });

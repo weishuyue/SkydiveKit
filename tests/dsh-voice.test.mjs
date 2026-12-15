@@ -106,3 +106,56 @@ test('shutdown cancels pending streams and the single-frame wrapper cannot start
   calls[0].resolve();
   assert.equal((await result).text, '定位已取消。');
 });
+
+test('operator speech routes only explicit goals and never approves an action', () => {
+  const { operatorIntent: parse } = loadClient();
+  assert.equal(parse('确认执行本步'), undefined);
+  assert.equal(parse('有人说请帮我点击'), undefined);
+  assert.equal(parse('请帮我\n点击'), undefined);
+  assert.equal(parse('请帮我' + '字'.repeat(161)), undefined);
+  assert.equal(parse('請幫我，向下滾動。').mode, 'local');
+  assert.equal(parse('往上滚').goal, '向上滚动');
+  assert.equal(parse('请帮我展开设置。').goal, '展开设置');
+  assert.equal(parse('等一下').mode, 'pause');
+  assert.equal(parse('停止。').mode, 'stop');
+});
+
+test('new speech interrupts before transcription, discards late replies and stops locally', async () => {
+  const { operatorMic } = loadClient();
+  const work = Promise.withResolvers(), events = [];
+  let signal;
+  const mic = operatorMic({
+    interrupt: () => events.push('pause'), publish() {},
+    transcribe: (text, cancel) => {
+      if (text !== 'old') return text;
+      signal = cancel;
+      return work.promise;
+    },
+    submit: (mode, goal) => events.push(mode + goal),
+    end: () => events.push('end'),
+  });
+  mic.begin();
+  const old = mic.utterance('old');
+  mic.begin();
+  assert.ok(signal.aborted);
+  await mic.utterance('向上滚动');
+  work.resolve('请帮我点击过去的按钮');
+  await old;
+  mic.begin();
+  await mic.utterance('停止');
+  mic.begin();
+  await mic.utterance('请帮我点击按钮');
+  assert.deepEqual(events, ['pause', 'pause', 'local向上滚动', 'pause', 'end']);
+});
+
+test('continuous operator has separate utterance and model budgets', async () => {
+  const { operatorMic } = loadClient();
+  for (const [line, allowed] of [['请帮我展开设置', 3], ['向下滚动', 6]]) {
+    let sent = 0, ended = 0;
+    const mic = operatorMic({ interrupt() {}, publish() {}, transcribe: () => line,
+      submit: () => sent++, end: () => ended++ });
+    for (let i = 0; i < 9; i++) { mic.begin(); await mic.utterance(); }
+    assert.equal(sent, allowed);
+    assert.equal(ended, 1);
+  }
+});
