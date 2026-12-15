@@ -13,7 +13,7 @@ export async function exercisePanel(url, live, fixture) {
   // Optional native-picker test targets only a uniquely named page inside
   // this new headless browser. Never select a monitor or an OS window.
   const nativeTab = process.argv.includes('--tab');
-  if (nativeTab && live) throw new Error('Run the native tab test without a model.');
+  const code = String(100000 + Math.floor(Math.random() * 900000));
   const title = 'SkydiveKit-' + randomUUID();
   const browser = await chromium.launch({ env, executablePath: process.env.CHROME_PATH || undefined,
     args: nativeTab ? ['--auto-select-tab-capture-source-by-title=' + title] : [] });
@@ -26,7 +26,11 @@ export async function exercisePanel(url, live, fixture) {
     const png = await readFile(new URL('../src-tauri/tests/fixtures/' + imagePath, import.meta.url), 'base64');
     if (nativeTab) {
       const source = await page.context().newPage();
-      await source.setContent('<title>' + title + '</title><body style="background:rgb(15,145,95)">Synthetic tab</body>');
+      await source.setContent(`<title>${title}</title>
+        <style>body{margin:0;background:rgb(15,145,95);display:grid;place-items:center;height:100vh}
+        main{background:white;padding:60px 90px;border-radius:25px;color:#143543;text-align:center;font:36px system-ui}
+        strong{display:block;font: bold 96px monospace;letter-spacing:8px;margin-top:24px}</style>
+        <main>SkydiveKit · 测试编号<strong>${code}</strong></main>`);
       await source.waitForFunction(expected => document.title === expected, title);
       await page.bringToFront();
     } else await page.addInitScript(data => {
@@ -108,17 +112,31 @@ export async function exercisePanel(url, live, fixture) {
       if (await alert.isVisible()) throw new Error(await alert.innerText());
       const track = await panel.locator('video').evaluateHandle(v => v.srcObject.getVideoTracks()[0]);
       assert.equal(await track.evaluate(t => t.getSettings().displaySurface), 'browser');
+      await page.waitForFunction(() => {
+        const video = document.querySelector('.sdk-pane video');
+        if (!video || video.readyState < 2) return false;
+        const c = document.createElement('canvas').getContext('2d');
+        c.drawImage(video, 0, 0, 80, 80, 0, 0, 1, 1);
+        return Math.abs(c.getImageData(0, 0, 1, 1).data[1] - 145) < 10;
+      });
       await freeze.click();
       await panel.locator('img').waitFor();
       assert.equal(await track.evaluate(t => t.readyState), 'ended');
       const rgb = await panel.locator('img').evaluate(async img => {
         await img.decode();
         const c = document.createElement('canvas').getContext('2d');
-        c.drawImage(img, 0, 0, 1, 1);
+        c.drawImage(img, 0, 0, 80, 80, 0, 0, 1, 1);
         return Array.from(c.getImageData(0, 0, 1, 1).data.slice(0, 3));
       });
       assert.ok(rgb.every((v, i) => Math.abs(v - [15, 145, 95][i]) < 10), 'unexpected test tab pixels ' + rgb);
       console.log('Passed native Chrome tab capture, color verification and track disposal.');
+      if (live) {
+        await panel.getByRole('textbox').fill('画面中央的六位测试编号是多少？仅回答六个数字。');
+        await button('发送这一帧并提问').click();
+        await panel.getByText('读屏结果「' + code + '」', { exact: true }).waitFor({ timeout: 35000 });
+        console.log('DeepSeek read the random six digits from real Chrome tab capture.');
+        if (process.argv.includes('--preview')) await panel.screenshot({ path: '.local/dsh-tab18.png' });
+      }
       return;
     }
     assert.equal(await page.evaluate(() => window.testCapture.requests.length), 0);

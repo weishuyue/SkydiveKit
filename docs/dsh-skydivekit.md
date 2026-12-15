@@ -19,6 +19,18 @@ node tests/dsh-smoke.mjs --packed --ui --mac --external --mic
 node tests/dsh-smoke.mjs --packed --ui --mac --external --mic --live --preview
 ```
 
+### Chrome 实测
+
+- [真实标签页截图](results/dsh-tab18.png)使用独立 Chrome 的原生共享功能。测试每次创建随机标题的标签页，生成六位数并显示在中央。核实共享类型、背景色和轨道停止状态后，将该帧和问题发送给 DeepSeek。提问不含答案。实测读出 447385，与当轮随机值一致。一次试跑在 Chrome 共享选择阶段超时，重新运行通过。
+- [可见窗口中的三步任务](results/dsh-visible18.png)使用独立 Chrome 和离线测试页面。DeepSeek 依次提议展开、填写“青松”、生成预览并核对结果。含测试脚本确认共 4644 ms。另用本地驱动在 Python 中文教程原站滚动后点击章节链接，核实目标路径。原站测试没有调用模型。
+- 最终回归再次验证跨进程语音，第二条指令播放至模型报告完成共 9073 ms。仍出现同音误识别，建议逐步核对。
+
+```sh
+node tests/dsh-smoke.mjs --packed --ui --tab --live --preview
+node tests/dsh-smoke.mjs --packed --ui --control --visible --live --preview
+node tests/dsh-control-probe.mjs --public
+```
+
 ## v0.17.1 跨进程操作 · 2026 年 12 月 16 日
 
 [DeepSeek 运行结果](results/dsh-mac-external.png) · [独立测试应用](../tests/fixtures/mac-window.swift) · [界面测试](../tests/dsh-mac-ui.mjs)
