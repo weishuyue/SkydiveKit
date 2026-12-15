@@ -110,6 +110,33 @@ async function browserFixture(tabs = false, windows = false) {
       }));
     const bounds = await area(page);
     return {
+      async checkCapture(url) {
+        assert.ok(windows);
+        const { nativeImage } = require("electron");
+        assert.ok(fixtureActive(owner, active === page ? "Chrome" : second));
+        const rect = await area(active);
+        const image = nativeImage.createFromDataURL(url);
+        const size = image.getSize();
+        assert.ok(size.width > 0 && size.height > 0);
+        // Compare only test-page background patches. Never log pixels or titles.
+        const expected = active === page ? [23, 56, 87] : [35, 71, 50];
+        const pixels = image.toBitmap();
+        let hits = 0;
+        for (const dx of [0.2, 0.4, 0.6, 0.8]) {
+          for (const dy of [0.35, 0.65, 0.8]) {
+            const x = Math.round(
+              ((rect.x + rect.width * dx) * size.width) / rect.monitorWidth,
+            );
+            const y = Math.round(
+              ((rect.y + rect.height * dy) * size.height) / rect.monitorHeight,
+            );
+            const i = 4 * (y * size.width + x);
+            if (expected.every((v, k) => Math.abs(v - pixels[i + 2 - k]) < 12))
+              hits++;
+          }
+        }
+        assert.ok(hits >= 8, "Test window absent from native capture");
+      },
       async frame() {
         assert.equal(active.url(), "about:blank");
         assert.equal(

@@ -24,6 +24,8 @@ const windows = process.argv.includes('--windows');
 if (windows && (!cross || tabs)) throw Error('Use --windows with --cross-app without --tabs.');
 if (tabs && !cross) throw Error('Use --tabs with --cross-app.');
 const replay = process.argv.includes('--replay');
+const nativeScreen = process.argv.includes('--native-screen');
+if (nativeScreen && !(windows && replay && !process.argv.includes('--live'))) throw Error('--native-screen is offline only. Use --windows --cross-app --replay.');
 const changes = process.argv.includes('--changes');
 const transient = process.argv.includes('--transient');
 if (transient && !changes) throw Error('Use --transient with --changes.');
@@ -107,7 +109,7 @@ try {
     await symlink(join(root, 'desktop/node_modules'), join(dir, 'node_modules'));
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
     const entry = calculator || changes ? 'desktop/scripts/check-mac-app.js' : 'tests/dsh-desktop-live.cjs';
-    const flags = [...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : []];
+    const flags = [...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
     const prepare = 'process.argv.push(...' + JSON.stringify(flags) + ');' + (cross ? 'Object.assign(process.env,' + JSON.stringify({
       SKYDIVEKIT_TEST_PLAYWRIGHT: createRequire(import.meta.url).resolve('playwright'),
       CHROME_PATH: process.env.CHROME_PATH,

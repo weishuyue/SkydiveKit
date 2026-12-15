@@ -1,5 +1,5 @@
-// Exercise the full voice bar and /usr/bin/open. Only synthetic canvas frames
-// and generated speech can enter this test. Calculator must not already be open.
+// Exercise the full voice bar and /usr/bin/open with synthetic speech. Live
+// requests use only test canvas frames. Native screen checks run offline.
 const { app, BrowserWindow, systemPreferences, ipcMain } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -66,6 +66,17 @@ let finished = Promise.withResolvers();
 const cross = process.argv.includes("--cross-app");
 const tabs = process.argv.includes("--tabs");
 const windows = process.argv.includes("--windows");
+const nativeScreen = process.argv.includes("--native-screen");
+if (nativeScreen) {
+  assert.ok(
+    replay && windows && cross && !changes && !process.argv.includes("--live"),
+  );
+  const offline = () => {
+    throw Error("Native capture must stay offline");
+  };
+  global.fetch = offline;
+  require("../app/dsh").post = offline;
+}
 let browser,
   scrolled = false,
   stage = "launch";
@@ -76,6 +87,7 @@ function progress(event) {
 }
 const expectedCalls = changes ? (delayed ? 2 : 1) : live ? (cross ? 5 : 2) : 0;
 async function paintBrowser() {
+  if (nativeScreen) return;
   await run("drawPage(" + JSON.stringify(await browser.frame()) + ")");
   await wait(260);
 }
@@ -222,7 +234,7 @@ provider.DeepSeek = class extends DeepSeek {
             action,
             (async () => {
               await until(front);
-              await run('paintState("Calculator")');
+              if (!nativeScreen) await run('paintState("Calculator")');
             })(),
           ]);
           opened = calculator();
@@ -288,13 +300,21 @@ provider.DeepSeek = class extends DeepSeek {
         if (calls === 2 && !changes)
           console.log("Review frame", body.messages.at(-2).content);
         const image = body.messages.at(-1).content.at(-1).image_url.url;
-        // Match the exact encoded canvas, never a screen or a window thumbnail.
-        const matches = await run(
-          'frameCanvas.toDataURL("image/jpeg",0.78) === ' +
-            JSON.stringify(image) +
-            " && display===testStream && video.srcObject===testStream",
-        );
-        assert.ok(matches, "Unexpected capture source");
+        if (nativeScreen) {
+          assert.ok(replay);
+          if (stage === "windows") {
+            await browser.checkCapture(image);
+            progress("verified-screen-" + calls);
+          }
+        } else {
+          // Match the exact encoded canvas, never a screen or a window thumbnail.
+          const matches = await run(
+            'frameCanvas.toDataURL("image/jpeg",0.78) === ' +
+              JSON.stringify(image) +
+              " && display===testStream && video.srcObject===testStream",
+          );
+          assert.ok(matches, "Unexpected capture source");
+        }
         if (replay) {
           const old = stage === "pending";
           if (old) {
@@ -404,10 +424,13 @@ async function runCheck() {
   progress("configured");
   const prompt = live ? "请帮我启动苹果系统自带的计算器应用。" : "打开计算器。";
 
-  await run("(" + setup.toString() + ")()");
+  await run("(" + setup.toString() + ")(" + nativeScreen + ")");
   await run("beginVoice()");
   assert.ok(
-    await run("voice && context?.state==='running' && display===testStream"),
+    await run(
+      "voice && context?.state==='running' && display?.active && video.srcObject===display && " +
+        (nativeScreen ? "!window.testStream" : "display===testStream"),
+    ),
   );
   async function play(phrase) {
     progress("speech");
@@ -505,7 +528,7 @@ async function runCheck() {
     await browser.verifyBackground();
     if (live) {
       stage = "follow";
-      await run('paintState("Mac desktop")');
+      if (!nativeScreen) await run('paintState("Mac desktop")');
       await wait(300);
       const answer = await ask("刚才我让你打开了哪个应用？");
       assert.match(answer, /计算器|計算機|計算器|calculator/i);
@@ -559,7 +582,7 @@ async function runCheck() {
     replay ? "replayed responses." : "API calls.",
   );
 }
-function setup() {
+function setup(nativeScreen) {
   const canvas = document.createElement("canvas");
   canvas.width = 800;
   canvas.height = 480;
@@ -608,8 +631,10 @@ function setup() {
     c.fill();
   };
   paintState("Mac desktop");
-  window.testStream = canvas.captureStream(24);
-  navigator.mediaDevices.getDisplayMedia = async () => testStream;
+  if (!nativeScreen) {
+    window.testStream = canvas.captureStream(24);
+    navigator.mediaDevices.getDisplayMedia = async () => testStream;
+  }
   const source = new AudioContext({ sampleRate: 16000 });
   const dest = source.createMediaStreamDestination();
   navigator.mediaDevices.getUserMedia = async () => dest.stream;
