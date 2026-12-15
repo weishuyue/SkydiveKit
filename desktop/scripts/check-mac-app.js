@@ -1,0 +1,235 @@
+// Exercise the full voice bar and /usr/bin/open. Only synthetic canvas frames
+// and generated speech can enter this test. Calculator must not already be open.
+const { app, BrowserWindow, systemPreferences, ipcMain } = require("electron");
+const fs = require("node:fs");
+const path = require("node:path");
+const { tmpdir } = require("node:os");
+const { execFileSync, spawnSync } = require("node:child_process");
+const { setTimeout: wait } = require("node:timers/promises");
+const assert = require("node:assert/strict");
+const speech = require("./synthetic-speech");
+const { DeepSeek } = require("../app/vercel");
+const live = process.argv.includes("--live");
+const key = live && process.env.DEEPSEEK_API_KEY;
+delete process.env.DEEPSEEK_API_KEY;
+const system = { env: { PATH: "/usr/bin:/bin", HOME: process.env.HOME } };
+const calculator = () => {
+  const pid = spawnSync("/usr/bin/pgrep", ["-x", "Calculator"], system);
+  return pid.status === 1 ? "" : pid.stdout.toString().trim();
+};
+const front = () =>
+  execFileSync(
+    "/usr/bin/osascript",
+    [
+      "-l",
+      "JavaScript",
+      "-e",
+      'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier.js === "com.apple.calculator"',
+    ],
+    system,
+  )
+    .toString()
+    .trim() === "true";
+const dir = fs.mkdtempSync(path.join(tmpdir(), "sky-mac-"));
+app.setPath("userData", dir);
+fs.writeFileSync(
+  path.join(dir, "preferences.json"),
+  JSON.stringify({
+    provider: "deepseek",
+    language: "zh-Hans",
+    onboarded: true,
+    autoListen: false,
+  }),
+);
+process.env.DEEPSEEK_API_KEY = key || "offline-fixture";
+const provider = require("../app/vercel");
+const finished = Promise.withResolvers();
+let count = 0,
+  calls = 0,
+  blocks = 0,
+  opened,
+  bar;
+const run = (code) => bar.webContents.executeJavaScript(code);
+const until = async (test) => {
+  for (let i = 0; i < 120; i++) {
+    if (await test()) return;
+    await wait(50);
+  }
+  throw Error("Timeout waiting for Mac state.");
+};
+provider.DeepSeek = class extends DeepSeek {
+  constructor(secret, callbacks) {
+    super(
+      secret,
+      {
+        ...callbacks,
+        async act(steps, local) {
+          assert.equal(!!local, !live);
+          assert.equal(count++, 0);
+          assert.equal(steps.length, 1);
+          assert.equal(steps[0].action, "open");
+          assert.equal(steps[0].text, "calculator");
+          assert.equal(calculator(), "");
+          const action = callbacks.act(steps, local);
+          const [result] = await Promise.all([
+            action,
+            (async () => {
+              await until(front);
+              await run('paintState("Calculator")');
+            })(),
+          ]);
+          opened = calculator();
+          assert.match(opened, /^\d+$/);
+          console.log("Verified Calculator became frontmost.");
+          await wait(220);
+          return result;
+        },
+        done(message) {
+          callbacks.done(message);
+          finished.resolve();
+        },
+        error(message) {
+          callbacks.error(message);
+          finished.reject(Error(message));
+        },
+      },
+      async (url, options) => {
+        if (!calls)
+          console.log(
+            "Speech",
+            JSON.parse(options.body).messages.at(-1).content[0].text,
+          );
+        assert.ok(live && key && ++calls <= 2);
+        assert.equal(url, DeepSeek.endpoint);
+        const body = JSON.parse(options.body);
+        if (calls === 2)
+          console.log("Review frame", body.messages.at(-2).content);
+        const image = body.messages.at(-1).content.at(-1).image_url.url;
+        // Match the exact encoded canvas, never a screen or a window thumbnail.
+        const matches = await run(
+          'frameCanvas.toDataURL("image/jpeg",0.78) === ' +
+            JSON.stringify(image) +
+            " && display===testStream && video.srcObject===testStream",
+        );
+        assert.ok(matches, "Unexpected capture source");
+        return fetch(url, options);
+      },
+    );
+  }
+};
+require("../app/main");
+ipcMain.on("audio", () => blocks++);
+async function runCheck() {
+  assert.equal(process.platform, "darwin");
+  if (live) assert.ok(key, "Set DEEPSEEK_API_KEY for --live");
+  assert.equal(calculator(), "", "Quit Calculator before testing.");
+  assert.equal(systemPreferences.getMediaAccessStatus("microphone"), "granted");
+  await until(
+    () =>
+      (bar = BrowserWindow.getAllWindows().find(
+        (w) => w.isVisible() && w.webContents.getURL().endsWith("bar.html"),
+      )),
+  );
+  await until(() => run("!!prefs?.onboarded"));
+  const prompt = live ? "请帮我启动苹果系统自带的计算器应用。" : "打开计算器。";
+  const pcm = speech(16000, prompt, "Tingting");
+  await run('window.sourceAudio="' + pcm.toString("base64") + '"');
+  await run("(" + setup.toString() + ")()");
+  await run("beginVoice()");
+  assert.ok(
+    await run("voice && context?.state==='running' && display===testStream"),
+  );
+  await run("playTest()");
+  await Promise.race([
+    finished.promise,
+    wait(45000, null, { ref: false }).then(() => {
+      throw Error("No completion");
+    }),
+  ]);
+  assert.ok(blocks > 20);
+  assert.equal(count, 1);
+  assert.equal(calls, live ? 2 : 0);
+  assert.ok(front());
+  await run('$("stop").click()');
+  await until(() => run("!voice && !stream && !context && !display"));
+  console.log("Voice bar stopped.", blocks, "PCM blocks,", calls, "API calls.");
+}
+function setup() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 800;
+  canvas.height = 480;
+  const c = canvas.getContext("2d");
+  window.paintState = (label) => {
+    c.fillStyle = "#103460";
+    c.fillRect(0, 0, 800, 480);
+    c.fillStyle = "white";
+    c.font = "32px sans-serif";
+    if (label === "Calculator") {
+      c.fillStyle = "#41454A";
+      c.fillRect(260, 15, 280, 452);
+      c.fillStyle = "white";
+      c.fillText(label, 280, 65);
+      c.fillText("0", 480, 120);
+      [..."789÷456×123−0.=+"].forEach((d, i) => {
+        const x = 273 + (i % 4) * 65,
+          y = 146 + Math.floor(i / 4) * 78;
+        c.fillStyle = i % 4 === 3 ? "orange" : "#76797C";
+        c.fillRect(x, y, 60, 70);
+        c.fillStyle = "white";
+        c.fillText(d, x + 19, y + 46);
+      });
+    } else c.fillText(label, 50, 230);
+  };
+  paintState("Mac desktop");
+  window.testStream = canvas.captureStream(24);
+  navigator.mediaDevices.getDisplayMedia = async () => testStream;
+  const source = new AudioContext({ sampleRate: 16000 });
+  const dest = source.createMediaStreamDestination();
+  navigator.mediaDevices.getUserMedia = async () => dest.stream;
+  window.playTest = async () => {
+    await source.resume();
+    const pcm = new Int16Array(
+      Uint8Array.from(atob(sourceAudio), (s) => s.charCodeAt(0)).buffer,
+    );
+    const data = source.createBuffer(1, pcm.length, 16000);
+    data.copyToChannel(
+      Float32Array.from(pcm, (v) => v / 32768),
+      0,
+    );
+    const track = source.createBufferSource();
+    track.buffer = data;
+    track.connect(dest);
+    track.start(source.currentTime + 0.25);
+  };
+}
+app
+  .whenReady()
+  .then(runCheck)
+  .then(
+    () => finish(0),
+    (err) => {
+      console.error(err.message);
+      finish(1);
+    },
+  );
+function finish(code) {
+  if (opened && calculator() === opened && front()) {
+    execFileSync(
+      "/usr/bin/osascript",
+      [
+        "-l",
+        "JavaScript",
+        "-e",
+        'ObjC.import("AppKit"); $.NSRunningApplication.runningApplicationWithProcessIdentifier(' +
+          opened +
+          ").terminate",
+      ],
+      system,
+    );
+  }
+  app.once("will-quit", () => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    app.exit(code);
+  });
+  app.quit();
+}

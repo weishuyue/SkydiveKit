@@ -23,7 +23,7 @@ for line in sys.stdin:
         language = request["language"]
         segments, _ = model.transcribe(samples, language=None if language == "auto" else language,
                                        condition_on_previous_text=False, beam_size=3,
-                                       initial_prompt="普通话，简体中文。" if language == "zh" else None)
+                                       initial_prompt="普通话，简体中文。桌面、窗口、计算器、浏览器、滚动条。" if language == "zh" else None)
         text = "".join(s.text for s in segments if s.no_speech_prob < 0.65).strip()
         print(json.dumps({"id": request["id"], "text": text}), flush=True)
     except Exception:

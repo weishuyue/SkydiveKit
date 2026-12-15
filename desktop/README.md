@@ -26,3 +26,5 @@ npm run smoke
 语音识别使用本地 faster-whisper。用 `SKYDIVEKIT_VOICE_PYTHON` 指向安装好 faster-whisper 和 numpy 的 Python，默认也会查找项目的本地环境及 /opt/anaconda3。提前缓存 tiny 模型或用 `SKYDIVEKIT_WHISPER_MODEL` 指定本机模型目录。识别进程离线运行，不会上传音频。也可在独立启动时设置 `OPENSKY_WHISPER_PORT` 使用已有的 Whisper 服务。
 
 在空闲 Mac 上运行 `node scripts/start.js scripts/check-mac-voice.js` 会移动指针，在两个临时窗口依次播放合成语音数据，检查前台滚动与后台位置。标准滚动条已实测。没有可写滚动条的控件仍依赖系统滚轮事件，部分控件可能不响应。
+
+运行 `node scripts/start.js scripts/check-mac-app.js` 测试浮动栏、AudioWorklet、本地语音识别、系统计算器启动与停止。测试前需退出计算器。添加 `--live` 和 `DEEPSEEK_API_KEY` 后会改用自然语言长句，最多调用两次 DeepSeek。测试程序只允许启动一次计算器，检查系统前台应用标识，根据结果绘制供模型复查的示意图。不会发送桌面截图或使用真人麦克风。
