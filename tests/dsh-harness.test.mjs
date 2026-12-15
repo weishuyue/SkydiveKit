@@ -107,11 +107,28 @@ test('late inference and a second concurrent plan cannot bring back a paused tas
   assert.equal((await send('plan-' + frame + ' 重复', images)).kind, 'error');
   await ok('pause');
   assert.ok(signal.aborted);
+  const replacement = await ok('local-' + frame + ' 点击 更多');
   pending.resolve(click);
   assert.equal((await result).kind, 'error');
   assert.deepEqual(state.events, []);
   assert.equal(state.observations.length, 1);
-  assert.ok((await ok('local-' + frame + ' 点击 更多')).token);
+  await ok('run-' + replacement.token);
+  assert.deepEqual(state.events, [click]);
+});
+
+test('pause keeps the driver locked until a pending verification settles', async () => {
+  const { ok, send, driver, state } = rig();
+  const { frame } = await ok('open');
+  const entered = Promise.withResolvers(), pending = Promise.withResolvers();
+  driver.verify = () => { entered.resolve(); return pending.promise; };
+  const result = send('plan-' + frame + ' 操作', images);
+  await entered.promise;
+  await ok('pause');
+  assert.equal((await send('view')).kind, 'error');
+  pending.resolve();
+  assert.equal((await result).kind, 'error');
+  assert.ok((await ok('view')).frame);
+  assert.equal(state.observations.length, 0);
 });
 
 test('an unchanged frame halts planning instead of repeating a click', async () => {

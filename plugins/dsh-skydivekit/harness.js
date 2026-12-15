@@ -70,6 +70,9 @@ export function createHarness({ open = openControl, native = openMac, browser = 
     }
     if (cmd === 'pause') {
       run.pending?.abort();
+      // A provider may ignore abort. Release only a planner that has no
+      // driver operation in flight. Its late reply cannot touch the next task.
+      if (run.planning === run.pending) run.pending = run.planning = null;
       run.task = run.ticket = null;
       return ok({ paused: true });
     }
@@ -124,12 +127,14 @@ export function createHarness({ open = openControl, native = openMac, browser = 
       const view = run.frame.view;
       await run.driver.verify();
       check();
+      if (model) run.planning = controller;
       const action = model ? await plan(llm, img, {
         goal: task.goal, executed: [...task.history], movesLeft: limit - task.history.length,
         controls: view.controls, scrollUp: view.up, scrollDown: view.down,
       }, cancel) : localAction(task.goal, view);
       check();
       if (model) {
+        run.planning = null;
         await run.driver.verify();
         check();
       }
@@ -143,6 +148,7 @@ export function createHarness({ open = openControl, native = openMac, browser = 
       run.ticket = { action, description, token: randomUUID(), until: now() + 30000 };
       return ok({ review: description, token: run.ticket.token });
     } catch (error) {
+      if (run.pending !== controller) return stale();
       run.ticket = run.task = null;
       if (starting) await dispose(run);
       if (error instanceof MacError) return fail(error.message);
@@ -152,7 +158,8 @@ export function createHarness({ open = openControl, native = openMac, browser = 
       }
       return fail('操作已中断、画面有变化或请求失败。请刷新后检查，已执行的操作不会撤销。');
     } finally {
-      run.pending = null;
+      if (run.pending === controller) run.pending = null;
+      if (run.planning === controller) run.planning = null;
     }
   }
   return { execute, dispose };
