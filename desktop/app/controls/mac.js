@@ -39,6 +39,7 @@ function createAdapter(lib) {
   const bind = (prototype) => lib.func(prototype);
   const trusted = bind("bool AXIsProcessTrusted(void)");
   const system = bind("void *AXUIElementCreateSystemWide(void)");
+  const application = bind("void *AXUIElementCreateApplication(int)");
   const getPid = bind("int AXUIElementGetPid(void *, _Out_ int *)");
   const timeout = bind("int AXUIElementSetMessagingTimeout(void *, float)");
   const attribute = bind(
@@ -122,7 +123,7 @@ function createAdapter(lib) {
     saved = undefined;
   }
 
-  function run(target, press, signal) {
+  function run(target, press, signal, frontPid) {
     const reading = target === null;
     const fail = reading ? null : false;
     const previousSnapshot = saved;
@@ -167,8 +168,23 @@ function createAdapter(lib) {
       if (!trusted()) return fail;
       const desktop = own(system());
       function focus() {
-        const app = copy(attribute, desktop, key("AXFocusedApplication"));
+        check();
+        const out = [null];
+        const status = attribute(desktop, key("AXFocusedApplication"), out);
+        // kAXErrorNoValue is possible with a focused Chrome window.
+        // Never substitute on a denial, timeout or mismatched process.
+        if (
+          status &&
+          (status !== -25212 ||
+            !Number.isInteger(frontPid) ||
+            frontPid <= 0 ||
+            frontPid > 0x7fffffff ||
+            frontPid === process.pid)
+        )
+          return null;
+        const app = own(status ? application(frontPid) : out[0]);
         const owner = pid(app);
+        if ((status || frontPid > 0) && owner !== frontPid) return null;
         // Setting a timeout on the system-wide object changes the entire
         // process. Limit individual application/element calls instead.
         if (owner <= 0 || owner === process.pid || timeout(app, 0.04))
@@ -357,11 +373,13 @@ function createAdapter(lib) {
     }
   }
   return {
-    snapshot: ({ signal } = {}) => run(null, false, signal),
-    focused: ({ window, signal }) =>
-      run({ window, windowOnly: true }, false, signal),
-    matches: (target) => run(target ?? {}, false, target?.signal),
-    press: (target) => run(target ?? {}, true, target?.signal),
+    snapshot: ({ signal, frontPid } = {}) => run(null, false, signal, frontPid),
+    focused: ({ window, signal, frontPid }) =>
+      run({ window, windowOnly: true }, false, signal, frontPid),
+    matches: (target) =>
+      run(target ?? {}, false, target?.signal, target?.frontPid),
+    press: (target) =>
+      run(target ?? {}, true, target?.signal, target?.frontPid),
     dispose,
   };
 }

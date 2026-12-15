@@ -73,6 +73,10 @@ function fixture(t) {
     },
     AXIsProcessTrusted: () => state.trusted,
     AXUIElementCreateSystemWide: () => retain(desktop),
+    AXUIElementCreateApplication(id) {
+      state.created = id;
+      return retain(app);
+    },
     AXUIElementSetMessagingTimeout: (el, seconds) =>
       +(el === desktop || seconds > 0.04),
     AXUIElementGetPid(el, out) {
@@ -81,6 +85,7 @@ function fixture(t) {
     },
     AXUIElementCopyAttributeValue(el, key, out) {
       state.onFocus?.();
+      if (state.focusError) return state.focusError;
       return put(out, el[key]);
     },
     AXUIElementCopyMultipleAttributeValues(el, keys, _, out) {
@@ -268,6 +273,34 @@ test("macOS limits traversal and never presses non-buttons", (t) => {
     256,
   );
   assert.equal(ax.matches(request), true);
+  assert.equal(ax.press(request), false);
+  assert.deepEqual(ax.performed, []);
+});
+
+test("macOS accepts a locally verified front PID only when AX returns no value", (t) => {
+  const ax = fixture(t);
+  const frontPid = ax.app.pid;
+  assert.equal(ax.snapshot({ frontPid: frontPid + 1 }), null);
+  for (const error of [-25204, -25205, -25211]) {
+    ax.focusError = error;
+    assert.equal(ax.snapshot({ frontPid }), null);
+  }
+  ax.focusError = -25212;
+  for (const invalid of [undefined, process.pid, 0, -1, "15", 2 ** 32]) {
+    assert.equal(ax.snapshot({ frontPid: invalid }), null);
+  }
+  assert.equal(ax.created, undefined);
+  assert.equal(ax.snapshot({ frontPid: frontPid + 1 }), null);
+  const { window, controls } = ax.snapshot({ frontPid });
+  assert.equal(ax.created, frontPid);
+  const request = { window, control: controls[0], frontPid };
+  assert.equal(ax.matches(request), true);
+  assert.equal(ax.focused({ window, frontPid }), true);
+  ax.app.AXFrontmost = false;
+  assert.equal(ax.matches(request), false);
+  assert.equal(ax.press(request), false);
+  ax.app.AXFrontmost = true;
+  ax.app.AXFocusedWindow = { ...ax.win };
   assert.equal(ax.press(request), false);
   assert.deepEqual(ax.performed, []);
 });

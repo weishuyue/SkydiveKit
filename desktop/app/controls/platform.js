@@ -1,6 +1,25 @@
 const { Worker } = require("node:worker_threads");
 
+// Ask AppKit on Electron's main thread. Pass only a candidate process ID
+// to the worker. AX must independently confirm the foreground window.
+function workspaceReader() {
+  try {
+    const objc = require("koffi").load("/usr/lib/libobjc.A.dylib");
+    const get = objc.func("void *objc_getClass(const char *)");
+    const sel = objc.func("void *sel_registerName(const char *)");
+    const send = objc.func("void *objc_msgSend(void *, void *)");
+    const integer = objc.func("int objc_msgSend(void *, void *)");
+    const workspace = send(get("NSWorkspace"), sel("sharedWorkspace"));
+    const front = sel("frontmostApplication");
+    const pid = sel("processIdentifier");
+    return () => integer(send(workspace, front), pid);
+  } catch {
+    return () => 0;
+  }
+}
+
 function macAdapter() {
+  const foreground = workspaceReader();
   let worker;
   function close() {
     const old = worker;
@@ -40,7 +59,11 @@ function macAdapter() {
       };
       signal.addEventListener("abort", abort, { once: true });
       current.once("message", finish).once("error", abort).once("exit", abort);
-      current.postMessage({ method, target, aborted });
+      current.postMessage({
+        method,
+        target: { ...target, frontPid: foreground() },
+        aborted,
+      });
     });
   }
   return {
