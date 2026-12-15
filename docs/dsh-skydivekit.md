@@ -1,5 +1,22 @@
 # DSH 插件验证记录
 
+## v0.5 多步归档 · 2026 年 12 月 16 日
+
+[使用说明](../plugins/dsh-skydivekit/README.md#多步归档--v05) · [第一步](results/dsh-step-1.png) · [第二步](results/dsh-step-2.png) · [完成状态](results/dsh-complete.png)
+
+在 macOS 的临时 DSH Web 0.2.2-rc.5 配置中安装 v0.5.0 包，用无头 Chrome 输入“归档两封邮件”。DeepSeek Flash 从允许的标题中选择目标并在 800 × 360 模拟图中定位按钮。Playwright 代替用户分两次点“确认本步”。第一步通过验证后才发送更新后的图片，第二步只允许选择剩下的邮件。
+
+| 步骤 | 模型选择 | 界面标记中心（画布像素，四舍五入） | 浏览器独立检查 |
+| --- | --- | --- | --- |
+| 1 | 产品周报 | (680, 152) | 收到一次点击，只有周报变为已归档 |
+| 2 | 设计评审 | (682, 280) | 累计两次点击，两封已归档，确认按钮消失 |
+
+[浏览器测试](../tests/dsh-ui.mjs)另行统计画布事件、采样两个按钮的颜色并检查面板状态。本地演练时故意拦下第二次点击，第一封保持已归档，插件暂停且没有自动补点。手动重新规划并再次确认后，只归档剩下的一封。测试还覆盖拒绝无效指令、指定顺序、交换行、按 Esc 和用完规划次数。[单元测试](../tests/dsh-archive.test.mjs)另行检查重复建议、迟到响应和确认过期等情况。
+
+每轮最多规划三次，每次最多调用模型两次。暂停会撤销当前建议，已发起的规划仍计入上限。关闭面板不保存进度。参考了 OpenSky [每步取图和限制调用次数](https://github.com/saadkamal/opensky/blob/4bed6b40cbf648816212bfc828b3fadd8fa1e202/app/chat-completions.js)的做法。这里的任务只支持预设的两封模拟邮件和有限的归档指令，插件知道按钮边界。此次没有采集真实桌面、访问邮箱或发送系统输入，单次演练无法衡量通用桌面操作成功率。
+
+按[开发验证](../plugins/dsh-skydivekit/README.md#开发验证)准备环境并打包后，运行 `node tests/dsh-smoke.mjs --packed --ui --archive`。加 `--live --preview` 会在最后一轮通过 DSH 调用真实模型并将截图写到本机 `.local`。该轮测试不重试，两步合计最多四次计费调用。
+
 ## v0.4 模拟点击 · 2026 年 12 月 16 日
 
 [使用说明](../plugins/dsh-skydivekit/README.md#模拟点击--v04) · [确认前截图](results/dsh-review.png) · [点击后截图](results/dsh-verified.png)

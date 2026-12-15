@@ -10,11 +10,9 @@ import assert from 'node:assert/strict';
 
 const ui = process.argv.includes('--ui');
 const dense = process.argv.includes('--live-dense');
-if (process.argv.includes('--lab') && (!ui || process.argv.includes('--watch') || process.argv.includes('--tab'))) {
-  throw new Error('Use --lab with --ui and without --tab or --watch.');
-}
-if (process.argv.includes('--watch') && (!ui || process.argv.includes('--tab'))) {
-  throw new Error('Use --watch with --ui and without --tab.');
+const scenarios = ['--lab', '--watch', '--tab', '--archive'].filter(flag => process.argv.includes(flag));
+if (scenarios.length > 1 || (scenarios.length && !ui)) {
+  throw new Error('Select one --ui scenario: --lab, --watch, --tab or --archive.');
 }
 if (ui && dense) throw new Error('Use --ui with --live or by itself.');
 const live = dense || process.argv.includes('--live');

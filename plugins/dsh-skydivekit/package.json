@@ -1,7 +1,7 @@
 {
   "name": "dsh-skydivekit",
-  "version": "0.4.0",
-  "description": "DSH 窗口定位、连续观察与模拟点击验证。Read-only window grounding and an isolated click lab for DeepSeek Harness.",
+  "version": "0.5.0",
+  "description": "DSH 窗口定位、连续观察与多步模拟归档。Read-only window grounding and an isolated click lab for DeepSeek Harness.",
   "type": "module",
   "main": "index.js",
   "files": [

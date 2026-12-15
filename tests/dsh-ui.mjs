@@ -72,6 +72,10 @@ export async function exercisePanel(url, live) {
     const mode = value => page.evaluate(v => { window.testCapture.mode = v; }, value);
     const ended = () => page.waitForFunction(() => window.testCapture.track.readyState === 'ended');
     await choose.waitFor();
+    if (process.argv.includes('--archive')) {
+      await exerciseArchive(page, button, live);
+      return;
+    }
     if (process.argv.includes('--lab')) {
       await exerciseLab(page, button, live);
       return;
@@ -379,4 +383,105 @@ async function exerciseLab(page, button, live) {
   await button('返回窗口定位').click();
   await button('选择窗口').waitFor();
   console.log('Passed both row orders, independent pixel readback and exactly one dispatch per approval.');
+}
+
+// The two-step case checks UI readback independently from the controller.
+async function exerciseArchive(page, button, live) {
+  await button('多步归档').click();
+  const lab = page.getByRole('region', { name: 'SkydiveKit 多步归档' });
+  const canvas = lab.locator('canvas');
+  const confirm = button('确认本步');
+  const status = lab.getByRole('status');
+  const again = button('重新规划');
+  const local = button('本地运行');
+  const reset = button('重置任务');
+  const swap = button('交换顺序');
+  const input = lab.getByRole('textbox');
+  await canvas.evaluate(el => {
+    window.sentClicks = 0;
+    el.addEventListener('click', () => ++window.sentClicks, true);
+  });
+  async function check(clicks, expected) {
+    const actual = await canvas.evaluate(el => {
+      const ctx = el.getContext('2d');
+      return {
+        clicks: window.sentClicks,
+        colors: [154, 278].map(y => Array.from(ctx.getImageData(625, y, 1, 1).data.slice(0, 3))),
+      };
+    });
+    assert.equal(actual.clicks, clicks);
+    assert.deepEqual(actual.colors, expected.map(done => done ? [215, 245, 237] : [32, 92, 187]));
+  }
+  await input.fill('不要归档任何邮件');
+  await local.click();
+  assert.match(await status.innerText(), /只支持/);
+  await button('评审优先').click();
+  await local.click();
+  await confirm.waitFor();
+  assert.match(await status.innerText(), /设计评审/);
+  await swap.click();
+  await again.waitFor();
+  assert.equal(await confirm.count(), 0);
+  await again.click();
+  await confirm.waitFor();
+  await page.keyboard.press('Escape');
+  await again.click();
+  await confirm.waitFor();
+  await button('暂停任务').click();
+  assert.match(await lab.getByRole('alert').innerText(), /已用完/);
+  assert.equal(await again.count(), 0);
+  await check(0, [false, false]);
+  await reset.click();
+
+  // Fail a second click after the first success. There is no silent replay.
+  await button('评审优先').click();
+  await local.click();
+  await confirm.click();
+  await confirm.waitFor();
+  assert.match(await status.innerText(), /产品周报/);
+  await check(1, [false, true]);
+  await canvas.evaluate(el => el.addEventListener('click', event => event.preventDefault(),
+    { once: true, capture: true }));
+  await confirm.click();
+  await again.waitFor();
+  await check(2, [false, true]);
+  await again.click();
+  await confirm.waitFor();
+  await check(2, [false, true]);
+  await confirm.click();
+  assert.match(await status.innerText(), /验证通过/);
+  await check(3, [true, true]);
+  console.log('Passed invalid goals, order, cancellation, budget and manual recovery after a lost second click.');
+
+  await reset.click();
+  await button('自动排序').click();
+  await (live ? button('DeepSeek 运行') : local).click();
+  const events = [];
+  for (const index of [0, 1]) {
+    await confirm.or(again).or(lab.getByRole('alert')).waitFor({ timeout: 36000 });
+    if (!(await confirm.isVisible())) throw new Error(await lab.innerText());
+    const text = await status.innerText();
+    const title = /归档「(产品周报|设计评审)」/.exec(text)?.[1];
+    assert.ok(title && !events.includes(title));
+    await check(3 + index, ['产品周报', '设计评审'].map(name => events.includes(name)));
+    await page.waitForFunction(() => [...document.querySelectorAll('button')]
+      .some(b => b.textContent === '确认本步' && !b.disabled));
+    const mark = await lab.locator('.sdk-point').boundingBox();
+    const box = await canvas.boundingBox();
+    const x = Math.round(800 * (mark.x + mark.width / 2 - box.x) / box.width);
+    const y = Math.round(360 * (mark.y + mark.height / 2 - box.y) / box.height);
+    assert.ok(x >= 608 && x < 752 && Math.abs(y - (title === '产品周报' ? 154 : 278)) < 32);
+    console.log('Step', index + 1, title, 'marker', x, y);
+    if (live && process.argv.includes('--preview')) {
+      await lab.screenshot({ path: '.local/dsh-step-' + (index + 1) + '.png' });
+    }
+    events.push(title);
+    await confirm.click();
+    await check(4 + index, ['产品周报', '设计评审'].map(name => events.includes(name)));
+  }
+  assert.match(await status.innerText(), /验证通过/);
+  assert.equal(await confirm.count(), 0);
+  assert.equal(await page.evaluate(() => window.testCapture.requests.length), 0);
+  if (live && process.argv.includes('--preview')) await lab.screenshot({ path: '.local/dsh-complete.png' });
+  console.log('Two approved clicks completed both rows. No OS capture.');
 }

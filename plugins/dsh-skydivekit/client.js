@@ -358,6 +358,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           }
           current = { before, target, point, expires: now() + validity };
           update('建议点击「' + letters[target] + '」的归档按钮 (' + point.x + ', ' + point.y + ')。30 秒内有效。', false, point);
+          return true;
         } catch {
           if (sequence !== token) return;
           clear();
@@ -377,11 +378,204 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           const after = app.read();
           if (!verified(before, after, target)) return update('点击后的状态不符合预期，未自动重试。', true);
           update('已验证「' + letters[target] + '」归档成功，另一封邮件状态未变。');
+          return after;
         } catch {
           update('无法验证操作结果，已停止。', true);
         }
       },
     };
+  }
+
+  // Only the two synthetic titles are in scope. The input selects a bounded
+  // archive goal, never arbitrary instructions for the host or the OS.
+  function archiveGoal(raw) {
+    const text = raw.replace(/[\s「」“”。，、,]/gu, '');
+    if (/^(?:把|将)?(?:产品周报和设计评审|设计评审和产品周报)?(?:这)?两封邮件(?:都|全部)?归档$/u.test(text) ||
+        /^(?:归档两封邮件|归档全部邮件|归档产品周报和设计评审|归档设计评审和产品周报)$/u.test(text)) return [0, 1];
+    if (text === '先归档产品周报再归档设计评审') return [0];
+    if (text === '先归档设计评审再归档产品周报') return [1];
+    return null;
+  }
+
+  function readChoice(reply) {
+    if (reply?.kind !== 'success') throw new Error('request failed');
+    const data = JSON.parse(reply.text);
+    if (data?.width !== labWidth || data?.height !== labHeight ||
+        Object.keys(data).length !== 3 || !Object.hasOwn(data, 'choice')) throw new Error('invalid envelope');
+    const action = data.choice;
+    if (action === null) return null;
+    const target = letters.indexOf(action.target);
+    if (target < 0 || Object.keys(action).length !== 3 ||
+        !Number.isSafeInteger(action.x) || !Number.isSafeInteger(action.y)) throw new Error('invalid choice');
+    return { target, point: { x: action.x, y: action.y } };
+  }
+
+  const planLimit = 3;
+  function createArchiveRun(app, notify, now = () => performance.now()) {
+    // Use the same single-use approval, pixel checks and readback as one click.
+    const review = createReview(app, () => {}, now);
+    let sequence = 0, attempts = 0, phase = 'idle', plan, first, ticket;
+    const invalidate = () => {
+      sequence++;
+      ticket = null;
+      review.dispose();
+    };
+    function report(next, text) {
+      phase = next;
+      notify({ phase, text, attempts, completed: app.read().archived, ticket });
+    }
+    function pause(reason) {
+      invalidate();
+      if (attempts >= planLimit) return report('blocked', reason + ' 已用完 3 次规划机会。');
+      report('paused', reason);
+    }
+    function stop() {
+      if (phase === 'planning' || phase === 'approval') pause('任务已暂停，旧建议已撤销。');
+    }
+    async function step() {
+      invalidate();
+      const before = app.read();
+      if (!before.consistent) return report('blocked', '收件箱画面异常，请重置任务。');
+      const pending = [0, 1].filter(id => !before.archived.includes(id));
+      if (!pending.length) return report('done', '两封邮件都已归档，结果验证通过。');
+      if (attempts >= planLimit) return report('blocked', '已用完 3 次规划机会。');
+      const allowed = pending.length === 2 ? first : pending;
+      const token = sequence;
+      attempts++;
+      report('planning', '正在根据当前收件箱选择下一步…');
+      try {
+        const choice = await plan(before, [...allowed]);
+        if (token !== sequence) return;
+        if (app.read().pixels !== before.pixels) return pause('画面已变化，已放弃旧建议。');
+        if (!choice) return pause('没有找到可以确认的归档按钮。');
+        const { target, point } = choice;
+        if (before.archived.includes(target)) return pause('检测到重复操作，已拦截。');
+        if (!allowed.includes(target) || !validHit(point, before.order, target)) {
+          return pause('建议与任务顺序或目标位置不符，已拦截。');
+        }
+        const ready = await review.propose(target, () => point);
+        if (token !== sequence) return;
+        if (!ready) return pause('无法确认当前画面，请重新规划。');
+        ticket = { token, target, point };
+        report('approval', '下一步 · 归档「' + letters[target] + '」。本次确认仅对这一封有效，30 秒后失效。');
+      } catch {
+        if (token === sequence) pause('未取得有效定位，请检查模型配置。');
+      }
+    }
+    return {
+      start(goal, provider) {
+        if (phase !== 'idle') return;
+        first = archiveGoal(goal);
+        if (!first) return report('idle', '目前只支持归档两封模拟邮件，请选择下方示例。');
+        plan = provider;
+        return step();
+      },
+      approve(token) {
+        if (phase !== 'approval' || token !== ticket?.token) return;
+        const { target } = ticket;
+        ticket = null;
+        const before = app.read();
+        const after = review.approve(target);
+        if (!after) {
+          const current = app.read();
+          if (!current.consistent || current.pixels !== before.pixels ||
+              current.archived.join() !== before.archived.join()) {
+            invalidate();
+            return report('blocked', '点击结果异常，已停止。请重置后重试。');
+          }
+          return pause('本步未验证成功，未自动重试。');
+        }
+        return step();
+      },
+      resume() { if (phase === 'paused') return step(); },
+      expire(token) {
+        if (phase === 'approval' && token === ticket?.token) pause('建议已过期，请重新规划。');
+      },
+      swap() {
+        stop();
+        app.swap();
+      },
+      reset() {
+        invalidate();
+        app.reset();
+        attempts = 0;
+        plan = undefined;
+        report('idle', '');
+      },
+      stop, dispose: invalidate,
+    };
+  }
+
+  function ArchiveLab({ submit, back }) {
+    const canvas = useRef(null);
+    const runner = useRef(null);
+    const [goal, setGoal] = useState('把产品周报和设计评审两封邮件都归档');
+    const [state, setState] = useState({ phase: 'idle', attempts: 0, completed: [] });
+    const [armed, setArmed] = useState(null);
+    const { phase, completed, attempts, ticket } = state;
+    const idle = phase === 'idle';
+    useLayoutEffect(() => {
+      const box = inbox(canvas.current);
+      const run = createArchiveRun(box, setState);
+      runner.current = run;
+      const escape = event => { if (event.key === 'Escape') run.stop(); };
+      const hide = () => { if (document.hidden) run.stop(); };
+      document.addEventListener('keydown', escape);
+      document.addEventListener('visibilitychange', hide);
+      window.addEventListener('pagehide', run.stop);
+      return () => {
+        run.dispose();
+        box.dispose();
+        document.removeEventListener('keydown', escape);
+        document.removeEventListener('visibilitychange', hide);
+        window.removeEventListener('pagehide', run.stop);
+      };
+    }, []);
+    useLayoutEffect(() => {
+      if (!ticket) return;
+      // A double click on the last approval must not accept the next one.
+      const delay = setTimeout(() => setArmed(ticket.token), 600);
+      const timer = setTimeout(() => runner.current.expire(ticket.token), validity);
+      return () => { clearTimeout(delay); clearTimeout(timer); };
+    }, [ticket]);
+
+    const local = (view, allowed) => {
+      const target = view.order.find(id => allowed.includes(id));
+      return { target, point: { x: 680, y: rowTop(view.order.indexOf(target)) + 54 } };
+    };
+    const remote = async (view, allowed) => readChoice(await submit(
+      allowed.map(i => letters[i]).join(' '), view.pixels.split(',')[1], 'plan'));
+    return h('div', { className: 'sdk-content' },
+      h('header', null, h(Icon, { size: 30 }), h('strong', null, '多步归档'), h('small', null, '仅限模拟收件箱')),
+      h('div', { className: 'sdk-media' },
+        h('canvas', { ref: canvas, width: labWidth, height: labHeight, 'aria-label': '云帆模拟收件箱' }),
+        ticket && h('span', { className: 'sdk-point', style: {
+          left: 100 * ticket.point.x / labWidth + '%', top: 100 * ticket.point.y / labHeight + '%',
+        } })),
+      h('div', { className: 'sdk-watch' },
+        h('div', { className: 'sdk-row' }, h('strong', null, '已归档 ' + completed.length + ' / 2'),
+          h('small', null, '已规划 ' + attempts + ' / ' + planLimit + ' 次')),
+        letters.map((name, id) => h('div', { className: 'sdk-row', key: name },
+          h('span', null, name), h('small', null, completed.includes(id) ? '✓ 已归档' :
+            ticket?.target === id ? '待确认' : '待处理')))),
+      idle ? h('label', null, '模拟任务', h('input', { value: goal, maxLength: 80,
+        onChange: event => setGoal(event.target.value) })) : h('strong', null, goal),
+      idle && h('div', { className: 'sdk-row' },
+        button('自动排序', () => setGoal('归档两封邮件')),
+        button('周报优先', () => setGoal('先归档产品周报，再归档设计评审')),
+        button('评审优先', () => setGoal('先归档设计评审，再归档产品周报'))),
+      state.text && h('div', { className: 'sdk-message', role: phase === 'blocked' ? 'alert' : 'status' }, state.text),
+      h('div', { className: 'sdk-row', key: phase + attempts },
+        idle && button('本地运行', () => runner.current.start(goal, local), true, !goal.trim()),
+        idle && button('DeepSeek 运行', () => runner.current.start(goal, remote), false, !goal.trim()),
+        ticket && button('确认本步', () => runner.current.approve(ticket.token), true, armed !== ticket.token),
+        (phase === 'approval' || phase === 'planning') && button('暂停任务', () => runner.current.stop()),
+        phase === 'paused' && button('重新规划', () => runner.current.resume(), true)),
+      h('small', { className: 'sdk-note' }, '本地运行使用预设坐标。DeepSeek 运行会发送模拟图和待办标题，每步确认后自动规划下一步。最多 3 次规划、6 次模型调用，可能计费。'),
+      h('div', { className: 'sdk-row' },
+        button('交换顺序', () => runner.current.swap()),
+        button('重置任务', () => runner.current.reset()),
+        button('返回窗口定位', back)));
   }
 
   function ClickLab({ submit, back }) {
@@ -587,6 +781,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }
     }
 
+    if (stage === 'batch') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 多步归档' },
+      h('style', null, styles), h(ArchiveLab, { submit, back: () => reset() }));
     if (stage === 'lab') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 模拟点击' },
       h('style', null, styles), h(ClickLab, { submit, back: () => reset() }));
 
@@ -607,7 +803,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           result?.point && h('span', { className: 'sdk-point', style: result.point, 'aria-label': '建议位置' })),
         stage === 'idle' && h('div', { className: 'sdk-row' },
           button('模拟点击', () => { reset(); setStage('lab'); }),
-          h('small', null, '在模拟收件箱练习确认与验证')),
+          button('多步归档', () => { reset(); setStage('batch'); }),
+          h('small', null, '仅操作模拟收件箱')),
         watch && h('div', { className: 'sdk-watch' },
           h('div', { className: 'sdk-row' }, h('strong', null, watch.phase),
             h('small', null, '剩余 ' + watch.seconds + ' 秒')),
@@ -655,7 +852,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       name, key: id, inject: sessionId => ({
         sessionKey: sessionId,
         async submit(task, data, previous) {
-          const mode = previous === 'demo' ? '演练' : previous ? '观察 ' + previous : '定位';
+          const mode = previous === 'plan' ? '多步' : previous === 'demo' ? '演练' : previous ? '观察 ' + previous : '定位';
           const response = await ctx.remote.commands.execute(sessionId, '/skydive ' + mode + ' ' + task,
             [{ type: 'image', mediaType: 'image/png', data }]);
           if (!response.ok || !response.value?.result) throw new Error('DSH command unavailable');
@@ -664,5 +861,5 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }),
     }, Body)));
   }
-  return { createReview, readLabPoint, verified, createObserver, changed, inject: ['slots', 'sidebarRightTabs', 'remote', 'remote.commands'], apply };
+  return { createArchiveRun, readChoice, createReview, readLabPoint, verified, createObserver, changed, inject: ['slots', 'sidebarRightTabs', 'remote', 'remote.commands'], apply };
 } });
