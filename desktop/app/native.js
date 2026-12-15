@@ -3,6 +3,7 @@ const ffi = require("koffi");
 const { windowsTyping } = require("./input-guard");
 const mac = process.platform === "darwin";
 const keys = {
+  ...(mac ? { grave: [0x32] } : {}),
   enter: [36, 13],
   tab: [48, 9],
   space: [49, 32],

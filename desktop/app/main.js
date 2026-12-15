@@ -503,7 +503,7 @@ async function openProgram(name) {
 }
 let executing;
 async function act(steps, localOnly = false) {
-  validate(steps);
+  validate(steps, mac && provider() === "deepseek");
   if (executing === epoch || reviewing())
     throw Error("Paused · Another action is pending.");
   const token = (executing = epoch);
@@ -964,7 +964,11 @@ ipcMain.on("warm", () => {
 });
 ipcMain.on("command", async (_, input) => {
   if (!input.trim()) return;
-  const step = shortcuts.match(input, config.language);
+  const step = shortcuts.match(
+    input,
+    config.language,
+    mac && provider() === "deepseek",
+  );
   const target = !step && pointTarget(input, config.language);
   if (!step && !configured() && !target) {
     ui("setup", input);

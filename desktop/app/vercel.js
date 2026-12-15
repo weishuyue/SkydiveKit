@@ -1,4 +1,5 @@
 const ChatCompletions = require("./chat-completions");
+const { normalizeWindowChord } = require("./mac-windows");
 const { ready, transcribe } = require("./local-services");
 const { normalizeBaseUrl } = require("./gateway-url");
 
@@ -66,6 +67,7 @@ const macApps = new Map(
   }),
 );
 class DeepSeek extends WhisperGateway {
+  static macWindows = process.platform === "darwin";
   static stream = true;
   static label = "DeepSeek";
   // A Mandarin clause boundary can contain 300 ms of silence. Keep the
@@ -77,6 +79,8 @@ class DeepSeek extends WhisperGateway {
     super(key, callbacks, request);
     this.preferences = [
       this.preferences,
+      this.constructor.macWindows &&
+        "On macOS, switch to the next window of the same application with press primary+grave, or the previous window with primary+shift+grave. Send this action alone, then inspect the new screen. Browser tabs use different shortcuts.",
       "Keep tool names, action IDs and application IDs in English even when replying in Chinese. For open, put the exact ID from the tool schema in text. Scroll dy is in pixels, positive down, negative up. Omit x and y to scroll at the pointer.",
     ]
       .filter(Boolean)
@@ -85,13 +89,17 @@ class DeepSeek extends WhisperGateway {
 
   normalizeSteps(steps) {
     if (!Array.isArray(steps)) return steps;
-    return steps.map((step) =>
-      step?.action === "open" &&
-      typeof step.text === "string" &&
-      macApps.has(step.text.trim())
+    return steps.map((step) => {
+      if (this.constructor.macWindows && step?.action === "press") {
+        const text = normalizeWindowChord(step.text);
+        if (text) return { ...step, text };
+      }
+      return step?.action === "open" &&
+        typeof step.text === "string" &&
+        macApps.has(step.text.trim())
         ? { ...step, text: macApps.get(step.text.trim()) }
-        : step,
-    );
+        : step;
+    });
   }
 
   comparisonStatus(unchanged) {

@@ -57,9 +57,18 @@ class ChatCompletions {
         if (!compare) preview = null;
         if (compare && !preview?.frames.length)
           return this.done(this.comparisonStatus(false));
-        const step = compare ? null : this.shortcuts.match(text, this.language);
+        const step = compare
+          ? null
+          : this.shortcuts.match(
+              text,
+              this.language,
+              this.constructor.macWindows,
+            );
         if (step) {
-          const result = await this.act(validate([step]), true);
+          const result = await this.act(
+            validate([step], this.constructor.macWindows),
+            true,
+          );
           if (turn.signal.aborted) return;
           this.shortcuts.completed(step);
           this.done(result || "Done · " + text);
@@ -185,7 +194,9 @@ class ChatCompletions {
         const steps = this.normalizeSteps
           ? this.normalizeSteps(parsed?.steps)
           : parsed?.steps;
-        const result = await this.act(validate(steps));
+        const result = await this.act(
+          validate(steps, this.constructor.macWindows),
+        );
         if (turn.signal.aborted) return;
         content.splice(1);
         messages.push(message, {

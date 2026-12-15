@@ -1,5 +1,6 @@
 const { quickCommand } = require("./languages");
 const { shortcut } = require("./shortcuts");
+const { windowChord, localWindow } = require("./mac-windows");
 const folders = ["desktop", "downloads", "documents", "pictures", "videos"];
 const programs = {
   calendar: ["Calendar", "outlookcal:"],
@@ -94,9 +95,11 @@ class LocalCommands {
   reset() {
     this.previous = null;
   }
-  match(input, language = "auto") {
+  match(input, language = "auto", macWindows = false) {
     const previous = this.previous;
     this.reset();
+    const chord = macWindows && localWindow(input, language);
+    if (chord) return { action: "press", text: chord };
     if (
       previous &&
       this.now() - previous.at < 15000 &&
@@ -175,7 +178,7 @@ const tool = {
     },
   },
 };
-function validate(steps) {
+function validate(steps, macWindows = false) {
   if (!Array.isArray(steps) || !steps.length || steps.length > maxSteps)
     throw Error(`Expected 1–${maxSteps} actions`);
   for (const s of steps) {
@@ -191,8 +194,12 @@ function validate(steps) {
       if (!appNames.includes(name)) throw Error("Unsupported app");
       s.text = name;
     }
-    if (a === "press" && !chordOnly.test(s.text.trim()))
-      throw Error("Unsupported shortcut");
+    if (a === "press" && !chordOnly.test(s.text.trim())) {
+      if (!macWindows || !windowChord(s.text))
+        throw Error("Unsupported shortcut");
+      if (steps.length !== 1)
+        throw Error("Switch windows separately and inspect the new screen.");
+    }
     if (a === "scroll" && (!Number.isInteger(s.dy) || Math.abs(s.dy) > 3000))
       throw Error("Invalid scroll amount");
     if (

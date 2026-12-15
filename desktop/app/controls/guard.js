@@ -1,3 +1,4 @@
+const { windowChord } = require("../mac-windows");
 const { setTimeout: wait } = require("node:timers/promises");
 const { controlMap, hints, hit, pointTarget, findLabel } = require("./map");
 
@@ -21,7 +22,11 @@ function centerButton(step, item) {
 function needsReview(step) {
   // A control's name comes from the active app and cannot establish intent.
   if (step.action.includes("click")) return true;
-  if (step.action === "press") return !safeKey.test(step.text);
+  if (step.action === "press")
+    return (
+      !safeKey.test(step.text) &&
+      !(process.platform === "darwin" && windowChord(step.text))
+    );
   return ["record", "copy_region", "type"].includes(step.action);
 }
 const mutates = (s) =>
