@@ -33,7 +33,7 @@ const Live = require("./realtime");
 const { Gemini } = require("./gemini");
 const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
-const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
+const { DeepSeek, Vercel, CustomGateway, gatewayModels } = require("./vercel");
 const { ready, discover, localSetup } = require("./local-services");
 const { Subscription, Server } = require("./codex");
 const { OpenRouter, catalog } = require("./openrouter");
@@ -70,7 +70,7 @@ const { language, translate } = require("./i18n");
 let locale = "en";
 const tr = (text, values) => translate(locale, text, values);
 let visibility;
-const provider = () => config.provider || availableKey(config) || "chatgpt";
+const provider = () => config.provider || availableKey(config) || "deepseek";
 let auth;
 async function account(login) {
   auth?.close("Sign-in cancelled.");
@@ -684,6 +684,8 @@ function connect() {
   if (live) return live;
   const mode = provider();
   const key = apiKey();
+  if (mode === "deepseek" && !key)
+    throw Error(tr("Enter your DeepSeek API key."));
   if (mode === "vercel" && !key)
     throw Error(tr("Add your Vercel AI Gateway API key in Settings."));
   if (mode === "openrouter" && !key)
@@ -701,6 +703,7 @@ function connect() {
     studio: LocalVision,
     minicpm: MiniCPM,
     openrouter: OpenRouter,
+    deepseek: DeepSeek,
     vercel: Vercel,
     custom: CustomGateway,
   }[mode];
@@ -774,6 +777,8 @@ ipcMain.handle("localGuide", () =>
   ),
 );
 ipcMain.handle("getKey", (_, id) => {
+  if (id === "deepseek")
+    return shell.openExternal("https://platform.deepseek.com/api_keys");
   if (id === "vercel")
     return shell.openExternal(
       "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys&title=AI+Gateway+API+Keys",
@@ -824,7 +829,9 @@ ipcMain.on("audio", (_, bytes) => {
 ipcMain.handle("voice", async (_, automatic = false) => {
   const requested = epoch;
   if (
-    (["studio", "ollama", "vercel", "custom"].includes(provider()) ||
+    (["studio", "ollama", "vercel", "custom", "deepseek"].includes(
+      provider(),
+    ) ||
       (provider() === "chatgpt" && config.localVoice)) &&
     !whisperLanguage(config.language)
   )

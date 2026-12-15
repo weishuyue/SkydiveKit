@@ -37,6 +37,16 @@ class WhisperGateway extends ChatCompletions {
     return ready("whisper", this.request);
   }
 }
+class DeepSeek extends WhisperGateway {
+  static stream = true;
+  static label = "DeepSeek";
+  static endpoint = "https://api.deepseek.com/chat/completions";
+
+  options() {
+    return { thinking: { type: "disabled" }, max_tokens: 2048 };
+  }
+}
+
 class Vercel extends WhisperGateway {
   static stream = true;
   static label = "Vercel AI Gateway";
@@ -52,4 +62,4 @@ class CustomGateway extends WhisperGateway {
   }
 }
 
-module.exports = { Vercel, CustomGateway, gatewayModels };
+module.exports = { DeepSeek, Vercel, CustomGateway, gatewayModels };

@@ -2,6 +2,7 @@ const { languageCode } = require("./languages");
 const { localModel, studioId } = require("./local-services");
 const { normalizeBaseUrl } = require("./gateway-url");
 const names = {
+  deepseek: "DeepSeek",
   api: "OpenAI",
   vercel: "Vercel AI Gateway",
   custom: "OpenAI-compatible API",
@@ -10,6 +11,7 @@ const names = {
   gemini: "Google Gemini",
 };
 const slots = {
+  deepseek: "deepseekSecret",
   api: "secret",
   vercel: "gatewaySecret",
   custom: "customSecret",
@@ -18,6 +20,7 @@ const slots = {
   gemini: "geminiSecret",
 };
 const variables = {
+  deepseek: "DEEPSEEK_API_KEY",
   api: "OPENAI_API_KEY",
   vercel: "AI_GATEWAY_API_KEY",
   custom: "OPENSKY_CUSTOM_API_KEY",
@@ -30,6 +33,7 @@ const liveModels = {
   routerlive: ["google/gemini-3.8-live"],
 };
 const defaults = {
+  deepseek: "deepseek-flash",
   api: "gpt-realtime-2.1",
   vercel: "google/gemini-4-neon-fast",
   custom: "",
@@ -44,7 +48,7 @@ const defaults = {
 
 // Keep an explicit choice, including a subscription or local model, across launches.
 function availableKey(config, env = process.env) {
-  return ["gemini", "api", "openrouter", "vercel"].find(
+  return ["deepseek", "gemini", "api", "openrouter", "vercel"].find(
     (id) => env[variables[id]] || config[slots[id]],
   );
 }
@@ -101,6 +105,7 @@ function readKey(id, config, storage, env = process.env) {
 
 function validModel(id, model) {
   if (typeof model !== "string") return false;
+  if (id === "deepseek") return model === defaults.deepseek;
   if (id === "studio") return studioId(model);
   if (id === "minicpm") return model === defaults.minicpm;
   // A custom ID is sent as a JSON string. Gateways can use names like @org/model+vision.

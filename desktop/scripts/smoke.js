@@ -21,6 +21,7 @@ const dir = fs.mkdtempSync(
 );
 app.setPath("userData", dir);
 app.getPreferredSystemLanguages = () => ["en-US"];
+delete process.env.DEEPSEEK_API_KEY;
 delete process.env.OPENAI_API_KEY;
 delete process.env.AI_GATEWAY_API_KEY;
 process.env.OPENSKY_CUSTOM_API_KEY = "synthetic-gateway-key";
@@ -98,7 +99,11 @@ app
       Math.round(performance.now() - start),
       bar.getBounds(),
     );
-    await check('!$("settings").hidden && $("provider").value==="gemini"');
+    await check('!$("settings").hidden && $("provider").value==="deepseek"');
+    await check('modelId()==="deepseek-flash"');
+    await run('$("settings").requestSubmit()');
+    await check('$("setupError").textContent.includes("DeepSeek API key")');
+    await run('$("provider").value="gemini";loadProvider()');
     await check(
       '$("language").value==="auto" && $("language").options.length>150',
     );

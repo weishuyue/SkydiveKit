@@ -1,4 +1,5 @@
 const names = {
+  deepseek: "DeepSeek",
   chatgpt: "ChatGPT",
   api: "OpenAI",
   gemini: "Google Gemini",
@@ -11,6 +12,8 @@ const names = {
   minicpm: "Local live",
 };
 const descriptions = {
+  deepseek:
+    "DeepSeek receives your prompts and screenshots on demand. Whisper transcribes speech on this computer.",
   chatgpt:
     "Uses your Codex sign-in and ChatGPT plan limits. Selected screen images and voice clips go to ChatGPT.",
   api: "OpenAI bills Realtime separately from ChatGPT. While listening, audio streams to OpenAI along with selected screen images.",
@@ -47,7 +50,7 @@ const modelId = () =>
 const chatWhisper = () => selected() === "chatgpt" && $("localVoice").checked;
 const usesWhisper = () =>
   chatWhisper() ||
-  ["studio", "ollama", "vercel", "custom"].includes(selected());
+  ["studio", "ollama", "vercel", "custom", "deepseek"].includes(selected());
 const languageEntry = () =>
   prefs.languages.find(({ id }) => id === $("language").value);
 const speechBlocked = () => usesWhisper() && languageEntry()?.whisper === false;
@@ -57,7 +60,8 @@ const canSpeak = () =>
     ? localSpeech && choices.some((m) => m.id === modelId())
     : choices.some((m) => m.id === modelId() && m.audio) ||
       selected() === "api" ||
-      (["ollama", "vercel", "custom"].includes(selected()) && localSpeech));
+      (["ollama", "vercel", "custom", "deepseek"].includes(selected()) &&
+        localSpeech));
 
 let languageNames;
 function loadLanguages() {
@@ -395,7 +399,7 @@ async function loadProvider(login = false, detect = false, refresh = false) {
     );
     return;
   }
-  if (id === "vercel" || id === "custom") {
+  if (id === "vercel" || id === "custom" || id === "deepseek") {
     $("localState").textContent = tr("Checking local Whisper…");
     if (id === "vercel" || !refresh) populate([]);
     if (id === "vercel")
@@ -408,6 +412,10 @@ async function loadProvider(login = false, detect = false, refresh = false) {
     $("localState").textContent = localSpeech
       ? tr("Whisper ready")
       : tr("Text only · Start Whisper to use voice");
+    if (id === "deepseek") {
+      populate([{ id: prefs.defaults.deepseek }]);
+      return;
+    }
     if (id === "custom") {
       refreshVoice();
       return;

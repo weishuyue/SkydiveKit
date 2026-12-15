@@ -281,6 +281,9 @@ const korean = {
 };
 
 const simplifiedChinese = {
+  "DeepSeek receives your prompts and screenshots on demand. Whisper transcribes speech on this computer.":
+    "DeepSeek 按需接收你的指令和屏幕截图。Whisper 在本机转写语音。",
+  "Enter your DeepSeek API key.": "请输入 DeepSeek API 密钥。",
   "Couldn’t match a control in the active window.":
     "在当前窗口中找不到匹配的控件。",
   "No visible change. Check the result before continuing.":
@@ -649,6 +652,9 @@ const simplifiedChinese = {
 };
 
 const traditionalChinese = {
+  "DeepSeek receives your prompts and screenshots on demand. Whisper transcribes speech on this computer.":
+    "DeepSeek 按需接收你的指令和螢幕截圖。Whisper 在本機轉寫語音。",
+  "Enter your DeepSeek API key.": "請輸入 DeepSeek API 金鑰。",
   "Couldn’t match a control in the active window.":
     "在目前的視窗中找不到相符的控制項。",
   "No visible change. Check the result before continuing.":
