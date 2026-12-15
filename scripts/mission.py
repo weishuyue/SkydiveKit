@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mission_guard import Guard
 from mission_loop import Stop, elapsed, require, run
 from mission_windows import Desktop, preflight, root
+from mission_host import Host, SessionLock, placements
 
 
 def clean_environment():
@@ -108,19 +109,25 @@ def main(args, report):
     if sys.stdin.isatty():
         print("Release the keyboard and mouse. Starting the idle check in 4 seconds.", flush=True)
         time.sleep(4)
-    cfg = preflight(args.display)
-    seed = args.seed or secrets.token_hex(4)
-    require(re.fullmatch("[a-f0-9]{8}", seed), "seed_format")
-    report["seed"] = seed
-    print("Rightmost display verified, input idle. Esc or any physical input stops the run.", flush=True)
     with ExitStack() as stack:
-        guard = stack.enter_context(Guard())
-        require(preflight(args.display) == cfg, "display_changed")
+        stack.enter_context(SessionLock())
+        host = Host() if args.hosted else None
+        guard = stack.enter_context(Guard(host.stop if host else None))
+        if host:
+            host.release_delay(guard)
+        cfg = preflight(args.display)
+        seed = args.seed or secrets.token_hex(4)
+        require(re.fullmatch("[a-f0-9]{8}", seed), "seed_format")
+        report["seed"] = seed
+        print("Display verified, input idle. Esc or any physical input stops the run.", flush=True)
+        if host:
+            stack.callback(host.close)
+            host.open(cfg[1])
         desk = Desktop(guard, args.display, cfg)
         desk.editor(clean)
         print("New isolated editor bound.", flush=True)
-        x, y = cfg[1][:2]
-        browser = Child([node, str(root / "scripts/mission-browser.cjs"), str(x + 30), str(y + 42), seed],
+        x, y, w, h = placements(cfg[1])[0]
+        browser = Child([node, str(root / "scripts/mission-browser.cjs"), str(x), str(y), seed, str(w), str(h)],
                         env, desk.check, "browser")
         stack.callback(browser.close)
         ready = browser.ask(timeout=16)
@@ -157,7 +164,8 @@ def main(args, report):
             return answer
         start = time.monotonic()
         try:
-            note = run(desk, propose, goal, parcel, report["attempts"], args.max_calls)
+            note = run(desk, propose, goal, parcel, report["attempts"], args.max_calls,
+                       progress=host.progress if host else None)
         finally:
             report["task_ms"] = elapsed(start)
         desk.check()
@@ -169,7 +177,8 @@ def main(args, report):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--display", type=int, required=True, help="Rightmost full HD display number")
+    parser.add_argument("--display", type=int, required=True, help="Display number with 1560 x 870 available pixels")
+    parser.add_argument("--hosted", action="store_true", help="Require supervisor pipe and enable progress strip")
     parser.add_argument("--seed", help="Use eight lowercase hex digits to reproduce a lab layout")
     parser.add_argument("--goal", help="One short instruction for a synthetic parcel, no personal data")
     parser.add_argument("--planner", type=Path)

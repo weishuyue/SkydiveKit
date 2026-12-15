@@ -1,0 +1,22 @@
+{
+  "name": "dsh-plugin-skydivekit",
+  "version": "0.2.1",
+  "description": "Supervised Windows parcel tasks from the DeepSeek Harness Web command bar",
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": ["bridge.js", "index.js", "cordis.patch.yml"],
+  "keywords": ["dsh-plugin", "skydivekit"],
+  "engines": { "dsh": "0.2.2-rc.5" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/weishuyue/SkydiveKit.git",
+    "directory": "plugins/dsh-plugin-skydivekit"
+  },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}

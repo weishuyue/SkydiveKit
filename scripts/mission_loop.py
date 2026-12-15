@@ -73,7 +73,7 @@ def elapsed(start):
     return round((monotonic() - start) * 1000)
 
 
-def run(source: Observations, propose, goal, parcel, log, limit=10):
+def run(source: Observations, propose, goal, parcel, log, limit=10, progress=None):
     require(1 <= limit <= 12, 'invalid_budget')
     history, feedback, retries = [], '', 0
     start = monotonic()
@@ -84,6 +84,8 @@ def run(source: Observations, propose, goal, parcel, log, limit=10):
         require(monotonic() - start < 100, 'time_budget')
         entry = {'target': obs.target, 'revision': obs.revision, 'status': 'request_started'}
         log.append(entry)
+        if progress:
+            progress("request")
         before = monotonic()
         try:
             reply = propose(dict(goal=goal, target=obs.target, png=obs.png,
@@ -112,6 +114,8 @@ def run(source: Observations, propose, goal, parcel, log, limit=10):
         if kind == 'done':
             require(len(history) >= 5, 'insufficient_actions')
             entry['status'] = 'verified'
+            if progress:
+                progress("done")
             return obs.note
         if kind == 'click':
             entry['point'] = [action['x'], action['y']]
@@ -135,5 +139,7 @@ def run(source: Observations, propose, goal, parcel, log, limit=10):
             require(obs.target == 'notepad' and obs.note == action['text'] and obs.png != previous.png,
                     'unverified_write')
         entry['status'] = 'observed'
+        if progress:
+            progress(kind)
         history.append(json.dumps(action, ensure_ascii=False, separators=(',', ':')))
     raise Stop('proposal_limit')

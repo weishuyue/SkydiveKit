@@ -86,7 +86,8 @@ def _win32():
 class Guard:
     """Single-use context. A stopped guard can never resume dispatch."""
 
-    def __init__(self):
+    def __init__(self, cancelled=None):
+        self._external = cancelled
         # Some Windows input paths echo only the low DWORD, even in a
         # 64-bit process. Use a positive random tag and require exact equality.
         self.tag = secrets.randbelow(0x7fffffff) + 1
@@ -192,6 +193,8 @@ class Guard:
         raise RuntimeError(_STOP)
 
     def check(self):
+        if self._external is not None and self._external.is_set():
+            self._abort()
         if (self._stopped.is_set() or not self._thread.is_alive()
                 or time.monotonic() - self._heartbeat > _PUMP_TIMEOUT):
             self._abort()

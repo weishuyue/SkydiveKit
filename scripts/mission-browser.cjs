@@ -29,9 +29,11 @@ process.on('SIGTERM', () => close());
 process.on('SIGINT', () => close());
 
 async function run() {
-  const [x, y, seed] = process.argv.slice(2);
-  const coordinate = s => /^[0-9]{1,6}$/.test(s) && Number(s) > 0;
-  if (!coordinate(x) || !coordinate(y) || !/^[0-9a-f]{8}$/i.test(seed)) return fail('Invalid arguments');
+  const [x, y, seed, width = '900', height = '890'] = process.argv.slice(2);
+  const coordinate = s => /^-?[0-9]{1,6}$/.test(s);
+  if (!coordinate(x) || !coordinate(y) || !/^[0-9a-f]{8}$/i.test(seed) ||
+      !/^\d{3}$/.test(width) || !/^\d{3}$/.test(height) || +width < 840 || +height < 790)
+    return fail('Invalid arguments');
   const title = 'SkydiveKit Lab ' + seed;
   const url = 'https://skydivekit.invalid/' + seed;
   const address = url + '#seed=' + seed;
@@ -42,7 +44,7 @@ async function run() {
     headless: false,
     executablePath: process.env.CHROME_PATH || undefined,
     chromiumSandbox: true,
-    args: ['--window-position=' + x + ',' + y, '--window-size=900,890', '--force-device-scale-factor=1'],
+    args: ['--window-position=' + x + ',' + y, '--window-size=' + width + ',' + height, '--force-device-scale-factor=1'],
   });
   browser.on('disconnected', () => fail('Browser disconnected'));
   failure = 'Private context unavailable';

@@ -233,6 +233,7 @@ pub fn monitors() -> Vec<(u32, i32, i32)> {
     extern "system" {
         fn EnumDisplayMonitors(dc: isize, clip: isize, cb: Callback, data: isize) -> i32;
         fn GetMonitorInfoW(h: isize, s: *mut Screen) -> i32;
+        fn SetThreadDpiAwarenessContext(ctx: isize) -> isize;
     }
     unsafe extern "system" fn collect(h: isize, _: isize, _: *mut c_void, data: isize) -> i32 {
         let mut info = Screen {
@@ -246,7 +247,14 @@ pub fn monitors() -> Vec<(u32, i32, i32)> {
         1
     }
     let mut v: Vec<Screen> = vec![];
-    if unsafe { EnumDisplayMonitors(0, 0, collect, (&mut v as *mut Vec<Screen>) as isize) } == 0 {
+    // Harness resolves its target before Tauri initializes the application's DPI mode.
+    let previous = unsafe { SetThreadDpiAwarenessContext(-4) };
+    if previous == 0 {
+        return vec![];
+    }
+    let result =
+        unsafe { EnumDisplayMonitors(0, 0, collect, (&mut v as *mut Vec<Screen>) as isize) };
+    if unsafe { SetThreadDpiAwarenessContext(previous) } == 0 || result == 0 {
         return vec![];
     }
     v.iter()
@@ -484,6 +492,10 @@ pub fn mission_start(
         || !info.displays.contains(&display)
         || !PARCELS.contains(&parcel.as_str())
     {
+        let mut r = lab.lock();
+        if r.state.phase == "pending" {
+            r.stop("approval_required");
+        }
         return Err("approval_required".into());
     }
     let initial;
@@ -498,7 +510,12 @@ pub fn mission_start(
             return Err("task_expired".into());
         }
         control.cancel();
-        window.minimize().map_err(|_| "cannot_minimize")?;
+        if window.minimize().is_err() {
+            if r.state.phase == "pending" {
+                r.stop("cannot_minimize");
+            }
+            return Err("cannot_minimize".into());
+        }
         r.since = Instant::now();
         r.state = Status {
             phase: "starting".into(),

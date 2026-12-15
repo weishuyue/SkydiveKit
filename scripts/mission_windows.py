@@ -16,6 +16,7 @@ import win32con as wc
 import win32gui as gui
 import win32process as wp
 from mission_loop import Observation, Stop, require
+from mission_host import placements
 
 user = c.WinDLL("user32", use_last_error=True)
 root = Path(__file__).resolve().parents[1]
@@ -26,16 +27,13 @@ def layout(n):
     matches = [m for m in monitors if m["Device"] == r"\\.\DISPLAY" + str(n)]
     require(len(matches) == 1, "display_missing")
     x, y, r, b = matches[0]["Monitor"]
-    require((r - x, b - y) == (1920, 1080) and x >= 0 and y >= 0
-            and all(m == matches[0] or m["Monitor"][2] <= x for m in monitors),
-            "need_rightmost_full_hd_display")
+    placements(matches[0]["Work"])
     return (x, y, r, b), matches[0]["Work"], tuple(sorted((m["Device"], m["Monitor"]) for m in monitors))
 
 
 def preflight(n):
     cfg = layout(n)
     x, y, r, b = cfg[1]
-    require(r - x >= 1820 and b - y >= 948, "work_area_too_small")
     require((api.GetTickCount() - api.GetLastInputInfo()) % (2 ** 32) >= 3000, "input_busy")
     return cfg
 
@@ -201,7 +199,7 @@ class Desktop:
         initial = gui.GetForegroundWindow()
         x, y, r, b = self.cfg[1]
         # Leave a clear strip along the right edge for floating input tools.
-        pos = (x + 970, y + 84, 680, 780)
+        pos = placements(self.cfg[1])[1]
         self.stem = "SkydiveKit-" + secrets.token_hex(8)
         folder = root / ".local" / "notepad"
         folder.mkdir(parents=True, exist_ok=True)
@@ -278,7 +276,7 @@ class Desktop:
         x, y, r, b = self.cfg[1]
         require(inside(self.cfg[0], gui.GetWindowRect(h)), "browser_placement")
         self.check()
-        gui.SetWindowPos(h, wc.HWND_TOP, x + 30, y + 42, 900, 890, wc.SWP_SHOWWINDOW)
+        gui.SetWindowPos(h, wc.HWND_TOP, *placements(self.cfg[1])[0], wc.SWP_SHOWWINDOW)
         self.pinned["browser"] = (h, pid(h), gui.GetWindowRect(h))
         browser.ask({"op": "focus"})
         if gui.GetForegroundWindow() != h:
