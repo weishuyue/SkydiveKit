@@ -20,9 +20,15 @@ The playground is a deterministic simulation with fictional mail and a small bil
 
 ## Windows preview
 
+[**Download Windows x64**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-windows-x64.zip) · [SHA-256 checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [Offline playground](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-playground.zip)
+
+![Four actual Windows Notepad observations with scripted input and independent text readback](docs/notepad-manual.gif)
+
+The [eight-second walkthrough](docs/notepad-manual.mp4) pairs real editor captures from a [four-step test](docs/notepad.md) with the text read back after each action. It uses scripted input. Live DeepSeek control remains unverified.
+
 **The Windows app can send real input.** Start in an empty, disposable Notepad window. Never use a terminal, a password field, a payment page or an elevated app. Check every proposed action. A single click or Enter can submit a form.
 
-Get a Windows x64 build from [a successful Windows preview run](https://github.com/weishuyue/SkydiveKit/actions/workflows/check.yml) under **Artifacts → SkydiveKit-windows-x64**. GitHub may require sign-in. Extract the ZIP and launch `skydivekit.exe`. Preview binaries are unsigned and require WebView2.
+Extract the ZIP and launch `SkydiveKit.exe`. This unsigned preview requires WebView2. Start in Local commands mode without a key. For DeepSeek, run `.\start-deepseek.ps1 .\SkydiveKit.exe` in PowerShell from the extracted folder. The launcher asks for a masked key, supplied to the app process and potentially inherited by its children. Select DeepSeek Flash and inspect the image before sharing it.
 
 To build from source, install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) including Rust stable MSVC, Microsoft C++ Build Tools and WebView2. The frontend ships as static files.
 

@@ -1,5 +1,11 @@
 # What we tested on Windows
 
+## Windows preview 1
+
+- **Notepad, 4/4 scripted steps.** The [Rust test at b03c4c9a](https://github.com/weishuyue/SkydiveKit/actions/runs/49571764937) clicked the editor, typed Chinese, pressed Backspace and added punctuation. We checked fresh pixels and the actual editor text. [Steps and failed attempts](notepad.md) · [Recorded actions](results/notepad-manual.json).
+- **Live OCR click, 1/1.** At `fcde822a`, the driver checked every pixel of an 800 × 200 test window against its reference. Windows OCR selected (209, 95). The test window acknowledged both mouse events at that location. One sample took 18.721 ms to capture and verify, 194.436 ms to propose, and 32.975 ms from dispatch start to acknowledgement. The target region was preapproved.
+- **DeepSeek Flash, separate API probe.** Eight synthetic-image requests returned HTTP 200. Six targets were hit and both absent targets produced a stop. Median round trip was 443 ms. [Recorded observations](results/deepseek-synthetic.json) came from a separate client. We have not verified live cloud control through the packaged app.
+
 [简体中文](validation.zh-CN.md) · [Windows samples](results/windows.json) · [Local vision samples](results/smolvlm2.json) · [Browser checks](benchmark.md)
 
 The Windows driver delivered **15 verified actions in one completed run**. The local SmolVLM2 integration **missed all four targets**. These tests exercise different parts of SkydiveKit. A correct click at a supplied coordinate says nothing about whether a model can find that coordinate.

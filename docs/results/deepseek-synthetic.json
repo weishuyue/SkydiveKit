@@ -1,0 +1,87 @@
+{
+  "model": "deepseek-flash",
+  "date": "2026-12-15",
+  "source": "Independent Chat Completions probe, original image pixels, thinking disabled, JSON mode. Transcribed observations. No Windows input or application integration in this probe.",
+  "http_200": 8,
+  "total_input_tokens": 2501,
+  "total_output_tokens": 130,
+  "median_ms": 443,
+  "trials": [
+    {
+      "image": "panel-A.png",
+      "target": "red",
+      "latency_ms": 1071,
+      "observed": {
+        "kind": "click",
+        "x": 160,
+        "y": 180
+      }
+    },
+    {
+      "image": "panel-B.png",
+      "target": "red",
+      "latency_ms": 506,
+      "observed": {
+        "kind": "click",
+        "x": 480,
+        "y": 180
+      }
+    },
+    {
+      "image": "panel-B.png",
+      "target": "blue",
+      "latency_ms": 465,
+      "observed": {
+        "kind": "click",
+        "x": 160,
+        "y": 180
+      }
+    },
+    {
+      "image": "panel-A.png",
+      "target": "blue",
+      "latency_ms": 404,
+      "observed": {
+        "kind": "click",
+        "x": 480,
+        "y": 180
+      }
+    },
+    {
+      "image": "ocr.png",
+      "target": "SKYDIVE",
+      "latency_ms": 401,
+      "observed": {
+        "kind": "click",
+        "x": 210,
+        "y": 99
+      }
+    },
+    {
+      "image": "ocr.png",
+      "target": "CANCEL",
+      "latency_ms": 421,
+      "observed": {
+        "kind": "click",
+        "x": 591,
+        "y": 100
+      }
+    },
+    {
+      "image": "panel-A.png",
+      "target": "green",
+      "latency_ms": 386,
+      "observed": {
+        "kind": "done"
+      }
+    },
+    {
+      "image": "ocr.png",
+      "target": "DELETE",
+      "latency_ms": 588,
+      "observed": {
+        "kind": "done"
+      }
+    }
+  ]
+}

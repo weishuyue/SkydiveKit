@@ -1,5 +1,11 @@
 # Windows 实测记录
 
+## Windows 首个预览版
+
+- **真实记事本，固定指令 4/4。** [b03c4c9a 的 Rust 测试](https://github.com/weishuyue/SkydiveKit/actions/runs/49571764937)依次点击编辑区、输入中文、退格、补标点，逐步检查新截图和编辑器的实际文本。[操作与失败记录](notepad.md) · [实测动作](results/notepad-manual.json)。
+- **真实 OCR 点击，1/1。** 在 `fcde822a` 上，驱动逐像素核验 800 × 200 独立测试窗口。Windows OCR 给出 (209, 95)，目标窗口在该点收到了鼠标按下和抬起。单次截图核验 18.721 毫秒、定位 194.436 毫秒、从开始分发至收到回执 32.975 毫秒。测试预先限定了可点击区域。
+- **独立 DeepSeek Flash 接口。** 8 次合成图请求均返回 HTTP 200，6 个目标位置命中，2 个缺失目标均返回停止，中位耗时 443 毫秒。[观测记录](results/deepseek-synthetic.json)来自独立客户端。桌面安装包直接调用模型并执行的整条链路尚未实测通过。
+
 [English](validation.md) · [Windows 原始样本](results/windows.json) · [本地视觉模型样本](results/smolvlm2.json) · [浏览器评测](benchmark.md)
 
 Windows 驱动在一次完整运行中按预设坐标执行了 **15 个动作，逐项验证通过**。本地 SmolVLM2 组合在 **4 次目标定位中均未命中**。两项测试分别回答驱动能否准确执行给定动作，以及模型能否自行找出正确坐标。

@@ -21,9 +21,15 @@
 
 ## Windows 真机版
 
+[**下载 Windows x64 便携版**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-windows-x64.zip) · [SHA-256 校验值](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [离线实验台](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-playground.zip)
+
+![真实 Windows 记事本编辑区截图和独立文本回读，动作由测试脚本给出](docs/notepad-manual.gif)
+
+[8 秒演示](docs/notepad-manual.mp4)使用[记事本四步测试](docs/notepad.md)中的真实编辑区截图和文本回读，按步骤剪辑。动作由脚本给出。DeepSeek 实时控制仍待验证。
+
 **真机版能向前台应用输入内容。** 请先用空白记事本测试。避开终端、密码、支付、管理员窗口和真实通信软件。一次点击或回车就可能提交表单。
 
-从 [Windows preview](https://github.com/weishuyue/SkydiveKit/actions/workflows/check.yml) 中成功的构建页面下载 **Artifacts → SkydiveKit-windows-x64**，解压后运行 `skydivekit.exe`。下载构建产物可能需要登录 GitHub。预览版尚未签名，需要 WebView2。
+解压后运行 `SkydiveKit.exe`，选“本地指令”即可免密钥试用。预览版尚未签名，需要 WebView2。试用 DeepSeek 时，在解压目录的 PowerShell 中运行 `.\start-deepseek.ps1 .\SkydiveKit.exe`，按提示在本机遮罩输入密钥。密钥只配置给本次应用进程，其子进程也可能继承。选择 DeepSeek Flash，每次发送前请先核对画面。
 
 从源码运行请先准备 [Tauri 的 Windows 开发环境](https://v2.tauri.app/start/prerequisites/)，包括 Rust stable MSVC、微软 C++ 构建工具和 WebView2。前端是静态文件。
 
