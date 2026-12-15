@@ -29,8 +29,9 @@ class WhisperGateway extends ChatCompletions {
 
   constructor(...args) {
     super(...args);
-    this.speech.useLocalTranscription((audio, signal) =>
-      transcribe(audio, this.request, signal, this.language),
+    this.speech.useLocalTranscription(
+      (audio, signal) => transcribe(audio, this.request, signal, this.language),
+      this.constructor.pauseBlocks,
     );
   }
   voiceReady() {
@@ -40,6 +41,9 @@ class WhisperGateway extends ChatCompletions {
 class DeepSeek extends WhisperGateway {
   static stream = true;
   static label = "DeepSeek";
+  // A Mandarin clause boundary can contain 300 ms of silence. Keep the
+  // command and its qualifier in one turn before sending a frame.
+  static pauseBlocks = 22;
   static endpoint = "https://api.deepseek.com/chat/completions";
 
   async voiceReady() {
@@ -49,8 +53,9 @@ class DeepSeek extends WhisperGateway {
     this.worker ??= startWorker();
     await this.worker.ready;
     if (!this.closed)
-      this.speech.useLocalTranscription((audio, signal) =>
-        this.worker.recognize(audio, signal, this.language),
+      this.speech.useLocalTranscription(
+        (audio, signal) => this.worker.recognize(audio, signal, this.language),
+        this.constructor.pauseBlocks,
       );
   }
 

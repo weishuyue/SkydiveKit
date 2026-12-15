@@ -29,8 +29,8 @@ class Speech {
     this.submit = submit;
     this.reset();
   }
-  useLocalTranscription(recognize) {
-    this.pauseBlocks = 13;
+  useLocalTranscription(recognize, pauseBlocks = 13) {
+    this.pauseBlocks = pauseBlocks;
     this.recognize = recognize;
   }
   discardTranscript() {

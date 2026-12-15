@@ -77,3 +77,24 @@ test("DeepSeek sends only the latest screen and follows a desktop tool reply", a
   assert.deepEqual(actions, [{ action: "scroll", dy: 200 }]);
   assert.equal(answer, "完成");
 });
+
+test("DeepSeek keeps a 300 ms clause pause inside one speech request", () => {
+  const client = new DeepSeek("", { cancel() {}, status() {} });
+  const voice = Buffer.alloc(640, 63),
+    silence = Buffer.alloc(640);
+  let submitted = 0;
+  client.speech.recognize = async () => "test";
+  client.speech.submit = () => submitted++;
+  const feed = (pcm, n) => {
+    for (let i = 0; i < n; i++) client.audio(pcm);
+  };
+  feed(voice, 30);
+  feed(silence, 15);
+  assert.equal(submitted, 0);
+  const partial = client.speech.pending.controller;
+  feed(voice, 24);
+  assert.equal(partial.signal.aborted, true);
+  feed(silence, 22);
+  assert.equal(submitted, 1);
+  client.close();
+});
