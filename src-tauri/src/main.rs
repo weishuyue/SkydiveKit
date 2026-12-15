@@ -70,6 +70,10 @@ async fn suggest(
     let frame=control.plan(id)?;
     let result=if provider=="manual" {
         parse_command(&task)
+    } else if provider=="ocr" {
+        let target=task.trim().to_owned();
+        tauri::async_runtime::spawn_blocking(move || skydivekit::ocr::locate(&frame,&target))
+            .await.unwrap_or_else(|_|Err("OCR worker failed.".into()))
     } else {
         let request=vision::propose(&provider,&model,&task,&frame,&[]);
         tokio::pin!(request);

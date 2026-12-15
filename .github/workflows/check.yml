@@ -40,7 +40,7 @@ jobs:
       - name: Build opt-in test programs without running them
         run: |
           New-Item -ItemType Directory -Path "target/fixtures" -Force | Out-Null
-          foreach ($test in @('windows_fixture', 'local_vision')) {
+          foreach ($test in @('windows_fixture', 'local_vision', 'local_ocr')) {
             $messages = cargo test --locked --release --no-default-features --no-run --test $test --message-format=json-render-diagnostics
             if ($LASTEXITCODE) { throw "Could not build $test" }
             $binary = $messages | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.target.name -eq $test -and $_.executable } | Select-Object -Last 1

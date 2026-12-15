@@ -40,6 +40,10 @@ try {
   await page.waitForSelector('#capture:enabled');
   const sent=await page.evaluate(()=>window.calls.filter(([name])=>name==='approve'));
   assert.deepEqual(sent,[['approve',{id:7}]]);
+  await page.selectOption('#provider','ocr');
+  assert.ok(await page.isHidden('#modelBox'));
+  assert.ok(await page.isHidden('#cloud'));
+  assert.match(await page.innerText('#hint'),/visible label/);
   await page.selectOption('#provider','openai');
   await page.click('#capture');
   assert.ok(await page.isDisabled('#plan'));

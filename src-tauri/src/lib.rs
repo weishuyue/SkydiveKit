@@ -1,4 +1,5 @@
 pub mod desktop;
+pub mod ocr;
 pub mod vision;
 use desktop::Frame;
 use serde::{Deserialize, Serialize};

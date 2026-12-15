@@ -12,10 +12,12 @@ function render() {
   const manual=$('provider').value==='manual',cloud=$('provider').value==='openai';
   $('empty').hidden=!!frame;
   $('frame').hidden=!frame;
-  $('modelBox').hidden=manual;
+  const ocr=$('provider').value==='ocr';
+  $('modelBox').hidden=manual || ocr;
   $('cloud').hidden=!cloud || proposed;
   $('hint').textContent=manual
     ? tr('Try “key tab” or “scroll down”. Click the preview to pick a point. No network calls.','可试“按键 tab”或“滚动 下”。点击截图选取坐标，指令不联网。')
+    : ocr ? tr('Enter a unique visible label only. Windows reads the image on this computer and marks a proposed click.','只输入窗口中一处可见文字。Windows 会在本机识别截图，并标出建议点击的位置。')
     : cloud ? tr('Uses OPENAI_API_KEY from the app environment. Review the image first.','使用应用启动环境中的 OPENAI_API_KEY。请先核对截图。')
     : tr('Requires a local vision model served by Ollama on port 11434.','需要本机 11434 端口的 Ollama 视觉模型。');
   $('title').textContent=frame ? frame.title+'  ·  '+frame.width+' × '+frame.height : tr('Window preview · Stored in memory','窗口预览 · 仅在内存保留');
@@ -67,7 +69,8 @@ $('provider').onchange=()=>{
   const mode=$('provider').value;
   $('model').value=mode==='openai'?'gpt-6.1-terra':'qwen3-vl:4b';
   $('consent').checked=false;
-  if(mode!=='manual' && $('task').value==='type Hello from SkydiveKit!') $('task').value=tr('Type Hello from SkydiveKit! into this document.','在这个文档中输入你好，SkydiveKit！');
+  if(mode==='ocr' && $('task').value==='type Hello from SkydiveKit!') $('task').value='';
+  if(mode!=='manual' && mode!=='ocr' && $('task').value==='type Hello from SkydiveKit!') $('task').value=tr('Type Hello from SkydiveKit! into this document.','在这个文档中输入你好，SkydiveKit！');
   render();
 };
 $('task').oninput=()=>{$('pin').hidden=true;$('consent').checked=false;render()};

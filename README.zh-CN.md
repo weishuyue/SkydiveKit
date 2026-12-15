@@ -41,6 +41,7 @@ cargo run --release
 | 控制方式 | 数据去向 | 如何启用 |
 | --- | --- | --- |
 | 本地指令 | Rust 解析单条明确指令，截图留在应用中 | 默认可用 |
+| 按文字定位 | Windows OCR 在本机识别画面，只为唯一匹配的标签建议点击 | 需要系统 OCR 语言包。可打开[测试图](src-tauri/tests/fixtures/ocr.png)，输入 `SKYDIVE` 试用 |
 | Ollama | 当前截图和任务发往本机 `127.0.0.1:11434` | 安装 [Ollama](https://ollama.com/)，运行 `ollama pull qwen3-vl:4b`，使用已下载的视觉模型 |
 | OpenAI | 每次勾选同意后，才将截图和指令发往 Responses API | 在启动应用的环境中设置 `OPENAI_API_KEY`，选择账号有权限的视觉模型，可能产生费用 |
 
