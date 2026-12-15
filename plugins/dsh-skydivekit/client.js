@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     .sdk-pane .sdk-intro{display:grid;justify-items:center;padding:30px 12px;gap:8px;text-align:center}
     .sdk-pane .sdk-intro strong{font-size:16px;font-weight:600}
     .sdk-pane .sdk-intro small{margin-bottom:8px}
-    .sdk-pane .sdk-media video,.sdk-pane .sdk-media img{width:100%;height:auto;display:block}
+    .sdk-pane .sdk-media video,.sdk-pane .sdk-media canvas,.sdk-pane .sdk-media img{width:100%;height:auto;display:block}
     .sdk-pane video[hidden]{display:none}
     .sdk-pane .sdk-point{position:absolute;width:19px;height:19px;transform:translate(-50%,-50%);pointer-events:none;
       border-radius:100%;box-shadow:0 0 0 2px white,0 0 0 4px #e03339;border:2px solid #e03339}
@@ -209,6 +209,247 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     return { text: answer.text, error: answer.kind !== 'success', point };
   }
 
+  // This entire exercise is local to the canvas. Shared-window pixels, screen
+  // coordinates, keyboard input and OS control are not inputs to the executor.
+  const letters = ['产品周报', '设计评审'];
+  const labWidth = 800, labHeight = 360, validity = 30000;
+  const rowTop = row => 100 + row * 124;
+
+  function paintInbox(canvas, order, archived) {
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    function block(x, y, w, height, color, radius = 0) {
+      g.fillStyle = color;
+      g.beginPath();
+      g.roundRect(x, y, w, height, radius);
+      g.fill();
+    }
+    function text(label, x, y, size, color, align = 'left') {
+      g.font = '600 ' + size + 'px "PingFang SC", "Microsoft YaHei", sans-serif';
+      g.fillStyle = color;
+      g.textAlign = align;
+      g.textBaseline = 'middle';
+      g.fillText(label, x, y);
+    }
+    block(0, 0, 800, 360, '#edf3fb');
+    block(0, 0, 800, 84, '#102951');
+    text('云帆收件箱', 36, 44, 30, '#ffffff');
+    text('已归档 ' + archived.length + ' / 2', 760, 44, 22, '#94efda', 'right');
+    order.forEach((letter, row) => {
+      const y = rowTop(row);
+      const saved = archived.includes(letter);
+      block(20, y, 760, 108, '#fff', 14);
+      block(42, y + 22, 64, 64, letter ? '#e4eefc' : '#d7f5ed', 32);
+      text(letter ? '苏' : '林', 74, y + 56, 26, letter ? '#23559a' : '#137361', 'center');
+      text(letters[letter], 132, y + 38, 28, '#1b3154');
+      text(letter ? '苏遥  ·  新版首页方案' : '林青  ·  本周进展与计划', 132, y + 76, 20, '#647791');
+      block(608, y + 22, 144, 64, saved ? '#d7f5ed' : '#205cbb', 12);
+      text(saved ? '已归档' : '归档', 680, y + 55, 26, saved ? '#137361' : '#fff', 'center');
+    });
+  }
+
+  // Check the intent against known controls, never by proximity to a button.
+  function validHit(point, order, target) {
+    const row = order.indexOf(target);
+    if (row < 0 || !point || !Number.isSafeInteger(point.x) || !Number.isSafeInteger(point.y)) return false;
+    const top = rowTop(row) + 22;
+    return point.x >= 608 && point.x < 752 && point.y >= top && point.y < top + 64;
+  }
+
+  function readLabPoint(reply) {
+    if (reply?.kind !== 'success') throw new Error('request failed');
+    const value = JSON.parse(reply.text);
+    if (value?.width !== labWidth || value?.height !== labHeight || Object.keys(value).length !== 3 ||
+        !Object.hasOwn(value, 'point') || (value.point !== null && Object.keys(value.point).length !== 2)) {
+      throw new Error('unexpected response');
+    }
+    return value.point;
+  }
+
+  // In-memory app. Its only accepted event is the exact one dispatched after
+  // approval. Resolve the row again using browser coordinates at event time.
+  function inbox(canvas) {
+    let order = [0, 1], archived = [], clicks = 0, allowed;
+    // Keep the exact rendering produced by this canvas. Text rasterization on
+    // a separate canvas can differ. Check the two visible status colors too.
+    let painted;
+    function render() {
+      paintInbox(canvas, order, archived);
+      painted = canvas.toDataURL();
+    }
+    function read() {
+      const pixels = canvas.toDataURL();
+      const consistent = pixels === painted && order.every((letter, row) => {
+        const rgb = canvas.getContext('2d').getImageData(625, rowTop(row) + 54, 1, 1).data;
+        const expected = archived.includes(letter) ? [215, 245, 237] : [32, 92, 187];
+        return expected.every((channel, index) => rgb[index] === channel);
+      });
+      return { order: [...order], archived: [...archived], clicks, pixels, consistent };
+    }
+    const onClick = event => {
+      if (event !== allowed || event.defaultPrevented) return;
+      allowed = null;
+      const box = canvas.getBoundingClientRect();
+      const x = (event.clientX - box.left) * labWidth / box.width;
+      const y = (event.clientY - box.top) * labHeight / box.height;
+      clicks++;
+      for (const [row, id] of order.entries()) {
+        if (x >= 608 && x < 752 && Math.abs(y - rowTop(row) - 54) < 32 && !archived.includes(id)) {
+          archived.push(id);
+          render();
+          break;
+        }
+      }
+    };
+    canvas.addEventListener('click', onClick);
+    render();
+    return {
+      read,
+      swap() { order.reverse(); render(); },
+      reset() { order = [0, 1]; archived = []; clicks = 0; render(); },
+      dispose() { canvas.removeEventListener('click', onClick); },
+      click(point, before) {
+        if (!canvas.isConnected || document.hidden) return false;
+        canvas.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        const box = canvas.getBoundingClientRect();
+        const clientX = Math.round(box.left + (point.x + 0.5) * box.width / labWidth);
+        const clientY = Math.round(box.top + (point.y + 0.5) * box.height / labHeight);
+        if (!box.width || !box.height || document.elementFromPoint(clientX, clientY) !== canvas ||
+            canvas.toDataURL() !== before.pixels) return false;
+        allowed = new MouseEvent('click', { clientX, clientY, cancelable: true });
+        try { canvas.dispatchEvent(allowed); } finally { allowed = null; }
+        return true;
+      },
+    };
+  }
+
+  function verified(before, after, target) {
+    return before.consistent && after.consistent && after.clicks === before.clicks + 1 && after.pixels !== before.pixels &&
+      after.order.join() === before.order.join() && !before.archived.includes(target) &&
+      after.archived.length === before.archived.length + 1 &&
+      after.archived.includes(target) && before.archived.every(id => after.archived.includes(id));
+  }
+
+  function createReview(app, notify, now = () => performance.now()) {
+    let current, sequence = 0;
+    const clear = () => { sequence++; current = undefined; };
+    const update = (text, error = false, point) => notify({ text, error, point });
+    const cancel = () => {
+      const pending = current !== undefined;
+      clear();
+      if (pending) update('旧建议已失效，未执行点击。');
+    };
+    return {
+      cancel, dispose: clear,
+      async propose(target, provider) {
+        clear();
+        const before = app.read();
+        if (!before.consistent) return update('模拟画面异常，请重置收件箱。', true);
+        if (before.archived.includes(target)) return update('这封邮件已经归档。');
+        const token = sequence;
+        current = {};
+        notify({ busy: true, text: '正在定位，请稍候…' });
+        try {
+          const point = await provider(before);
+          if (sequence !== token) return;
+          if (before.pixels !== app.read().pixels) return cancel();
+          if (!validHit(point, before.order, target)) {
+            clear();
+            return update('未命中指定邮件的归档按钮，已拦截。', true);
+          }
+          current = { before, target, point, expires: now() + validity };
+          update('建议点击「' + letters[target] + '」的归档按钮 (' + point.x + ', ' + point.y + ')。30 秒内有效。', false, point);
+        } catch {
+          if (sequence !== token) return;
+          clear();
+          update('定位失败。请检查 DSH 模型配置或改用本地演练。', true);
+        }
+      },
+      approve(target) {
+        const ticket = current;
+        if (!ticket?.point) return;
+        clear(); // Single-use, including failed dispatch or verification.
+        try {
+          const { before, point, expires } = ticket;
+          if (ticket.target !== target || now() >= expires ||
+              !validHit(point, before.order, target) || !app.click(point, before)) {
+            return update('建议已失效或目标被遮挡，未执行点击。', true);
+          }
+          const after = app.read();
+          if (!verified(before, after, target)) return update('点击后的状态不符合预期，未自动重试。', true);
+          update('已验证「' + letters[target] + '」归档成功，另一封邮件状态未变。');
+        } catch {
+          update('无法验证操作结果，已停止。', true);
+        }
+      },
+    };
+  }
+
+  function ClickLab({ submit, back }) {
+    const canvas = useRef(null);
+    const app = useRef(null);
+    const review = useRef(null);
+    const [target, setTarget] = useState(0);
+    const [state, setState] = useState({});
+    useLayoutEffect(() => {
+      const box = inbox(canvas.current);
+      app.current = box;
+      const controller = createReview(box, setState);
+      review.current = controller;
+      const key = e => { if (e.key === 'Escape') controller.cancel(); };
+      const hide = () => { if (document.hidden) controller.cancel(); };
+      document.addEventListener('keydown', key);
+      document.addEventListener('visibilitychange', hide);
+      window.addEventListener('pagehide', controller.cancel);
+      return () => {
+        controller.dispose();
+        box.dispose();
+        document.removeEventListener('keydown', key);
+        document.removeEventListener('visibilitychange', hide);
+        window.removeEventListener('pagehide', controller.cancel);
+      };
+    }, []);
+    useLayoutEffect(() => {
+      if (!state.point) return;
+      const timer = setTimeout(review.current.cancel, validity);
+      return () => clearTimeout(timer);
+    }, [state.point]);
+
+    const change = action => {
+      setState({});
+      review.current.cancel();
+      action();
+    };
+    const local = () => review.current.propose(target, before =>
+      ({ x: 680, y: rowTop(before.order.indexOf(target)) + 54 }));
+    const remote = () => review.current.propose(target, async before =>
+      readLabPoint(await submit(letters[target], before.pixels.split(',')[1], 'demo')));
+    const point = state.point;
+    const waiting = Boolean(state.busy || point);
+    return h('div', { className: 'sdk-content' },
+      h('header', null, h(Icon, { size: 30 }), h('strong', null, '模拟点击'), h('small', null, '仅限模拟收件箱')),
+      h('div', { className: 'sdk-media' },
+        h('canvas', { ref: canvas, width: labWidth, height: labHeight, 'aria-label': '云帆模拟收件箱' }),
+        point && h('span', { className: 'sdk-point', style: {
+          left: 100 * point.x / labWidth + '%', top: 100 * point.y / labHeight + '%',
+        } })),
+      h('div', { className: 'sdk-row' },
+        h('strong', null, '任务 · 归档「' + letters[target] + '」'),
+        button('更换目标', () => change(() => setTarget(1 - target))),
+        button('交换顺序', () => change(() => app.current.swap()))),
+      state.text && h('div', { role: state.error ? 'alert' : 'status', className: 'sdk-message' }, state.text),
+      waiting
+        ? h('div', { className: 'sdk-row', key: 'approval' },
+          point && button('确认模拟点击', () => review.current.approve(target), true),
+          button('取消', review.current.cancel))
+        : h('div', { className: 'sdk-row' },
+          button('本地演练', local, true), button('让 DeepSeek 定位', remote)),
+      h('small', { className: 'sdk-note' },
+        '本地演练使用预设坐标。DeepSeek 定位会发送上方模拟图和目标，最多调用两次，可能计费。确认后只在模拟图内点击一次。'),
+      h('div', { className: 'sdk-row' },
+        button('重置收件箱', () => change(() => app.current.reset())),
+        button('返回窗口定位', back)));
+  }
+
   function Panel({ submit }) {
     const video = useRef(null);
     const stream = useRef(null);
@@ -346,6 +587,9 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }
     }
 
+    if (stage === 'lab') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 模拟点击' },
+      h('style', null, styles), h(ClickLab, { submit, back: () => reset() }));
+
     const pending = stage === 'sending';
     const active = stage === 'observing';
     return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 窗口定位' },
@@ -361,6 +605,9 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           stage === 'choosing' && h('div', { className: 'sdk-intro' }, '等待浏览器共享窗口…'),
           frame && h('img', { alt: '待核对的单帧截图', src: frame.url }),
           result?.point && h('span', { className: 'sdk-point', style: result.point, 'aria-label': '建议位置' })),
+        stage === 'idle' && h('div', { className: 'sdk-row' },
+          button('模拟点击', () => { reset(); setStage('lab'); }),
+          h('small', null, '在模拟收件箱练习确认与验证')),
         watch && h('div', { className: 'sdk-watch' },
           h('div', { className: 'sdk-row' }, h('strong', null, watch.phase),
             h('small', null, '剩余 ' + watch.seconds + ' 秒')),
@@ -408,7 +655,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       name, key: id, inject: sessionId => ({
         sessionKey: sessionId,
         async submit(task, data, previous) {
-          const mode = previous ? '观察 ' + previous : '定位';
+          const mode = previous === 'demo' ? '演练' : previous ? '观察 ' + previous : '定位';
           const response = await ctx.remote.commands.execute(sessionId, '/skydive ' + mode + ' ' + task,
             [{ type: 'image', mediaType: 'image/png', data }]);
           if (!response.ok || !response.value?.result) throw new Error('DSH command unavailable');
@@ -417,5 +664,5 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }),
     }, Body)));
   }
-  return { createObserver, changed, inject: ['slots', 'sidebarRightTabs', 'remote', 'remote.commands'], apply };
+  return { createReview, readLabPoint, verified, createObserver, changed, inject: ['slots', 'sidebarRightTabs', 'remote', 'remote.commands'], apply };
 } });

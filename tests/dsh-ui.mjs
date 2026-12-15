@@ -72,6 +72,10 @@ export async function exercisePanel(url, live) {
     const mode = value => page.evaluate(v => { window.testCapture.mode = v; }, value);
     const ended = () => page.waitForFunction(() => window.testCapture.track.readyState === 'ended');
     await choose.waitFor();
+    if (process.argv.includes('--lab')) {
+      await exerciseLab(page, button, live);
+      return;
+    }
     if (nativeTab) {
       await page.bringToFront();
       await page.waitForFunction(() => document.hasFocus() && !document.hidden);
@@ -255,4 +259,124 @@ export async function exercisePanel(url, live) {
   } finally {
     await browser.close();
   }
+}
+
+async function exerciseLab(page, button, live) {
+  await button('模拟点击').click();
+  const lab = page.getByRole('region', { name: 'SkydiveKit 模拟点击' });
+  const canvas = lab.locator('canvas');
+  const propose = button('本地演练');
+  const approve = button('确认模拟点击');
+  const swap = button('交换顺序');
+  const alert = lab.getByRole('alert');
+  const status = lab.getByRole('status');
+  await canvas.evaluate(el => {
+    window.labEvents = [];
+    el.addEventListener('click', e => window.labEvents.push([e.clientX, e.clientY]), true);
+  });
+  const count = () => page.evaluate(() => window.labEvents.length);
+  const pixels = () => canvas.evaluate(el => el.toDataURL());
+
+  // Approval must not survive layout A -> B -> A or a different target.
+  const original = await pixels();
+  await propose.click();
+  await approve.or(alert).waitFor();
+  if (await alert.isVisible()) throw new Error(await alert.innerText());
+  assert.equal(await count(), 0);
+  await swap.click();
+  assert.match(await status.innerText(), /失效/);
+  await swap.click();
+  assert.equal(await pixels(), original);
+  assert.equal(await approve.count(), 0);
+  await propose.click();
+  await button('更换目标').click();
+  assert.equal(await approve.count(), 0);
+  await button('更换目标').click();
+  await propose.click();
+  await page.keyboard.press('Escape');
+  assert.equal(await approve.count(), 0);
+  await propose.click();
+  await button('取消').click();
+  assert.equal(await approve.count(), 0);
+  assert.equal(await count(), 0);
+
+  // A one-pixel edit outside the control invalidates the entire snapshot.
+  await propose.click();
+  await canvas.evaluate(el => el.getContext('2d').fillRect(0, 0, 1, 1));
+  await approve.click();
+  assert.match(await alert.innerText(), /未执行/);
+  assert.equal(await count(), 0);
+  await button('重置收件箱').click();
+
+  // No fall-through to an obscuring element.
+  await propose.click();
+  await canvas.evaluate(el => {
+    const cover = document.createElement('div');
+    cover.id = 'test-cover';
+    cover.style.cssText = 'position:absolute;inset:0;z-index:5';
+    el.parentNode.append(cover);
+  });
+  await approve.click();
+  assert.match(await alert.innerText(), /未执行/);
+  assert.equal(await count(), 0);
+  await page.locator('#test-cover').evaluate(el => el.remove());
+
+  // Swallow a dispatched event. The verifier must detect the missing effect.
+  await propose.click();
+  await canvas.evaluate(el => el.addEventListener('click', e => e.preventDefault(), { capture: true, once: true }));
+  await approve.click();
+  assert.match(await alert.innerText(), /未自动重试/);
+  assert.equal(await count(), 1);
+  assert.equal(await pixels(), original);
+  assert.equal(await approve.count(), 0);
+  // Corrupt the rendered pixels after the app has archived the right item.
+  await propose.click();
+  await canvas.evaluate(el => el.addEventListener('click', () => {
+    el.getContext('2d').fillRect(0, 0, 1, 1);
+  }, { once: true }));
+  await approve.click();
+  assert.match(await alert.innerText(), /未自动重试/);
+  assert.equal(await count(), 2);
+  await propose.click();
+  assert.match(await alert.innerText(), /重置收件箱/);
+  assert.equal(await approve.count(), 0);
+  console.log('Passed cancellation, changed pixels, swapped rows, occlusion, lost click and corrupted readback.');
+
+  const sample = () => canvas.evaluate(el => [154, 278].map(y =>
+    Array.from(el.getContext('2d').getImageData(625, y, 1, 1).data.slice(0, 3))));
+  const blue = [32, 92, 187], green = [215, 245, 237];
+  for (const row of [0, 1]) {
+    await button('重置收件箱').click();
+    if (row) await swap.click();
+    assert.deepEqual(await sample(), [blue, blue]);
+    const before = await count();
+    await (live ? button('让 DeepSeek 定位') : propose).click();
+    await approve.or(alert).waitFor({ timeout: 40000 });
+    if (await alert.isVisible()) throw new Error(await alert.innerText());
+    console.log(row, await status.innerText());
+    assert.equal(await count(), before);
+    if (live && process.argv.includes('--preview') && !row) {
+      await lab.screenshot({ path: '.local/dsh-review.png' });
+    }
+    await approve.click();
+    assert.match(await status.innerText(), /已验证「产品周报」/);
+    assert.equal(await count(), before + 1);
+    assert.deepEqual(await sample(), row ? [blue, green] : [green, blue]);
+    assert.equal(await approve.count(), 0);
+    if (live && process.argv.includes('--preview') && !row) {
+      await lab.screenshot({ path: '.local/dsh-verified.png' });
+    }
+    await propose.click();
+    assert.match(await status.innerText(), /已经归档/);
+    assert.equal(await count(), before + 1);
+  }
+  await button('更换目标').click();
+  await propose.click();
+  await approve.click();
+  assert.match(await status.innerText(), /已验证「设计评审」/);
+  assert.deepEqual(await sample(), [green, green]);
+  assert.equal(await page.evaluate(() => window.testCapture.requests.length), 0);
+  await button('返回窗口定位').click();
+  await button('选择窗口').waitFor();
+  console.log('Passed both row orders, independent pixel readback and exactly one dispatch per approval.');
 }

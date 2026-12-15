@@ -21,8 +21,10 @@ export async function handle(llm, { rawInput, attachments, signal }) {
   if (!input || input === '帮助' || input === 'help') return { kind: 'success', text: help };
   // Only a short outcome may cross frames. Do not accept prior coordinates,
   // model text, screenshots or instructions as observation history.
+  const demo = /^演练 (产品周报|设计评审)$/u.exec(input);
   const watch = /^观察 (start|found|unconfirmed) (.+)$/u.exec(input);
-  const task = (watch?.[2] ?? /^定位\s+(.+)$/u.exec(input)?.[1])?.trim();
+  const task = demo ? '请定位邮件“' + demo[1] + '”所在行右侧的“归档”按钮中心。'
+    : (watch?.[2] ?? /^定位\s+(.+)$/u.exec(input)?.[1])?.trim();
   if (!task || task.length > 500) {
     return { kind: 'error', text: '请用 /skydive 定位 <目标>，目标限单行 500 个字符。' };
   }
@@ -34,11 +36,19 @@ export async function handle(llm, { rawInput, attachments, signal }) {
   if (![width, height].every(n => Number.isSafeInteger(n) && n >= 1 && n <= 8192)) {
     return { kind: 'error', text: '截图尺寸无效或单边超过 8192 像素。' };
   }
+  if (demo && (width !== 800 || height !== 360)) {
+    return { kind: 'error', text: '演练仅接受 800 × 360 的模拟收件箱。' };
+  }
   const deadline = AbortSignal.timeout(30000);
   const cancel = AbortSignal.any([signal, deadline]);
   try {
     const result = await locate(llm, image, task, cancel, watch?.[1]);
     cancel.throwIfAborted();
+    if (demo) {
+      // The host supplies geometry only. No response can authorize a click.
+      const point = result.status === 'suggestion' ? { x: result.x, y: result.y } : null;
+      return { kind: 'success', text: JSON.stringify({ width, height, point }) };
+    }
     if (result.status !== 'suggestion') {
       return { kind: 'success', text: '已停止。' + stops[result.status] + '未执行点击。' };
     }
