@@ -17,6 +17,17 @@ class ChatCompletions {
         this.reviewOnly = !!this.reviewing?.();
         this.interrupt();
         this.status("Listening…");
+        if (this.voiceFrames && !this.reviewOnly) {
+          // Keep a single local frame for an explicit "what changed?" question.
+          // A late read can only update its own discarded holder.
+          const first = (this.speechPreview = {});
+          Promise.resolve()
+            .then(() => this.speechPreview === first && this.frame(true))
+            .then((url) => {
+              if (this.speechPreview === first) first.url = url;
+            })
+            .catch(() => {});
+        }
       },
       (audio, pending) => this.ask(null, audio, pending),
       this.prepare,
@@ -33,6 +44,9 @@ class ChatCompletions {
     const endpoint = this.constructor.endpoint ?? this.endpoint;
     const turn = pending?.controller ?? new AbortController();
     this.turn = turn;
+    let first = this.speechPreview?.url;
+    this.speechPreview = null;
+    let compare = false;
     try {
       if (pending?.stream || (audio && this.speech.recognize)) {
         this.arm();
@@ -41,7 +55,10 @@ class ChatCompletions {
         if (turn.signal.aborted) return;
         if (this.stopPhrase?.(text) && this.endVoice) return this.endVoice();
         if (!text || this.reviewOnly) return this.done("Listening…");
-        const step = this.shortcuts.match(text, this.language);
+        compare = this.voiceFrames && this.comparing?.(text);
+        if (!compare) first = null;
+        if (compare && !first) return this.done(this.comparisonStatus(false));
+        const step = compare ? null : this.shortcuts.match(text, this.language);
         if (step) {
           const result = await this.act(validate([step]), true);
           if (turn.signal.aborted) return;
@@ -49,7 +66,7 @@ class ChatCompletions {
           this.done(result || "Done · " + text);
           return;
         }
-        if (this.point && (await this.point(text))) {
+        if (!compare && this.point && (await this.point(text))) {
           if (!turn.signal.aborted) this.done("Marked");
           return;
         }
@@ -72,12 +89,24 @@ class ChatCompletions {
         this.status("Looking…");
         const url = await this.frame();
         if (turn.signal.aborted) return;
-        const hint = this.observe && (await this.observe(url));
+        if (compare && (!url || first === url))
+          return this.done(this.comparisonStatus(!!url));
+        const hint = !compare && this.observe && (await this.observe(url));
         if (turn.signal.aborted) return;
         const content = [
           i
             ? { type: "text", text: "Updated screen after your actions." }
             : prompt,
+          ...(compare
+            ? [
+                {
+                  type: "text",
+                  text: "At speech onset (earlier). Compare only, do not act. Ignore changes to the floating controls.",
+                },
+                { type: "image_url", image_url: { url: first } },
+                { type: "text", text: "At speech end (current)." },
+              ]
+            : []),
           ...(hint ? [{ type: "text", text: hint }] : []),
           { type: "image_url", image_url: { url } },
         ];
@@ -100,16 +129,18 @@ class ChatCompletions {
             model: this.model,
             ...(this.constructor.stream ? { stream: true } : {}),
             messages,
-            tools: [
-              {
-                type: "function",
-                function: {
-                  name: tool.name,
-                  description: tool.description,
-                  parameters: tool.parameters,
-                },
-              },
-            ],
+            tools: compare
+              ? undefined
+              : [
+                  {
+                    type: "function",
+                    function: {
+                      name: tool.name,
+                      description: tool.description,
+                      parameters: tool.parameters,
+                    },
+                  },
+                ],
             ...this.options?.(),
           }),
         });
@@ -144,6 +175,7 @@ class ChatCompletions {
           return;
         }
         if (
+          compare ||
           message.tool_calls.length !== 1 ||
           !message.tool_calls[0]?.id ||
           message.tool_calls[0].function?.name !== tool.name
@@ -177,12 +209,14 @@ class ChatCompletions {
     }
   }
   interrupt() {
+    this.speechPreview = null;
     this.turn?.abort();
     this.speech.reset();
     this.cancel();
   }
   close() {
     this.closed = true;
+    this.speechPreview = null;
     this.turn?.abort();
     this.speech.reset();
     this.history = [];

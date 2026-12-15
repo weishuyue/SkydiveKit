@@ -751,7 +751,9 @@ function connect() {
         .filter(Boolean)
         .join("\n"),
       cancel,
-      ...(mode === "deepseek" ? { reviewing, endVoice: () => stop() } : {}),
+      ...(mode === "deepseek"
+        ? { reviewing, endVoice: () => stop(), voiceFrames: !driver.hypr }
+        : {}),
       shortcuts,
       observe: (frame, share = true) =>
         guard.observe(frame, share && config.shareControls === true),

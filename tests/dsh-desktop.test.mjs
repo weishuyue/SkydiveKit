@@ -133,3 +133,35 @@ test('cancelling voice aborts the DSH request and discards late tool output', as
   await assert.rejects(result);
   assert.ok(remote.aborted);
 });
+
+test('read-only comparison requires two current images in order and rejects any tool invocation', async () => {
+  const signal = AbortSignal.timeout(2000);
+  const comparison = { model: body.model, messages: [body.messages[0],
+    { role: 'user', content: [jpeg, { type: 'text', text: 'current' }, jpeg] }] };
+  const ctx = {
+    attachments: { saveImages(images) {
+      assert.equal(images.length, 2);
+      return [{ attachmentId: 'before' }, { attachmentId: 'after' }];
+    } },
+    llm: { async *stream({ messages, tools }) {
+      assert.deepEqual(tools, []);
+      const parts = messages.at(-1).content;
+      assert.equal(parts[0].attachment.attachmentId, 'before');
+      assert.equal(parts[2].attachment.attachmentId, 'after');
+      yield { type: 'text-delta', text: 'green' };
+      yield { type: 'finish', reason: { kind: 'stop' } };
+    } },
+  };
+  const replies = [];
+  await relay(ctx, comparison, signal, reply => replies.push(reply));
+  assert.equal(replies[0].delta.content, 'green');
+  ctx.llm.stream = async function* () {
+    yield { type: 'block-end', block: { type: 'tool-call', id: 'call', name: 'desktop', arguments: '{}' } };
+  };
+  await assert.rejects(relay(ctx, comparison, signal, assert.fail), /Invalid/);
+  ctx.attachments.saveImages = assert.fail;
+  await assert.rejects(relay(ctx, { ...comparison, tools: body.tools }, signal), /Invalid/);
+  await assert.rejects(relay(ctx, { ...body, tools: undefined }, signal), /Invalid/);
+  comparison.messages.at(-1).content.push(jpeg);
+  await assert.rejects(relay(ctx, comparison, signal), /Invalid/);
+});

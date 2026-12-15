@@ -94,6 +94,22 @@ class DeepSeek extends WhisperGateway {
     );
   }
 
+  comparisonStatus(unchanged) {
+    return this.language?.startsWith("zh")
+      ? unchanged
+        ? "画面没有明显变化。"
+        : "未能取得前后两帧，请再试一次。"
+      : unchanged
+        ? "No visible change."
+        : "Could not capture both frames. Please try again.";
+  }
+
+  comparing(text) {
+    return /(?:屏幕|画面|螢幕|畫面|窗口|視窗|页面|頁面).{0,12}(?:什么变化|有变化吗|變化|变成了什么|怎么变)|(?:刚才|剛才|说话|說話).{0,12}(?:变成了什么|变了什么|有什么变化|有什麼變化)|\b(?:what(?:'s| has)? changed|how did .+ change)\b/iu.test(
+      text,
+    );
+  }
+
   stopPhrase(text) {
     return /^(?:停止|停止操作|停止监听|停止監聽|停下|停下来|停下來|取消|取消操作|stop|stop listening|cancel)[。.!！,，]*$/iu.test(
       text?.trim(),
