@@ -159,7 +159,10 @@ class ChatCompletions {
         } catch {
           throw Error("Invalid tool arguments from " + label + ".");
         }
-        const result = await this.act(validate(parsed?.steps));
+        const steps = this.normalizeSteps
+          ? this.normalizeSteps(parsed?.steps)
+          : parsed?.steps;
+        const result = await this.act(validate(steps));
         if (turn.signal.aborted) return;
         content.splice(1);
         messages.push(message, {

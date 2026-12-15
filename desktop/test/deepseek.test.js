@@ -213,3 +213,30 @@ test("interruption aborts an in-flight model turn before a late desktop action",
   assert.deepEqual(actions, []);
   client.close();
 });
+
+test("DeepSeek maps localized application names only inside an open action", () => {
+  const { validate } = require("../app/commands");
+  const client = new DeepSeek("", {});
+  for (const text of ["计算器", "計算機", "計算器"]) {
+    assert.deepEqual(
+      validate(client.normalizeSteps([{ action: "open", text }])),
+      [{ action: "open", text: "calculator" }],
+    );
+    assert.deepEqual(
+      validate(client.normalizeSteps([{ action: "type", text }])),
+      [{ action: "type", text }],
+    );
+  }
+  for (const text of [
+    "终端",
+    "计算器;open",
+    "/Applications/Calculator.app",
+    "Calculator && Other",
+  ]) {
+    assert.throws(
+      () => validate(client.normalizeSteps([{ action: "open", text }])),
+      /Unsupported app/,
+    );
+  }
+  client.close();
+});

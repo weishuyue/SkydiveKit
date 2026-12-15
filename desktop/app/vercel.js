@@ -38,6 +38,33 @@ class WhisperGateway extends ChatCompletions {
     return ready("whisper", this.request);
   }
 }
+// Map exact localized app IDs only. The existing tool validator still
+// enforces its whitelist, coordinate bounds and action limits afterwards.
+const macApps = new Map(
+  Object.entries({
+    计算器: "calculator",
+    計算器: "calculator",
+    計算機: "calculator",
+    日历: "calendar",
+    行事曆: "calendar",
+    日曆: "calendar",
+    邮件: "mail",
+    郵件: "mail",
+    备忘录: "notes",
+    備忘錄: "notes",
+    访达: "files",
+    訪達: "files",
+    浏览器: "browser",
+    瀏覽器: "browser",
+    系统设置: "settings",
+    系統設定: "settings",
+    音乐: "music",
+    音樂: "music",
+    文本编辑: "textedit",
+    文字編輯: "textedit",
+    谷歌浏览器: "chrome",
+  }),
+);
 class DeepSeek extends WhisperGateway {
   static stream = true;
   static label = "DeepSeek";
@@ -45,6 +72,27 @@ class DeepSeek extends WhisperGateway {
   // command and its qualifier in one turn before sending a frame.
   static pauseBlocks = 22;
   static endpoint = "https://api.deepseek.com/chat/completions";
+
+  constructor(key, callbacks, request) {
+    super(key, callbacks, request);
+    this.preferences = [
+      this.preferences,
+      "Keep tool names, action IDs and application IDs in English even when replying in Chinese. For open, put the exact ID from the tool schema in text. Scroll dy is in pixels, positive down, negative up. Omit x and y to scroll at the pointer.",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  normalizeSteps(steps) {
+    if (!Array.isArray(steps)) return steps;
+    return steps.map((step) =>
+      step?.action === "open" &&
+      typeof step.text === "string" &&
+      macApps.has(step.text.trim())
+        ? { ...step, text: macApps.get(step.text.trim()) }
+        : step,
+    );
+  }
 
   stopPhrase(text) {
     return /^(?:停止|停止操作|停止监听|停止監聽|停下|停下来|停下來|取消|取消操作|stop|stop listening|cancel)[。.!！,，]*$/iu.test(
