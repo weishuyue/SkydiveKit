@@ -134,7 +134,7 @@ test('cancelling voice aborts the DSH request and discards late tool output', as
   assert.ok(remote.aborted);
 });
 
-test('read-only comparison requires two current images in order and rejects any tool invocation', async () => {
+test('read-only comparison requires at least two current images in order and rejects any tool invocation', async () => {
   const signal = AbortSignal.timeout(2000);
   const comparison = { model: body.model, messages: [body.messages[0],
     { role: 'user', content: [jpeg, { type: 'text', text: 'current' }, jpeg] }] };
@@ -162,6 +162,35 @@ test('read-only comparison requires two current images in order and rejects any 
   ctx.attachments.saveImages = assert.fail;
   await assert.rejects(relay(ctx, { ...comparison, tools: body.tools }, signal), /Invalid/);
   await assert.rejects(relay(ctx, { ...body, tools: undefined }, signal), /Invalid/);
-  comparison.messages.at(-1).content.push(jpeg);
+  comparison.messages.at(-1).content.push(jpeg, jpeg, jpeg);
   await assert.rejects(relay(ctx, comparison, signal), /Invalid/);
+});
+
+test('DSH preserves ordered intermediate and repeated frames only on read-only turns', async () => {
+  const signal = AbortSignal.timeout(3000);
+  const image = id => ({ type: 'image_url', image_url: {
+    url: 'data:image/jpeg;base64,' + Buffer.from([255, 216, id, 255, 217]).toString('base64'),
+  } });
+  for (const ids of [[1, 2, 1], [1, 2, 3, 1]]) {
+    const comparison = { model: body.model, messages: [body.messages[0], { role: 'user', content: ids.map(image) }] };
+    const ctx = {
+      attachments: { async saveImages(list) {
+        assert.deepEqual(list.map(item => item.data[2]), ids);
+        return list.map(item => ({ attachmentId: String(item.data[2]) }));
+      } },
+      llm: { async *stream({ messages, tools }) {
+        assert.deepEqual(tools, []);
+        assert.deepEqual(messages.at(-1).content.map(item => item.attachment.attachmentId), ids.map(String));
+        yield { type: 'finish', reason: { kind: 'stop' } };
+      } },
+    };
+    await relay(ctx, comparison, signal, () => {});
+    ctx.attachments.saveImages = assert.fail;
+    await assert.rejects(relay(ctx, { ...comparison, tools: body.tools }, signal), /Invalid/);
+  }
+  const large = image(5);
+  large.image_url.url = 'data:image/jpeg;base64,/9gA' + 'A'.repeat(2_000_000);
+  const ctx = { attachments: { saveImages: assert.fail } };
+  await assert.rejects(relay(ctx, { model: body.model, messages: [body.messages[0],
+    { role: 'user', content: [large, large, large] }] }, signal), /Invalid/);
 });

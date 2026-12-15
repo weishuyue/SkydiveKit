@@ -13,6 +13,7 @@ export async function relay(ctx, body, signal, send) {
       history.at(-1)?.role !== 'user') invalid();
   const messages = [];
   const images = [];
+  let encodedLength = 0;
   let pending;
   for (const record of history) {
     const { role, content } = record;
@@ -23,10 +24,12 @@ export async function relay(ctx, body, signal, send) {
     } else if (role === 'user') {
       const blocks = (Array.isArray(content) ? content : [text(content)]).map(part => {
         if (part.type === 'text') return text(part.text);
-        if (images.length >= (compare ? 2 : 1) || record !== history.at(-1) || part.type !== 'image_url') invalid();
+        if (images.length >= (compare ? 4 : 1) || record !== history.at(-1) || part.type !== 'image_url') invalid();
         const prefix = 'data:image/jpeg;base64,';
         const data = part.image_url?.url;
-        if (!data?.startsWith(prefix) || data.length > 3_000_000) invalid();
+        if (typeof data !== 'string' || !data.startsWith(prefix) || data.length > 3_000_000) invalid();
+        encodedLength += data.length;
+        if (encodedLength > 6_000_000) invalid();
         const bytes = Buffer.from(data.slice(prefix.length), 'base64');
         if (bytes[0] !== 255 || bytes[1] !== 216 || bytes.toString('base64') !== data.slice(prefix.length)) invalid();
         const image = { bytes, block: { type: 'image' } };
@@ -46,7 +49,7 @@ export async function relay(ctx, body, signal, send) {
       messages.push({ role, content: blocks, source: { kind: 'model', provider: 'deepseek-official', model: 'deepseek-flash' } });
     } else invalid();
   }
-  if (images.length !== (compare ? 2 : 1) || pending) invalid();
+  if (images.length < (compare ? 2 : 1) || pending) invalid();
   const refs = await ctx.attachments.saveImages(images.map(image => ({ mediaType: 'image/jpeg', data: image.bytes })));
   signal.throwIfAborted();
   if (refs.length !== images.length || refs.some(ref => !ref)) invalid();
