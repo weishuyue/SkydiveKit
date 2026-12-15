@@ -44,6 +44,8 @@ if (scenarios.includes('--mac')) {
   env.SKYDIVEKIT_MAC_HELPER = process.env.SKYDIVEKIT_TEST_MAC_HELPER || fileURLToPath(new URL('../.local/skydivekit-mac', import.meta.url));
   if (!external) env.SKYDIVEKIT_MAC_DEMO = '1';
 }
+if (process.argv.includes('--visible') && !scenarios.includes('--control')) throw Error('--visible requires --ui --control.');
+env.SKYDIVEKIT_CONTROL_VISIBLE = process.argv.includes('--visible') ? '1' : '0';
 delete env.SKYDIVEKIT_CONTROL_URL;
 delete env.SKYDIVEKIT_CONTROL_HTML;
 if (scenarios.includes('--control')) {

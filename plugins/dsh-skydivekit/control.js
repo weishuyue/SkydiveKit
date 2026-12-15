@@ -51,6 +51,7 @@ export async function openControl(signal, env = process.env) {
       start.hash || html?.length > 100000) throw Error('invalid source');
   const { chromium } = createRequire(import.meta.url)('playwright');
   const browser = await chromium.launch({ chromiumSandbox: true, timeout: 12000,
+    headless: env.SKYDIVEKIT_CONTROL_VISIBLE !== '1',
     executablePath: env.CHROME_PATH || undefined,
     env: Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','LANG','SystemRoot']
       .filter(k => process.env[k]).map(k => [k, process.env[k]])) });
