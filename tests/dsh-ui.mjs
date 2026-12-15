@@ -72,6 +72,10 @@ export async function exercisePanel(url, live) {
     const mode = value => page.evaluate(v => { window.testCapture.mode = v; }, value);
     const ended = () => page.waitForFunction(() => window.testCapture.track.readyState === 'ended');
     await choose.waitFor();
+    if (process.argv.includes('--mac')) {
+      const { exerciseMac } = await import('./dsh-mac-ui.mjs');
+      return await exerciseMac(page, button, live);
+    }
     if (process.argv.includes('--control') && !process.argv.includes('--mic')) {
       const { exerciseControl } = await import('./dsh-control-ui.mjs');
       return await exerciseControl(page, button, live);

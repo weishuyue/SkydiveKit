@@ -83,8 +83,8 @@ export async function handle(llm, { rawInput, attachments, signal }) {
 
 export function apply(ctx) {
   const web = process.env.SKYDIVEKIT_BROWSER === '1' ? createWebLab() : null;
-  const harness = web ? createHarness() : null;
-  if (web) ctx.effect(() => () => Promise.all([web.dispose(), harness.dispose()]));
+  const harness = web || process.env.SKYDIVEKIT_MAC_HELPER ? createHarness({ browser: !!web }) : null;
+  if (harness) ctx.effect(() => () => Promise.all([web?.dispose(), harness.dispose()]));
   // The sidebar can cancel one in-flight request by its random handle.
   const pending = new Map();
   ctx.effect(() => () => {
@@ -94,6 +94,9 @@ export function apply(ctx) {
   async function dispatch(invocation) {
     const input = invocation.rawInput.trim();
     if (harness && /^浏览器 [a-f0-9-]{36} ctrl-/u.test(input)) return harness.execute(ctx.llm, invocation);
+    if (/^浏览器 [a-f0-9-]{36} ctrl-mac$/u.test(input)) {
+      return { kind: 'error', text: '请先编译并配置 SKYDIVEKIT_MAC_HELPER。' };
+    }
     if (input.startsWith('浏览器 ')) return web ? web.execute(ctx.llm, invocation) :
       { kind: 'error', text: '独立浏览器未开启，请按插件说明配置 SKYDIVEKIT_BROWSER。' };
     const stop = /^中断 ([a-f0-9-]{36})$/u.exec(input);

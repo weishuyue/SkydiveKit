@@ -6,7 +6,7 @@
 
 你刚看完发给 Maya 的回复，点下批准前，窗口已经切到了 Noah。电脑助手还应该执行刚才的操作吗？SkydiveKit 把这个容易忽略的问题做成了一个可以亲手验证的实验。
 
-**[DeepSeek Harness 插件 v0.16](plugins/dsh-skydivekit/)** · 用文字或语音描述目标，DeepSeek 根据当前画面逐步规划。每步确认后，插件在独立 Chrome 中点击、填写或滚动，再读取新画面。可以打断当前建议并换任务。模型调用可能计费。[通用操作实测](docs/dsh-skydivekit.md)
+**[DeepSeek Harness 插件 v0.17](plugins/dsh-skydivekit/)** · 在独立 Chrome 或本机 AppKit 演示中，逐步确认 DeepSeek 提议的点击、填写和滚动。macOS 原生模式只读取控件名称和状态，无需截屏。指定外部窗口仍属实验功能。[原生控件实测](docs/dsh-skydivekit.md)
 
 [![SkydiveKit 模拟收件箱、动作轨迹与发送前确认](docs/playground.png)](https://weishuyue.github.io/SkydiveKit/)
 

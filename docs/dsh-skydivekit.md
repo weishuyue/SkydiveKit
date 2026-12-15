@@ -1,5 +1,44 @@
 # DSH 插件验证记录
 
+## v0.17 macOS 原生控件 · 2026 年 12 月 16 日
+
+[使用说明](../plugins/dsh-skydivekit/README.md#macos-原生控件--v017) · [侧栏实测截图](results/dsh-mac17.png) · [Swift 助手](../plugins/dsh-skydivekit/mac-control.swift) · [DSH 驱动](../plugins/dsh-skydivekit/mac.js)
+
+本次验证覆盖助手自己创建的 AppKit 控件和外部应用的权限拒绝路径。测试环境为 macOS 14.6.1、Swift 5.10 和临时 DSH Web 0.2.2-rc.5。辅助功能信任检查返回 false，未修改系统设置，未对其他应用执行操作。**跨进程 AX 操作尚未验证成功。**
+
+设计参考 [OpenSky macOS 控件驱动](https://github.com/saadkamal/opensky/blob/main/app/controls/mac.js)及其[控件测试](https://github.com/saadkamal/opensky/blob/main/test/mac-controls.test.js)。本项目用 Swift 持有控件对象，通过标准输入输出连接 DSH。只对外提供当前编号、控件类型、名称和状态。模型输入还包含用户目标和本轮操作记录，可能包括用户新指定的文字。没有调用截屏接口。报告中的截图由界面测试单独保存。
+
+### 真实 DeepSeek 与本机 AppKit 演示
+
+[界面测试](../tests/dsh-mac-ui.mjs)要求 deepseek-flash 展开设置、填写“青松”、勾选显示预览。输入框和复选框在展开后才进入可用控件列表。脚本逐步核对模型提议并代替用户点击确认。最后一次模型请求读取“已填写”和“已选中”状态。助手本地检查写入值，模型只知道用户要求填写的文字。
+
+| 阶段 | 首轮累计耗时 | 最终包累计耗时 |
+| --- | ---: | ---: |
+| 展开设置 | 438 ms | 946 ms |
+| 填写标签名称 | 789 ms | 1395 ms |
+| 勾选显示预览 | 1154 ms | 2238 ms |
+| 返回完成描述 | 1969 ms | 3042 ms |
+
+两轮共 8 次模型请求。计时从输入目标前开始，含自动确认，不含启动 DSH 和打开会话。最终包本地模式三次从点击确认到界面显示新状态分别为 53、62、56 毫秒。执行后先直接读取状态，仅当未见变化时延迟 150 毫秒再读取一次，不重发动作。这些数字仅供复现，无法代表真实应用或人工确认速度。
+
+### 回归与复现
+
+- [原生协议测试](../tests/dsh-mac-probe.mjs)检查重复操作、两次不同的非空输入、旧值不出现在输出中、滚动、取消及权限不足。目标配置固定为演示控件和不存在的应用。
+- [会话测试](../tests/dsh-mac.test.mjs)检查宿主配置、无图规划、拒绝错误目标与失效操作、状态未变时暂停。125 项 Node 测试通过。
+- 打包安装、Chrome 操作与虚拟麦克风改口通过。旧版离线快测 10 项事件全部通过。
+
+在仓库根目录运行。界面测试使用临时 DSH 和 Playwright，需要按插件说明配置 CLI、NODE_PATH 和 Chrome。最后一条使用真实模型，每轮最多 7 次调用，可能计费。
+
+```sh
+mkdir -p .local
+swiftc -O plugins/dsh-skydivekit/mac-control.swift -o .local/skydivekit-mac
+npm pack ./plugins/dsh-skydivekit --ignore-scripts --pack-destination .local
+node --test tests/dsh-*.test.mjs
+node tests/dsh-mac-probe.mjs
+node tests/dsh-smoke.mjs --packed --ui --mac
+node tests/dsh-smoke.mjs --packed --ui --mac --live --preview
+```
+
 ## v0.16 DeepSeek 通用操作 · 2026 年 12 月 16 日
 
 [使用说明](../plugins/dsh-skydivekit/README.md#通用操作--v016) · [输入前的目标标记](results/dsh-control-review16.png) · [实测结果](results/dsh-control-done16.png)

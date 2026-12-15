@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { openControl, size } from './control.js';
+import { openMac, MacError } from './mac.js';
 import { planOperation } from './grounding.js';
 
 const ok = data => ({ kind: 'success', text: JSON.stringify(data) });
@@ -33,7 +34,7 @@ export function describe(action, view, goal) {
 
 // Driver and planner are independent. The host retains the snapshot, task,
 // single-use approval and budget. No client-supplied action is dispatched.
-export function createHarness({ open = openControl, plan = planOperation, now = () => performance.now() } = {}) {
+export function createHarness({ open = openControl, native = openMac, browser = true, plan = planOperation, now = () => performance.now() } = {}) {
   let active;
   async function dispose(run = active) {
     if (!run || active !== run) return;
@@ -43,7 +44,7 @@ export function createHarness({ open = openControl, plan = planOperation, now = 
     await run.driver?.close();
   }
   async function execute(llm, { rawInput, attachments = [], signal }) {
-    const match = /^浏览器 ([a-f0-9-]{36}) ctrl-(open|close|pause|view|plan|next|local|run)(?:-([a-f0-9-]{36}))?(?: (.{1,160}))?$/u.exec(rawInput.trim());
+    const match = /^浏览器 ([a-f0-9-]{36}) ctrl-(open|mac|close|pause|view|plan|next|local|run)(?:-([a-f0-9-]{36}))?(?: (.{1,160}))?$/u.exec(rawInput.trim());
     if (!match) return stale();
     const [, id, cmd, key, goal] = match;
     if (['plan', 'local'].includes(cmd) !== !!goal?.trim() ||
@@ -51,11 +52,13 @@ export function createHarness({ open = openControl, plan = planOperation, now = 
         (goal && /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(goal))) return stale();
     const model = cmd === 'plan' || cmd === 'next';
     const img = attachments[0];
-    if (model ? attachments.length !== 1 || img?.type !== 'image' || img.offloaded ||
+    const starting = cmd === 'open' || cmd === 'mac';
+    if (cmd === 'open' && !browser) return fail('请先启用 SKYDIVEKIT_BROWSER。');
+    if (model && !active?.mac ? attachments.length !== 1 || img?.type !== 'image' || img.offloaded ||
       img.attachment?.width !== size.width || img.attachment?.height !== size.height : attachments.length) return stale();
-    if (cmd === 'open') {
+    if (starting) {
       if (active) return fail('已有操作会话，请先结束。');
-      const run = active = { id, stop: new AbortController(), end: now() + 300000 };
+      const run = active = { id, mac: cmd === 'mac', stop: new AbortController(), end: now() + 300000 };
       run.timer = setTimeout(() => void dispose(run), 300000);
       run.timer.unref();
     }
@@ -82,18 +85,19 @@ export function createHarness({ open = openControl, plan = planOperation, now = 
       check();
       run.frame = frame;
       run.key = randomUUID();
-      const changed = !previous || (previous.png !== frame.png &&
+      const changed = !previous || ((run.mac ? previous.revision !== frame.revision : previous.png !== frame.png) &&
         (action.kind !== 'scroll' || (action.direction === 'down' ? frame.view.y > previous.view.y : frame.view.y < previous.view.y)));
       const history = [...(run.task?.history ?? [])];
       const more = changed && run.task?.live && history.length <= limit;
       if (!more) run.task = null;
-      return ok({ frame: run.key, png: frame.png, origin: frame.origin, history, more: !!more,
+      return ok({ frame: run.key, png: frame.png, nativeView: run.mac ? frame.view : undefined,
+        origin: frame.origin, history, more: !!more,
         message: changed ? '' : '未观察到预期变化，已暂停。请核对页面，避免重复操作。' });
     }
     try {
       check();
-      if (cmd === 'open') {
-        run.driver = await open(run.stop.signal);
+      if (starting) {
+        run.driver = await (run.mac ? native : open)(run.stop.signal);
         if (run.stop.signal.aborted) await run.driver.close();
         check();
         return await capture();
@@ -135,12 +139,15 @@ export function createHarness({ open = openControl, plan = planOperation, now = 
         return ok({ done: true, message: action?.kind === 'done' ? 'DeepSeek · ' + action.text :
           model ? '无法确认下一步或已达上限，已暂停。' : '未匹配唯一目标，请检查本地指令或刷新画面。' });
       }
+      if (run.mac && action.ref) description.ref = action.ref;
       run.ticket = { action, description, token: randomUUID(), until: now() + 30000 };
       return ok({ review: description, token: run.ticket.token });
-    } catch {
+    } catch (error) {
       run.ticket = run.task = null;
-      if (cmd === 'open') {
-        await dispose(run);
+      if (starting) await dispose(run);
+      if (error instanceof MacError) return fail(error.message);
+      if (starting) {
+        if (run.mac) return fail('原生助手启动失败，请检查路径和权限。');
         return fail('请配置独立 Chrome 和一个可信的 SKYDIVEKIT_CONTROL_URL 或 SKYDIVEKIT_CONTROL_HTML。');
       }
       return fail('操作已中断、画面有变化或请求失败。请刷新后检查，已执行的操作不会撤销。');

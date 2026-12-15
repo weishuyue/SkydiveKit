@@ -2,6 +2,43 @@
 
 在 DSH Web 右侧栏选择窗口，找到目标控件。默认只在本机预览，不录音、不操作鼠标键盘。选择单帧定位，或另行授权自动发送关键帧。两种模式都会调用已配置的 DeepSeek 服务，可能计费。
 
+## macOS 原生控件 · v0.17
+
+打开 **SkydiveKit → 通用操作 → 连接原生窗口**。原生模式使用 macOS 辅助功能接口（AX）。它与独立 Chrome 共用 DeepSeek 规划、单步确认、语音改口和停止逻辑。只需本机 DSH Web、插件和 Swift 助手。原生模式无需 Playwright、录屏或打开 Chrome 操作会话。
+
+### 编译并尝试本机演示
+
+安装 Xcode 命令行工具并按下方“安装与使用”加载插件。安装包提供 Swift 源码，请在仓库根目录执行以下命令。也可以将编译命令中的路径替换为解包后的 `package/mac-control.swift`。
+
+```sh
+mkdir -p .local
+swiftc -O plugins/dsh-skydivekit/mac-control.swift -o .local/skydivekit-mac
+export SKYDIVEKIT_MAC_HELPER="$PWD/.local/skydivekit-mac"
+SKYDIVEKIT_MAC_DEMO=1 dsh web --host 127.0.0.1
+```
+
+本机演示只操作助手自己创建的 AppKit 控件，不需要辅助功能权限。打开原生会话后可以按以下方式试用。
+
+1. 输入“点击展开设置，填写标签名称为青松，然后勾选显示预览。看到已填写并且已选中时就报告完成。”勾选授权，点击 **DeepSeek 规划**。核对每步高亮的控件和操作内容再确认。
+2. 也可在新会话依次用 **本地解析** 尝试 `点击 展开设置`、`填写 标签名称=青松`、`点击 显示预览`。本地模式按唯一名称匹配，不调用模型。
+3. 通过“打断并改口”撤销待执行建议。使用语音需要本机 voice.py。“刷新控件”重新读取列表。按 Esc、关闭侧栏或切到隐藏标签页会结束会话。
+
+### 指定一个外部应用窗口（实验性）
+
+外部应用路径需要[辅助功能授权](https://support.apple.com/zh-cn/guide/mac-help/mh43185/mac)。助手只检查权限，不会弹出授权请求或修改系统设置。可执行 `"$SKYDIVEKIT_MAC_HELPER" --check` 查看当前启动环境的权限。启动 DSH 的进程可能具有不同的权限。
+
+先关闭演示服务。仅用可信应用中的无敏感数据测试窗口，替换下方应用标识和完整窗口标题。保持窗口可见，避免 DSH 遮住目标控件。请只在本机运行 DSH，勿将访问令牌或操作会话共享给他人。
+
+```sh
+unset SKYDIVEKIT_MAC_DEMO
+SKYDIVEKIT_MAC_BUNDLE='org.example.MyApp' SKYDIVEKIT_MAC_TITLE='测试窗口' \
+  dsh web --host 127.0.0.1
+```
+
+助手只接受一个匹配的进程和一个标题完全匹配的标准窗口，并在本次会话保留窗口与控件身份。当前支持部分有名称的按钮、单选项、复选框、可写普通文本框及唯一可写的纵向滚动条。点击使用 AXPress，输入替换整个字段并读回核对。无法访问、控件发生变化或中心被遮挡时会停止当前动作。没有全局鼠标、键盘或剪贴板回退。部分应用不会提供标准 AX 控件或接受后台操作。本版本的实测覆盖本机 AppKit 演示和缺少权限的拒绝路径，尚未验证跨进程操作成功。
+
+**隐私和限制**　原生模式不截屏。窗口标题、原文本框内容和原生对象引用不作为模型输入。DSH 接收控件列表、应用标识和输入，授权后通过 DeepSeek 发送任务、控件名称和状态及本轮操作记录。名称可能包含文档内容，用户要求填写的新文字也会出现在目标和记录里。请避开敏感窗口。字段状态只显示是否有值，模型无法据此读取原文。逐步确认不等于撤销能力，点击可能产生实际影响。单步有效期 30 秒，每个目标最多 6 步、7 次模型请求，整个会话最长 5 分钟。
+
 ## 通用操作 · v0.16
 
 打开 **SkydiveKit → 通用操作**。你可以连续输入不同任务，或用本机语音填入指令。同一独立 Chrome 页面保留操作结果。DeepSeek 每次根据最新画面、可见控件及本轮已执行步骤选择一个动作，侧栏用红圈标记目标。你确认后才执行，随后自动检查新画面。没有旅行、邮件等特定业务的规划规则。
@@ -299,6 +336,8 @@ node tests/dsh-smoke.mjs --packed --ui --form
 若已在本地安全配置 DEEPSEEK_API_KEY，运行 `node tests/dsh-smoke.mjs --live` 可另行验证两个合成图用例，最多四次模型调用，可能计费。改用 `--live-dense` 可运行 24 像素组的六个用例，最多十二次模型调用。用 `--ui --live` 单独测试侧栏的六项真实定位，最多十二次模型调用。用 `--ui --watch --live` 运行连续观察，合成按钮先移动再消失，正常发送三帧，每轮最多十二次模型调用。`--ui --lab --live` 使用 DeepSeek 对两张合成收件箱图片分别定位，自动测试会点击确认，最多四次模型调用。`--ui --archive --live` 运行多步归档，脚本代替用户逐步确认，正常两次规划、最多四次计费调用，不会自动重试。不要把真实密钥写入仓库。发布前另行确认包名、目标市场的收录要求和兼容版本。
 
 ## English
+
+Version 0.17 adds a macOS Accessibility adapter under 通用操作 → 连接原生窗口. Build mac-control.swift locally as described above. Start with SKYDIVEKIT_MAC_DEMO=1 to exercise AppKit controls owned by the helper. The experimental external mode requires an exact bundle ID and window title plus Accessibility permission. It has only been tested for permission denial. The model receives control metadata, the task and action history without a screenshot. Labels and commands can contain private information.
 
 Version 0.16 adds a supervised DeepSeek action loop. Configure SKYDIVEKIT_BROWSER=1 and one trusted SKYDIVEKIT_CONTROL_URL or SKYDIVEKIT_CONTROL_HTML. Open 通用操作 to review and confirm clicks, text replacement and scrolling in a fresh Chromium context. The host runs page scripts. Only use non-sensitive test content. Screenshots reach DSH, and the optional model mode sends the current frame and task to DeepSeek. Press Esc to close. This mode does not control other desktop applications.
 
