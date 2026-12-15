@@ -72,7 +72,10 @@ async function check() {
     hostEnv.SKYDIVEKIT_EXE = fake;
     hostEnv.SKYDIVEKIT_SHA256 = '0'.repeat(64);
   } else {
-    for (const key of ['LOCALAPPDATA', 'SKYDIVEKIT_EXE', 'SKYDIVEKIT_SHA256']) {
+    // Keep the Harness home, workspace and browser session isolated, but
+    // preserve the Windows shell's actual known folders for packaged Notepad.
+    for (const key of ['USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'TEMP', 'TMP',
+      'SKYDIVEKIT_EXE', 'SKYDIVEKIT_SHA256']) {
       hostEnv[key] = process.env[key];
     }
   }
