@@ -92,7 +92,22 @@ class Guard {
     const target = pointTarget(text, language);
     if (!target) return false;
     const { signal } = this;
-    const item = findLabel(await this.map(), target);
+    const first = {};
+    let item = findLabel(await this.map(first), target);
+    // Chrome may publish web controls just after the first AX query. Only
+    // refresh an absent label, once, in the same window. Never retry input.
+    if (
+      item === undefined &&
+      first.window &&
+      this.checkWindow?.() &&
+      !signal.aborted
+    ) {
+      await this.delay(90);
+      if (signal.aborted) return false;
+      const next = {};
+      item = findLabel(await this.map(next), target);
+      if (first.window !== next.window) return false;
+    }
     if (
       !item ||
       signal.aborted ||

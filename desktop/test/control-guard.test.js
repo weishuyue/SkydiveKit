@@ -391,3 +391,43 @@ test("without AX identity a stale shortcut is stopped by the frame check", async
     /target changed/,
   );
 });
+
+test("local pointing refreshes only a missing label in the original Mac window", async () => {
+  const mute = { ...button, name: "静音" };
+  for (const [first, second, expected, reads] of [
+    [view(), view(mute), true, 2],
+    [view(), { ...view(mute), window: "other" }, false, 2],
+    [view(), view(), false, 2],
+    [view(mute, mute), view(mute), false, 1],
+    [null, view(mute), false, 1],
+    [view(mute), view(mute), true, 1],
+  ]) {
+    let n = 0;
+    const { guard, events } = setup({
+      focused: () => true,
+      snapshot: () => (n++ ? second : first),
+    });
+    assert.equal(await guard.point("指出静音按钮"), expected);
+    assert.equal(n, reads);
+    assert.deepEqual(
+      events,
+      expected
+        ? ["matches", { action: "label", text: "静音按钮", x: 500, y: 500 }]
+        : [],
+    );
+  }
+});
+test("cancelling while web controls load prevents a second observation", async () => {
+  let n = 0;
+  const { guard, events } = setup({
+    focused: () => true,
+    snapshot: () => {
+      n++;
+      return view();
+    },
+  });
+  guard.delay = async () => guard.reset();
+  assert.equal(await guard.point("指出静音按钮"), false);
+  assert.equal(n, 1);
+  assert.deepEqual(events, []);
+});

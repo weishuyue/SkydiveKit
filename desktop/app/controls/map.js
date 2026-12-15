@@ -116,6 +116,7 @@ function findLabel(items, { label, button }) {
       );
     return fullName === query || fullName + " " + role === query;
   });
-  return matches.length === 1 ? matches[0] : null;
+  // Distinguish an absent label (possibly still loading) from ambiguity.
+  return matches.length > 1 ? null : matches[0];
 }
 module.exports = { controlMap, hints, hit, pointTarget, findLabel, cleanName };
