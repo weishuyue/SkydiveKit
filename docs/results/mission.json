@@ -1,0 +1,457 @@
+{
+  "date": "2026-12-16",
+  "platform": "Windows x64",
+  "provider": "deepseek-flash",
+  "planner_build": "946920ca",
+  "planner_sha256": "8830102421aa965e880027c9236532581ed0c49743f9e75c20a04910bbfdc5df",
+  "scope": "Development runs in chronological order, including command starts stopped before a request. Excludes separate offline probes. Supervisor code changed between runs. No automatic replay after dispatch. No desktop images included.",
+  "metrics": "Milliseconds. task_ms starts before the first page observation and ends at model completion or stop. elapsed_ms includes setup, optional idle countdown, final verification and cleanup. Each attempts entry records one planner request, including done. A dispatch_unconfirmed may have stopped before any press or after input. It cannot establish whether the action took effect.",
+  "goals": {
+    "HX-739": "Find the collection code for parcel HX-739 and write only that code in Notepad.",
+    "NP-279": "请在网页查找包裹 NP-279 的取件码，只把取件码写入空白记事本。"
+  },
+  "runs": [
+    {
+      "outcome": "stopped",
+      "seed": "e86454ee",
+      "incognito": true,
+      "parcel": "HX-739",
+      "attempts": [
+        {
+          "target": "browser",
+          "revision": 0,
+          "status": "dispatch_unconfirmed",
+          "proposal_ms": 698,
+          "kind": "click",
+          "point": [
+            147,
+            366
+          ],
+          "dispatch_to_frame_ms": 819
+        }
+      ],
+      "task_ms": 1761,
+      "reason": "input_guard_move_acknowledgement",
+      "elapsed_ms": 5627
+    },
+    {
+      "outcome": "stopped",
+      "seed": "06c8aeb2",
+      "incognito": true,
+      "parcel": "HX-739",
+      "attempts": [
+        {
+          "target": "browser",
+          "revision": 0,
+          "status": "observed",
+          "proposal_ms": 614,
+          "kind": "click",
+          "point": [
+            142,
+            367
+          ],
+          "dispatch_to_frame_ms": 175
+        },
+        {
+          "target": "browser",
+          "revision": 1,
+          "status": "observed",
+          "proposal_ms": 495,
+          "kind": "click",
+          "point": [
+            145,
+            365
+          ],
+          "dispatch_to_frame_ms": 157
+        },
+        {
+          "target": "browser",
+          "revision": 2,
+          "status": "dispatch_unconfirmed",
+          "proposal_ms": 550,
+          "kind": "click",
+          "point": [
+            391,
+            367
+          ],
+          "dispatch_to_frame_ms": 96
+        }
+      ],
+      "task_ms": 2601,
+      "reason": "focus_or_menu_changed",
+      "elapsed_ms": 6205
+    },
+    {
+      "outcome": "stopped",
+      "attempts": [],
+      "reason": "input_busy",
+      "elapsed_ms": 44
+    },
+    {
+      "outcome": "stopped",
+      "attempts": [],
+      "reason": "input_busy",
+      "elapsed_ms": 4042
+    },
+    {
+      "outcome": "stopped",
+      "seed": "996ee517",
+      "attempts": [],
+      "reason": "setup_foreground_changed",
+      "elapsed_ms": 7482
+    },
+    {
+      "outcome": "stopped",
+      "seed": "9acd6105",
+      "incognito": true,
+      "parcel": "HX-739",
+      "attempts": [
+        {
+          "target": "browser",
+          "revision": 0,
+          "status": "observed",
+          "proposal_ms": 989,
+          "kind": "click",
+          "point": [
+            391,
+            367
+          ],
+          "dispatch_to_frame_ms": 586
+        },
+        {
+          "target": "browser",
+          "revision": 1,
+          "status": "dispatch_unconfirmed",
+          "proposal_ms": 535,
+          "kind": "click",
+          "point": [
+            632,
+            367
+          ],
+          "dispatch_to_frame_ms": 77
+        }
+      ],
+      "task_ms": 2728,
+      "reason": "pointer_captured",
+      "elapsed_ms": 10783
+    },
+    {
+      "outcome": "stopped",
+      "seed": "5bb64664",
+      "incognito": true,
+      "parcel": "HX-739",
+      "attempts": [
+        {
+          "target": "browser",
+          "revision": 0,
+          "status": "observed",
+          "proposal_ms": 401,
+          "kind": "click",
+          "point": [
+            390,
+            366
+          ],
+          "dispatch_to_frame_ms": 156
+        },
+        {
+          "target": "browser",
+          "revision": 1,
+          "status": "observed",
+          "proposal_ms": 453,
+          "kind": "click",
+          "point": [
+            146,
+            366
+          ],
+          "dispatch_to_frame_ms": 139
+        },
+        {
+          "target": "browser",
+          "revision": 2,
+          "status": "observed",
+          "proposal_ms": 458,
+          "kind": "click",
+          "point": [
+            389,
+            366
+          ],
+          "dispatch_to_frame_ms": 173
+        },
+        {
+          "target": "browser",
+          "revision": 3,
+          "status": "dispatch_unconfirmed",
+          "proposal_ms": 798,
+          "kind": "switch",
+          "destination": "notepad",
+          "dispatch_to_frame_ms": 72
+        }
+      ],
+      "task_ms": 2988,
+      "reason": "focus_lost",
+      "elapsed_ms": 10481
+    },
+    {
+      "outcome": "stopped",
+      "seed": "d0eb7894",
+      "incognito": true,
+      "parcel": "HX-739",
+      "attempts": [
+        {
+          "target": "browser",
+          "revision": 0,
+          "status": "observed",
+          "proposal_ms": 446,
+          "kind": "click",
+          "point": [
+            147,
+            365
+          ],
+          "dispatch_to_frame_ms": 161
+        },
+        {
+          "target": "browser",
+          "revision": 1,
+          "status": "observed",
+          "proposal_ms": 445,
+          "kind": "click",
+          "point": [
+            390,
+            375
+          ],
+          "dispatch_to_frame_ms": 143
+        },
+        {
+          "target": "browser",
+          "revision": 2,
+          "status": "observed",
+          "proposal_ms": 813,
+          "kind": "click",
+          "point": [
+            393,
+            365
+          ],
+          "dispatch_to_frame_ms": 140
+        },
+        {
+          "target": "browser",
+          "revision": 3,
+          "status": "dispatch_unconfirmed",
+          "proposal_ms": 524,
+          "kind": "switch",
+          "destination": "notepad",
+          "dispatch_to_frame_ms": 145
+        }
+      ],
+      "task_ms": 3237,
+      "reason": "occluded",
+      "elapsed_ms": 10855
+    },
+    {
+      "outcome": "stopped",
+      "seed": "a4aa83e8",
+      "incognito": true,
+      "parcel": "HX-739",
+      "attempts": [
+        {
+          "target": "browser",
+          "revision": 0,
+          "status": "observed",
+          "proposal_ms": 853,
+          "kind": "click",
+          "point": [
+            390,
+            367
+          ],
+          "dispatch_to_frame_ms": 165
+        },
+        {
+          "target": "browser",
+          "revision": 1,
+          "status": "observed",
+          "proposal_ms": 520,
+          "kind": "click",
+          "point": [
+            145,
+            365
+          ],
+          "dispatch_to_frame_ms": 144
+        },
+        {
+          "target": "browser",
+          "revision": 2,
+          "status": "observed",
+          "proposal_ms": 404,
+          "kind": "click",
+          "point": [
+            389,
+            367
+          ],
+          "dispatch_to_frame_ms": 128
+        },
+        {
+          "target": "browser",
+          "revision": 3,
+          "status": "observed",
+          "proposal_ms": 617,
+          "kind": "switch",
+          "destination": "notepad",
+          "dispatch_to_frame_ms": 225
+        },
+        {
+          "target": "notepad",
+          "revision": 3,
+          "status": "dispatch_unconfirmed",
+          "proposal_ms": 749,
+          "kind": "type",
+          "dispatch_to_frame_ms": 26
+        }
+      ],
+      "task_ms": 4288,
+      "reason": "unexpected_editor_content",
+      "elapsed_ms": 11765
+    },
+    {
+      "outcome": "verified",
+      "seed": "80624ec4",
+      "incognito": true,
+      "parcel": "HX-739",
+      "attempts": [
+        {
+          "target": "browser",
+          "revision": 0,
+          "status": "observed",
+          "proposal_ms": 632,
+          "kind": "click",
+          "point": [
+            148,
+            365
+          ],
+          "dispatch_to_frame_ms": 209
+        },
+        {
+          "target": "browser",
+          "revision": 1,
+          "status": "observed",
+          "proposal_ms": 628,
+          "kind": "click",
+          "point": [
+            148,
+            365
+          ],
+          "dispatch_to_frame_ms": 143
+        },
+        {
+          "target": "browser",
+          "revision": 2,
+          "status": "observed",
+          "proposal_ms": 572,
+          "kind": "click",
+          "point": [
+            389,
+            366
+          ],
+          "dispatch_to_frame_ms": 127
+        },
+        {
+          "target": "browser",
+          "revision": 3,
+          "status": "observed",
+          "proposal_ms": 671,
+          "kind": "switch",
+          "destination": "notepad",
+          "dispatch_to_frame_ms": 211
+        },
+        {
+          "target": "notepad",
+          "revision": 3,
+          "status": "observed",
+          "proposal_ms": 925,
+          "kind": "type",
+          "dispatch_to_frame_ms": 196
+        },
+        {
+          "target": "notepad",
+          "revision": 3,
+          "status": "verified",
+          "proposal_ms": 562,
+          "kind": "done"
+        }
+      ],
+      "task_ms": 5270,
+      "readback": "H3XY3A",
+      "elapsed_ms": 13069
+    },
+    {
+      "outcome": "verified",
+      "seed": "cc0d1ccf",
+      "incognito": true,
+      "parcel": "NP-279",
+      "attempts": [
+        {
+          "target": "browser",
+          "revision": 0,
+          "status": "observed",
+          "proposal_ms": 725,
+          "kind": "click",
+          "point": [
+            634,
+            364
+          ],
+          "dispatch_to_frame_ms": 331
+        },
+        {
+          "target": "browser",
+          "revision": 1,
+          "status": "observed",
+          "proposal_ms": 668,
+          "kind": "click",
+          "point": [
+            634,
+            364
+          ],
+          "dispatch_to_frame_ms": 151
+        },
+        {
+          "target": "browser",
+          "revision": 2,
+          "status": "observed",
+          "proposal_ms": 440,
+          "kind": "click",
+          "point": [
+            392,
+            364
+          ],
+          "dispatch_to_frame_ms": 154
+        },
+        {
+          "target": "browser",
+          "revision": 3,
+          "status": "observed",
+          "proposal_ms": 545,
+          "kind": "switch",
+          "destination": "notepad",
+          "dispatch_to_frame_ms": 260
+        },
+        {
+          "target": "notepad",
+          "revision": 3,
+          "status": "observed",
+          "proposal_ms": 513,
+          "kind": "type",
+          "dispatch_to_frame_ms": 230
+        },
+        {
+          "target": "notepad",
+          "revision": 3,
+          "status": "verified",
+          "proposal_ms": 600,
+          "kind": "done"
+        }
+      ],
+      "task_ms": 5096,
+      "readback": "WX43JC",
+      "elapsed_ms": 12807
+    }
+  ]
+}

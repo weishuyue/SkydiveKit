@@ -87,7 +87,9 @@ class Guard:
     """Single-use context. A stopped guard can never resume dispatch."""
 
     def __init__(self):
-        self.tag = secrets.randbelow(2 ** (c.sizeof(_PTR) * 8) - 1) + 1
+        # Some Windows input paths echo only the low DWORD, even in a
+        # 64-bit process. Use a positive random tag and require exact equality.
+        self.tag = secrets.randbelow(0x7fffffff) + 1
         self._stopped = threading.Event()
         self._ready = threading.Event()
         self._ack = threading.Event()
