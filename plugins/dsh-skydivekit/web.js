@@ -1,16 +1,19 @@
+import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
-import { openLibrary, actions, viewport } from './library.js';
-import { planLibrary } from './grounding.js';
+import { openLibrary, viewport } from './library.js';
+import { decide, localGoal, transition } from './goals.js';
+import { interpretLibrary, planLibrary } from './grounding.js';
 
 const ok = data => ({ kind: 'success', text: JSON.stringify(data) });
 const fail = text => ({ kind: 'error', text });
 const expired = () => fail('网页任务已停止或建议已过期。');
 const duration = 180000;
 const lifetime = 30000;
+const maxActions = 7;
 
 // At most one disposable browser per plugin instance. The caller supplies no
-// URL, selector, text, coordinates, keyboard commands or executable path.
-export function createWebLab({ open = openLibrary, plan = planLibrary, now = () => performance.now() } = {}) {
+// URL, selector, form value, coordinates, keyboard commands or executable path.
+export function createWebLab({ open = openLibrary, interpret = interpretLibrary, plan = planLibrary, now = () => performance.now() } = {}) {
   let active;
   async function dispose(run = active) {
     if (!run || active !== run) return;
@@ -20,13 +23,17 @@ export function createWebLab({ open = openLibrary, plan = planLibrary, now = () 
     await run.app?.close();
   }
   async function execute(llm, { rawInput, attachments, signal }) {
-    const match = /^浏览器 ([a-f0-9-]{36}) (local|live|stop|plan-[0-4]|go-[a-f0-9-]{36})$/.exec(rawInput.trim());
+    const match = /^浏览器 ([a-f0-9-]{36}) (local|live|stop|plan-[0-6]|go-[a-f0-9-]{36})(?: (normal|divert) (.{1,100}))?$/u.exec(rawInput.trim());
     if (!match) return fail('未知的网页任务。');
-    const [, id, cmd] = match;
+    const [, id, cmd, mode, text] = match;
     const start = cmd === 'live' || cmd === 'local';
+    if (!start && mode) return expired();
     if (start) {
+      if (!text?.trim() || /不要|不用|别|取消|删除|移除|清空|不想|禁止|拒绝|无需|不(?:要|可|能|许|必|再|加入|收藏)|勿|撤销|不放|do not|don't|never/iu.test(text)) {
+        return fail('请明确输入一项查询、查看详情或加入书架的任务。');
+      }
       if (active || attachments.length) return fail('已有网页任务，请先停止或等待三分钟后重试。');
-      active = { id, live: cmd === 'live', step: 0, stop: new AbortController(), end: now() + duration };
+      active = { id, live: cmd === 'live', step: 0, corrections: 0, stop: new AbortController(), end: now() + duration };
       const started = active;
       started.timer = setTimeout(() => { void dispose(started); }, duration);
       started.timer.unref();
@@ -44,8 +51,9 @@ export function createWebLab({ open = openLibrary, plan = planLibrary, now = () 
       cancel.throwIfAborted();
       if (now() >= run.end || active !== run) throw Error('expired');
     };
-    const fresh = async action => {
-      if (await run.app.snapshot(run.step) !== run.png || !await run.app.hit(run.step, action)) {
+    const fresh = async (choice, action) => {
+      const { png, view } = await run.app.snapshot();
+      if (png !== run.png || !isDeepStrictEqual(view, run.view) || !await run.app.hit(choice, action)) {
         throw Error('page or hit changed');
       }
       check();
@@ -53,40 +61,57 @@ export function createWebLab({ open = openLibrary, plan = planLibrary, now = () 
     try {
       check();
       if (start) {
-        run.app = await open(run.stop.signal);
+        run.goal = run.live ? await interpret(llm, text, cancel) : localGoal(text);
+        check();
+        if (!run.goal) {
+          await dispose(run);
+          return fail('无法唯一确定目标，请使用馆藏中的主题或书名。');
+        }
+        run.app = await open(run.stop.signal, { divert: mode === 'divert' });
         check();
       } else if (cmd === 'plan-' + run.step && !run.ticket) {
         const image = attachments[0];
         if (run.live ? attachments.length !== 1 || image?.type !== 'image' || image.offloaded ||
             image.attachment?.width !== viewport.width || image.attachment?.height !== viewport.height :
             attachments.length !== 0) throw Error('invalid image');
-        const action = run.live ? await plan(llm, image, run.step, cancel) : await run.app.local(run.step);
+        const { choices, correction } = run.decision;
+        const action = run.live ? await plan(llm, image, { goal: run.goal, choices, correction }, cancel) :
+          await run.app.local(choices[0]);
         check();
-        if (!action) throw Error('no proposal');
-        await fresh(action);
-        run.ticket = { token: randomUUID(), action, expires: Math.min(run.end, now() + lifetime) };
-        return ok({ step: run.step, label: actions[run.step], action, token: run.ticket.token,
+        const choice = choices.find(c => c.kind === action?.kind);
+        if (!choice) throw Error('no proposal');
+        await fresh(choice, action);
+        run.ticket = { token: randomUUID(), choice, action, expires: Math.min(run.end, now() + lifetime) };
+        return ok({ step: run.step, label: choice.label, action, token: run.ticket.token,
           validMs: Math.floor(run.ticket.expires - now()) });
       } else if (run.ticket && cmd === 'go-' + run.ticket.token && !attachments.length) {
         const ticket = run.ticket;
         run.ticket = null;
-        await fresh(ticket.action);
+        await fresh(ticket.choice, ticket.action);
         if (now() >= ticket.expires) throw Error('expired');
-        await run.app.perform(run.step, ticket.action);
+        await run.app.perform(ticket.choice, ticket.action, run.goal);
+        run.last = ticket.choice;
         check();
         run.step++;
       } else {
         return expired();
       }
-      const png = await run.app.snapshot(run.step);
+      const { png, view } = await run.app.snapshot();
       check();
       if (png === run.png) throw Error('no visual change');
+      if (run.last && !transition(run.last, run.view, view, run.goal)) throw Error('invalid transition');
       run.png = png;
-      const done = run.step === actions.length;
+      run.view = view;
+      run.decision = decide(run.goal, view);
+      const { done = false, correction } = run.decision;
+      if (correction && ++run.corrections > 1) throw Error('repeat diversion');
       if (done) await dispose(run);
-      return ok({ step: run.step, png, done });
+      else if (run.step >= maxActions) throw Error('action limit');
+      return ok({ step: run.step, png, done, correction, corrections: run.corrections,
+        goal: run.goal.label, last: run.last?.label });
     } catch {
       await dispose(run);
+      if (start && !run.goal) return fail('无法识别任务，请检查模型配置或换一种描述。');
       return fail(start ? '无法打开独立浏览器，请检查 Playwright 和 Chrome 配置。' :
         '网页建议或操作结果未通过核对，任务已停止。请检查模型配置或重新开始。');
     } finally {

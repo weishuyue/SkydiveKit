@@ -14,6 +14,7 @@ const scenarios = ['--lab', '--watch', '--tab', '--archive', '--browser'].filter
 if (scenarios.length > 1 || (scenarios.length && !ui)) {
   throw new Error('Select one --ui scenario: --lab, --watch, --tab, --archive or --browser.');
 }
+if (process.argv.includes('--divert') && !scenarios.includes('--browser')) throw Error('--divert requires --ui --browser.');
 if (ui && dense) throw new Error('Use --ui with --live or by itself.');
 const live = dense || process.argv.includes('--live');
 if (live && !process.env.DEEPSEEK_API_KEY) throw new Error('Set DEEPSEEK_API_KEY for --live.');

@@ -16,7 +16,7 @@ async function check(ctx) {
     return response.result;
   };
   assert.match((await send('/skydive')).text, /SkydiveKit/);
-  assert.match((await send('/skydive 浏览器 00000000-0000-0000-0000-000000000000 local')).text, /未开启/);
+  assert.match((await send('/skydive 浏览器 00000000-0000-0000-0000-000000000000 local normal 搜索潮汐')).text, /未开启/);
   assert.equal((await send('/skydive 定位 按钮')).kind, 'error');
   const root = new URL('../src-tauri/tests/fixtures/dense/', import.meta.url);
   const data = await readFile(new URL('24.png', root), 'base64');

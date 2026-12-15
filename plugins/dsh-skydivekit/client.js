@@ -647,6 +647,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
   function BrowserLab({ web, back }) {
     const active = useRef(null);
     const [view, show] = useState({ step: 0 });
+    const [goal, setGoal] = useState('把《潮汐图谱》加入书架');
+    const [divert, setDivert] = useState(false);
     const [armed, setArmed] = useState(null);
     const { ticket, png, step, message, error, busy } = view;
     function stop(reason) {
@@ -692,9 +694,11 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         if (active.current !== run) return;
         if (frame.step !== run.step + (cmd.startsWith('go-') ? 1 : 0) || !frame.png) throw Error('invalid state');
         run.step = frame.step;
-        if (frame.done && frame.step === 5) {
+        if (frame.last) run.history.push(frame.last);
+        frame.history = [...run.history];
+        if (frame.done) {
           active.current = null;
-          return show({ ...frame, message: '已验证《潮汐图谱》出现在书架中，独立浏览器已关闭。' });
+          return show({ ...frame, message: '已验证目标「' + frame.goal + '」，独立浏览器已关闭。' });
         }
         show({ ...frame, busy: true, message: '正在检查当前页面，规划下一步…' });
         const next = await request('plan-' + frame.step, run.live ? frame.png : undefined);
@@ -710,27 +714,40 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }
     }
     function start(live) {
-      if (active.current || document.hidden) return;
-      const run = { id: crypto.randomUUID(), live, step: 0 };
+      if (active.current || document.hidden || !goal.trim()) return;
+      const run = { id: crypto.randomUUID(), live, step: 0, history: [] };
       active.current = run;
       show({ step: 0, busy: true, message: '正在启动独立浏览器…' });
-      void advance(run, live ? 'live' : 'local');
+      void advance(run, (live ? 'live' : 'local') + (divert ? ' divert ' : ' normal ') + goal.trim());
     }
     function approve() {
       const run = active.current;
       if (!run || !ticket || ticket.token !== run.token || armed !== ticket.token || document.hidden) return;
       run.token = null;
       clearTimeout(run.timer);
-      show({ step, png, busy: true, message: '正在执行并核对页面变化…' });
+      show({ ...view, ticket: null, busy: true, message: '正在执行并核对页面变化…' });
       void advance(run, 'go-' + ticket.token);
     }
     const point = ticket?.action;
     return h('div', { className: 'sdk-content' },
       h('header', null, h(Icon, { size: 30 }), h('strong', null, '网页任务'), h('small', null, '独立 Chrome · 内置页面')),
-      h('div', { className: 'sdk-watch' },
-        h('div', { className: 'sdk-row' }, h('strong', null, '把《潮汐图谱》加入书架'), h('small', null, '已验证 ' + step + ' / 5')),
-        h('progress', { max: 5, value: step, 'aria-label': '已验证步骤' }),
-        h('small', null, '输入「潮汐」 → 搜索 → 查看详情 → 向下滚动 → 加入书架')),
+      !busy && h('label', null, '资料库任务', h('input', { value: goal, maxLength: 100, placeholder: '例如，查看《星空漫游》详情',
+        onChange: event => { setGoal(event.target.value); show({ step: 0 }); } })),
+      !busy && h('div', { className: 'sdk-row' },
+        ...['搜索星空', '查看《潮汐观测手册》详情', '收藏《潮汐图谱》'].map(example =>
+          h('button', { type: 'button', key: example, onClick: () => { setGoal(example); show({ step: 0 }); } }, example))),
+      !busy && h('details', null, h('summary', { style: { cursor: 'pointer' } }, '馆藏与纠错演练'),
+        h('p', null, '潮汐 · 《潮汐观测手册》《潮汐图谱》', h('br'), '星空 · 《星空漫游》《星空摄影入门》'),
+        h('label', { className: 'sdk-consent' }, h('input', { type: 'checkbox', checked: divert,
+          onChange: e => { setDivert(e.target.checked); show({ step: 0 }); } }), '首次打开详情时故意显示另一本书')),
+      (busy || view.done) && h('div', { className: 'sdk-watch' },
+        h('div', { className: 'sdk-row' }, h('strong', null, view.goal || '正在识别目标…'),
+          h('small', null, '已执行 ' + step + ' 步 · 上限 7 步')),
+        h('progress', { max: 7, value: step, 'aria-label': '已执行步骤' }),
+        busy && h('small', { className: 'sdk-note' }, '你的任务 · ' + goal),
+        view.history?.length > 0 && h('small', null, view.history.join(' → ')),
+        view.correction ? h('strong', null, view.correction + '只允许返回结果。') :
+          view.corrections > 0 && h('small', null, '已纠正一次详情页错跳')),
       png && h('div', { className: 'sdk-media' },
         h('img', { src: 'data:image/png;base64,' + png, alt: '资料库当前页面' }),
         point && point.kind !== 'scroll' && h('span', { className: 'sdk-point', style: {
@@ -738,12 +755,12 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         } })),
       message && h('div', { role: error ? 'alert' : 'status', className: 'sdk-message' }, message),
       h('div', { className: 'sdk-row' },
-        !busy && button('本地运行', () => start(false), true),
-        !busy && button('DeepSeek 运行', () => start(true)),
+        !busy && button('本地运行', () => start(false), true, !goal.trim()),
+        !busy && button('DeepSeek 运行', () => start(true), false, !goal.trim()),
         ticket && button('确认本步', approve, true, armed !== ticket.token),
         busy && button('停止任务', () => stop('任务已停止。')),
         button('返回窗口定位', back)),
-      h('small', { className: 'sdk-note' }, '需在 DSH 宿主启用独立浏览器。仅演练内置资料库，不会打开个人标签页。本地运行不调用模型。DeepSeek 运行会交给 DSH 保存并发送 5 张网页截图，最多 9 次模型调用，可能计费。每步最多等待确认 30 秒，按 Esc 停止。'));
+      h('small', { className: 'sdk-note' }, '仅限内置资料库。本地运行支持示例句式。DeepSeek 运行支持自由描述，会经 DSH 发送任务和最多 7 张截图，最多 15 次模型调用，可能计费。请勿输入隐私信息。核对目标后逐步确认，每步 30 秒内有效，按 Esc 停止。'));
   }
 
 

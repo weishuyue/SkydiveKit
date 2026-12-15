@@ -500,6 +500,16 @@ async function exerciseBrowser(page, button, live) {
     await page.waitForFunction(() => [...document.querySelectorAll('button')]
       .some(el => el.textContent === '确认本步' && !el.disabled));
   }
+  const goal = lab.getByRole('textbox');
+  await goal.fill('不要收藏《潮汐图谱》');
+  await button('本地运行').click();
+  await alert.waitFor();
+  assert.equal(await frame.count(), 0);
+  await goal.fill('打开《不存在的书》');
+  await button('本地运行').click();
+  await alert.waitFor();
+  assert.equal(await confirm.count(), 0);
+  await button('搜索星空').click();
   await button('本地运行').click();
   await ready();
   await page.keyboard.press('Escape');
@@ -507,6 +517,34 @@ async function exerciseBrowser(page, button, live) {
   assert.equal(await confirm.count(), 0);
   assert.equal(await frame.count(), 0);
   assert.match(await status.innerText(), /停止/);
+  async function approve(index) {
+    await confirm.click();
+    await page.waitForFunction(n => Number(document.querySelector('.sdk-pane progress')?.value) > n ||
+      document.querySelector('.sdk-pane [role="alert"]'), index, { timeout: 18000 });
+    if (await alert.isVisible()) throw Error(await alert.innerText());
+  }
+  async function shortTask(text, labels) {
+    await goal.fill(text);
+    await button('本地运行').click();
+    for (const [i, label] of labels.entries()) {
+      await ready();
+      assert.ok((await status.innerText()).includes(label));
+      await approve(i);
+    }
+    assert.match(await status.innerText(), /已验证.*已关闭/);
+    assert.equal(await confirm.count(), 0);
+    console.log('Completed', text, 'in', labels.length, 'actions.');
+  }
+  await shortTask('搜索星空', ['热门检索']);
+  await shortTask('请帮我查看《星空摄影入门》的详情', ['热门检索', '星空摄影入门']);
+  const divert = process.argv.includes('--divert');
+  if (divert) {
+    await lab.locator('summary').click();
+    await lab.getByRole('checkbox').check();
+    await lab.locator('summary').click();
+  }
+  await goal.fill(divert ? live ? '帮我把那本讲野外记录与测量方法的书收藏到书架' :
+    '把《潮汐观测手册》加入书架' : '把《潮汐图谱》加入书架');
   await button(live ? 'DeepSeek 运行' : '本地运行').click();
   const images = new Set();
   // Independently inspect rendered pixels. The second detail link is lower
@@ -528,38 +566,40 @@ async function exerciseBrowser(page, button, live) {
       return { blue, green, size: [canvas.width, canvas.height] };
     });
     assert.deepEqual(pixels.size, [800, 480]);
-    const count = [1, 1, 2, 0, 1, 0][index];
+    const count = (divert ? [1, 1, 2, 0, 2, 0, 1, 0] : [1, 1, 2, 0, 1, 0])[index];
     assert.ok(pixels.blue >= count * 6500 && pixels.blue <= count * 9000);
-    if (index === 5) assert.ok(pixels.green > 10);
-    if (index === 2) {
+    if (index === steps.length) assert.ok(pixels.green > 10);
+    if (index === 2 || (divert && index === 4)) {
       const mark = await lab.locator('.sdk-point').boundingBox();
       const box = await frame.boundingBox();
       const y = (mark.y + mark.height / 2 - box.y) * 480 / box.height;
-      assert.ok(y > 326 && y < 445);
+      assert.ok(divert ? y > 195 && y < 270 : y > 326 && y < 445);
     }
     images.add(await frame.getAttribute('src'));
   }
-  const steps = ['输入「潮汐」', '点击「搜索」', '点击《潮汐图谱》的「查看详情」', '向下滚动一屏', '点击「加入书架」'];
+  const detail = divert ? '点击《潮汐观测手册》的「查看详情」' : '点击《潮汐图谱》的「查看详情」';
+  const steps = ['输入「潮汐」', '点击「搜索」', detail, ...(divert ? ['点击「返回结果」', detail] : []),
+    '向下滚动一屏', '点击「加入书架」'];
+  const prefix = divert ? 'dsh-correct-' : 'dsh-web-';
   for (const [index, label] of steps.entries()) {
     await ready();
     assert.ok((await status.innerText()).includes(label));
     assert.equal(await lab.getByRole('progressbar').getAttribute('value'), String(index));
-    assert.equal(await lab.locator('.sdk-point').count(), index === 3 ? 0 : 1);
+    assert.equal(await lab.locator('.sdk-point').count(), label.includes('滚动') ? 0 : 1);
+    if (divert && index === 3) assert.match(await lab.innerText(), /打开的是《潮汐图谱》，目标是《潮汐观测手册》/);
     await inspect(index);
     console.log('Browser step', index + 1, label);
     if (process.argv.includes('--preview') && [2, 3, 4].includes(index)) {
-      await lab.screenshot({ path: '.local/dsh-web-' + index + '.png' });
+      await lab.screenshot({ path: '.local/' + prefix + index + '.png' });
     }
-    await confirm.click();
-    await page.waitForFunction(n => Number(document.querySelector('.sdk-pane progress')?.value) > n ||
-      document.querySelector('.sdk-pane [role="alert"]'), index, { timeout: 18000 });
-    if (await alert.isVisible()) throw Error(await alert.innerText());
+    await approve(index);
   }
   assert.match(await status.innerText(), /已验证.*已关闭/);
+  assert.ok((await status.innerText()).includes(divert ? '潮汐观测手册' : '潮汐图谱'));
   assert.equal(await confirm.count(), 0);
-  await inspect(5);
-  assert.equal(images.size, 6);
+  await inspect(steps.length);
+  assert.equal(images.size, divert ? 7 : 6);
   assert.equal(await page.evaluate(() => window.testCapture.requests.length), 0);
-  if (process.argv.includes('--preview')) await lab.screenshot({ path: '.local/dsh-web-done.png' });
-  console.log('Passed Escape, 5 approved actions, 6 distinct browser states and no desktop capture.');
+  if (process.argv.includes('--preview')) await lab.screenshot({ path: '.local/' + prefix + 'done.png' });
+  console.log('Passed stop, target selection, browser checks and no desktop capture.');
 }
