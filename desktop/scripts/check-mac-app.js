@@ -13,6 +13,13 @@ const { managed } = require("../app/dsh");
 const changes = process.argv.includes("--changes");
 let blueFrame;
 const replay = process.argv.includes("--replay");
+// During comparison replay only, hold an earlier model action until the
+// replacement has finished. A model or network may ignore cancellation.
+const delayed = changes && replay ? Promise.withResolvers() : null;
+let oldSignal,
+  retired = false,
+  attempted = 0,
+  completed = 0;
 const live = replay || managed || process.argv.includes("--live");
 const key = live && !replay && process.env.DEEPSEEK_API_KEY;
 delete process.env.DEEPSEEK_API_KEY;
@@ -63,7 +70,7 @@ function progress(event) {
   if (managed) fs.writeFileSync(path.join(dir, "progress"), marker);
   else console.log(marker);
 }
-const expectedCalls = changes ? 1 : live ? (cross ? 5 : 2) : 0;
+const expectedCalls = changes ? (delayed ? 2 : 1) : live ? (cross ? 5 : 2) : 0;
 async function paintBrowser() {
   await run("drawPage(" + JSON.stringify(await browser.frame()) + ")");
   await wait(260);
@@ -113,6 +120,14 @@ const until = async (test) => {
   throw Error("Timeout waiting for Mac state.");
 };
 provider.DeepSeek = class extends DeepSeek {
+  async ask(...args) {
+    const old = stage === "pending";
+    try {
+      return await super.ask(...args);
+    } finally {
+      if (old) retired = true;
+    }
+  }
   constructor(secret, callbacks, post) {
     if (managed) assert.ok(typeof post === "function" && !secret && !key);
     propose = callbacks.act;
@@ -122,7 +137,12 @@ provider.DeepSeek = class extends DeepSeek {
         ...callbacks,
         async frame(background) {
           const image = await callbacks.frame(background);
-          if (changes) {
+          if (stage === "compare") {
+            if (delayed)
+              assert.ok(
+                oldSignal?.aborted,
+                "New speech did not cancel the old request on onset",
+              );
             const color = await run(
               'display===testStream && video.srcObject===testStream && Array.from(frameCanvas.getContext("2d").getImageData(400,240,1,1).data)',
             );
@@ -140,6 +160,8 @@ provider.DeepSeek = class extends DeepSeek {
           callbacks.endVoice();
         },
         async act(steps, local) {
+          attempted++;
+          if (changes) throw Error("Unexpected action while comparing");
           if (stage === "scroll") {
             assert.ok(Boolean(local) === !live && !scrolled);
             assert.equal(steps.length, 1);
@@ -181,6 +203,7 @@ provider.DeepSeek = class extends DeepSeek {
           return result;
         },
         done(message) {
+          completed++;
           progress("done");
           callbacks.done(message);
           finished.resolve(message);
@@ -209,8 +232,13 @@ provider.DeepSeek = class extends DeepSeek {
             ? m.content.filter((p) => p.type === "image_url")
             : [],
         );
-        assert.equal(images.length, changes ? 2 : 1);
-        if (changes) {
+        assert.equal(images.length, stage === "compare" ? 2 : 1);
+        if (stage === "compare") {
+          assert.equal(
+            body.messages.length,
+            2,
+            "Cancelled request reached history",
+          );
           assert.ok(blueFrame && images[0].image_url.url === blueFrame);
           assert.equal(body.tools, undefined);
         }
@@ -221,7 +249,7 @@ provider.DeepSeek = class extends DeepSeek {
             !JSON.stringify(body.messages.slice(0, -1)).includes("data:image"),
           );
         }
-        if (calls === 2)
+        if (calls === 2 && !changes)
           console.log("Review frame", body.messages.at(-2).content);
         const image = body.messages.at(-1).content.at(-1).image_url.url;
         // Match the exact encoded canvas, never a screen or a window thumbnail.
@@ -232,11 +260,15 @@ provider.DeepSeek = class extends DeepSeek {
         );
         assert.ok(matches, "Unexpected capture source");
         if (replay) {
-          await wait(750);
+          const old = stage === "pending";
+          if (old) {
+            oldSignal = options.signal;
+            await delayed.promise;
+          } else await wait(750);
           const step =
             stage === "scroll" && !scrolled
               ? { action: "scroll", x: 420, y: 480, dy: 600 }
-              : stage === "launch" && !count
+              : (old || stage === "launch") && !count
                 ? { action: "open", text: "calculator" }
                 : null;
           return Response.json({
@@ -326,13 +358,16 @@ async function runCheck() {
   assert.ok(
     await run("voice && context?.state==='running' && display===testStream"),
   );
-  async function ask(phrase) {
+  async function play(phrase) {
     progress("speech");
-    finished = Promise.withResolvers();
     const pcm = speech(16000, phrase, "Tingting");
     await run(
       'window.sourceAudio="' + pcm.toString("base64") + '"; playTest()',
     );
+  }
+  async function ask(phrase) {
+    finished = Promise.withResolvers();
+    await play(phrase);
     return Promise.race([
       finished.promise,
       wait(22000, null, { ref: false }).then(() => {
@@ -341,13 +376,27 @@ async function runCheck() {
     ]);
   }
   if (changes) {
-    stage = "compare";
     assert.ok(live && !cross);
+    if (delayed) {
+      stage = "pending";
+      await play(prompt);
+      await until(() => !!oldSignal);
+      assert.ok(!oldSignal.aborted);
+    }
+    stage = "compare";
     await run('paintCircle("#0044ff")');
     await wait(350);
     const answer = await ask("刚才屏幕有什么变化请说出圆形前后的颜色。");
     assert.match(answer, /(蓝|藍|blue).*(橙|桔|橘|orange)/isu);
-    assert.equal(calls, 1);
+    assert.equal(calls, expectedCalls);
+    if (delayed) {
+      assert.ok(oldSignal.aborted && !retired);
+      delayed.resolve();
+      await until(() => retired);
+      progress("late-action-rejected");
+    }
+    assert.equal(completed, 1);
+    assert.equal(attempted, 0);
     assert.equal(count, 0);
     await run('sky.send("stop")');
     await until(() => run("!voice && !stream && !context && !display"));
