@@ -2,6 +2,7 @@
 mod color;
 mod deepseek;
 pub use color::locate_color;
+pub use deepseek::deepseek_json;
 use crate::{desktop::Frame, Action};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use reqwest::{redirect::Policy, Client};

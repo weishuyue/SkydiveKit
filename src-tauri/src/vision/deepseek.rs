@@ -45,7 +45,6 @@ fn payload(
     {
         return Err("DeepSeek needs a nonempty PNG up to 32 MiB and 8192 pixels per side.".into());
     }
-    let url = format!("data:image/png;base64,{}", STANDARD.encode(png));
     let context = json!({
         "task": task,
         "image_width": width,
@@ -53,23 +52,28 @@ fn payload(
         "units": "original image pixels"
     })
     .to_string();
-    Ok(json!({
+    Ok(chat_payload(INSTRUCTIONS, &context, png))
+}
+
+fn chat_payload(instructions: &str, context: &str, png: &[u8]) -> Value {
+    let url = format!("data:image/png;base64,{}", STANDARD.encode(png));
+    json!({
         "model": MODEL,
         "stream": false,
         "thinking": {"type": "disabled"},
         "max_tokens": 1024,
         "response_format": {"type": "json_object"},
         "messages": [
-            {"role": "system", "content": INSTRUCTIONS},
+            {"role": "system", "content": instructions},
             {"role": "user", "content": [
                 {"type": "text", "text": context},
                 {"type": "image_url", "image_url": {"url": url, "detail": "original"}}
             ]}
         ]
-    }))
+    })
 }
 
-fn parse(body: &Value, width: u32, height: u32) -> Result<Action, String> {
+fn assistant_text(body: &Value) -> Result<&str, String> {
     let invalid = "Expected one complete DeepSeek reply without refusals or tool calls.";
     let [choice] = body["choices"].as_array().ok_or(invalid)?.as_slice() else {
         return Err(invalid.into());
@@ -87,10 +91,14 @@ fn parse(body: &Value, width: u32, height: u32) -> Result<Action, String> {
     }
     // JSON mode can return whitespace with a "stop" finish reason. Never retry
     // a billable request or treat an empty result as a successful action.
-    let text = message["content"]
+    message["content"]
         .as_str()
         .filter(|s| !s.trim().is_empty())
-        .ok_or("DeepSeek returned no action.")?;
+        .ok_or_else(|| "DeepSeek returned no action.".into())
+}
+
+fn parse(body: &Value, width: u32, height: u32) -> Result<Action, String> {
+    let text = assistant_text(body)?;
     // Reuse only the original-pixel validation path. No coordinate conversion.
     match decode(Provider::OpenAi, text, width, height)? {
         Action::Click { x: 0, y: 0 } => Err("DeepSeek proposed a placeholder click.".into()),
@@ -98,8 +106,7 @@ fn parse(body: &Value, width: u32, height: u32) -> Result<Action, String> {
     }
 }
 
-pub(super) async fn propose(model: &str, task: &str, frame: &Frame) -> Result<Action, String> {
-    let body = payload(model, task, &frame.png, frame.width, frame.height)?;
+async fn send(body: &Value, timeout: Duration) -> Result<Value, String> {
     let key = std::env::var("DEEPSEEK_API_KEY")
         .ok()
         .filter(|s| !s.trim().is_empty())
@@ -108,11 +115,37 @@ pub(super) async fn propose(model: &str, task: &str, frame: &Frame) -> Result<Ac
         .https_only(true)
         .no_proxy()
         .redirect(Policy::none())
+        .retry(reqwest::retry::never())
         .connect_timeout(Duration::from_secs(8))
-        .timeout(Duration::from_secs(90))
+        .timeout(timeout)
         .build()
         .map_err(|_| "Cannot initialize the DeepSeek client.")?;
-    let response = request(client.post(ENDPOINT).bearer_auth(key.trim()).json(&body)).await?;
+    request(client.post(ENDPOINT).bearer_auth(key.trim()).json(body)).await
+}
+
+/// Shared transport for planners with their own action grammar. The returned
+/// assistant text is untrusted and must be validated by the caller before use.
+pub async fn deepseek_json(
+    instructions: &'static str,
+    context: &Value,
+    png: &[u8],
+) -> Result<String, String> {
+    let context = context.to_string();
+    if !png.starts_with(b"\x89PNG\r\n\x1a\n")
+        || png.len() > 32 * 1024 * 1024
+        || context.len() > 128 * 1024
+        || instructions.len() > 8 * 1024
+    {
+        return Err("Invalid DeepSeek input.".into());
+    }
+    let body = chat_payload(instructions, &context, png);
+    let response = send(&body, Duration::from_secs(30)).await?;
+    assistant_text(&response).map(str::to_owned)
+}
+
+pub(super) async fn propose(model: &str, task: &str, frame: &Frame) -> Result<Action, String> {
+    let body = payload(model, task, &frame.png, frame.width, frame.height)?;
+    let response = send(&body, Duration::from_secs(90)).await?;
     parse(&response, frame.width, frame.height)
 }
 

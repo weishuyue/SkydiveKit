@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Dispatch · Parcel lookup</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e3e8ed; font: 20px/1.4 "Segoe UI", Arial, sans-serif; color: #11253b; }
+  #lab { width: 780px; height: 620px; background: #f7f9fb; position: relative; }
+  header, footer, .brand, .progress { display: flex; align-items: center; }
+  header, footer { justify-content: space-between; padding: 0 36px; }
+  header { height: 88px; background: #11253b; color: white; }
+  .brand { gap: 14px; font-size: 31px; font-weight: 700; letter-spacing: -1px; }
+  .tag { font-weight: 700; font-size: 15px; letter-spacing: 2px; color: #ffcf66; }
+  section { padding: 36px; }
+  .progress { gap: 8px; color: #244aa8; font: 700 16px Arial, sans-serif; letter-spacing: 1px; }
+  .progress span { margin-right: 8px; }
+  i { width: 35px; height: 6px; background: #cad4e2; }
+  i.on { background: #2755c0; }
+  h1 { font-size: 39px; line-height: 1.2; letter-spacing: -1px; margin: 21px 0 10px; }
+  p { margin: 0; color: #3b4f64; font-size: 21px; }
+  #choices { display: flex; gap: 18px; margin-top: 42px; height: 142px; }
+  button { cursor: pointer; font: 700 21px "Segoe UI", Arial, sans-serif; }
+  button:focus-visible { outline: 4px solid #be4c00; outline-offset: 3px; }
+  #choices > * { flex: 1; border: 0; border-radius: 10px; }
+  #choices button { background: #1745ae; color: white; font-size: 33px; }
+  #choices .prefix { font-size: 46px; }
+  output { display: grid; place-items: center; background: #ffcf66; font: 700 68px Consolas, monospace; letter-spacing: 6px; }
+  #back { margin-top: 28px; width: 142px; height: 60px; color: #11253b; border-radius: 8px; border: 2px solid; background: white; }
+  footer { position: absolute; inset: auto 0 0; height: 61px; border-top: 1px solid #c6d0dc; color: #47596d; font-size: 17px; }
+</style>
+<main id="lab">
+  <header>
+    <div class="brand">
+      <svg width="40" height="44" viewBox="0 0 40 44" fill="none" stroke="#ffcf66" stroke-width="3" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 2 38 12V32L20 42 2 32V12Z M2 12 20 22 38 12 M20 22V42 M11 7 29 17V25"/>
+      </svg>
+      Dispatch
+    </div>
+    <div class="tag">PARCEL LOOKUP</div>
+  </header>
+  <section aria-live="polite">
+    <div class="progress"><span></span><i></i><i></i><i></i></div>
+    <h1></h1>
+    <p></p>
+    <div id="choices"></div>
+    <button id="back" hidden>Back</button>
+  </section>
+  <footer><span>SkydiveKit lab</span><span>Offline demo · Sample parcels only</span></footer>
+</main>
+<script>
+(() => {
+  'use strict';
+  const lab = document.querySelector('#lab');
+  const choices = lab.querySelector('#choices');
+  const back = lab.querySelector('#back');
+  const seed = /^#seed=([0-9a-f]{8})$/i.exec(location.hash);
+  let value = seed ? parseInt(seed[1], 16) : crypto.getRandomValues(new Uint32Array(1))[0];
+
+  // Seeded random order makes a failed run reproducible, including seed zero.
+  function index(limit) {
+    value = (Math.imul(value, 1664525) + 1013904223) >>> 0;
+    return Math.floor(value / 4294967296 * limit);
+  }
+  function shuffle(items) {
+    for (let i = items.length - 1; i > 0; i--) {
+      const j = index(i + 1);
+      [items[i], items[j]] = [items[j], items[i]];
+    }
+    return items;
+  }
+  function makeCode() {
+    const letters = 'ACDEHJKMNRWXY';
+    const digits = '3479';
+    const pick = chars => chars[index(chars.length)];
+    return shuffle([...Array.from({length: 4}, () => pick(letters)), pick(digits), pick(digits)]).join('');
+  }
+
+  const ids = ['RK-374', 'RK-962', 'RK-683', 'NP-643', 'NP-279', 'NP-836', 'HX-428', 'HX-739', 'HX-964'];
+  const prefixes = shuffle([...new Set(ids.map(id => id.slice(0, 2)))]);
+  const groups = new Map(prefixes.map(prefix => [prefix, shuffle(ids.filter(id => id.startsWith(prefix)))]));
+  const codes = new Map();
+  for (const id of ids) {
+    let code;
+    do { code = makeCode(); } while ([...codes.values()].includes(code));
+    codes.set(id, code);
+  }
+
+  let revision = 0, trusted = false;
+  let prefix = null, selected = null, code = null;
+  function update(event) {
+    trusted = event.isTrusted;
+    revision++;
+    render();
+  }
+  function choice(label, action, style = '') {
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.className = style;
+    button.onclick = event => {
+      if (!choices.contains(button)) return;
+      action();
+      update(event);
+    };
+    choices.append(button);
+  }
+  back.onclick = event => {
+    if (code) code = null;
+    else if (selected) selected = null;
+    else if (prefix) prefix = null;
+    else return;
+    update(event);
+  };
+  function render() {
+    const step = selected ? 3 : prefix ? 2 : 1;
+    lab.querySelector('.progress span').textContent = code ? 'COMPLETE' : 'STEP ' + step + ' OF 3';
+    lab.querySelectorAll('i').forEach((bar, i) => bar.classList.toggle('on', i < step));
+    choices.replaceChildren();
+    back.hidden = !prefix;
+    const title = lab.querySelector('h1');
+    const hint = lab.querySelector('p');
+    if (!prefix) {
+      title.textContent = 'Choose the parcel prefix';
+      hint.textContent = 'Match the first two letters of your parcel ID.';
+      for (const key of prefixes) choice(key, () => { prefix = key; }, 'prefix');
+    } else if (!selected) {
+      title.textContent = 'Choose your parcel';
+      hint.textContent = 'Select the full parcel ID from the ' + prefix + ' group.';
+      for (const id of groups.get(prefix)) choice(id, () => { selected = id; });
+    } else if (!code) {
+      title.textContent = 'Parcel ' + selected;
+      hint.textContent = 'Your parcel is ready for collection.';
+      choice('Reveal collection code', () => { code = codes.get(selected); });
+    } else {
+      title.textContent = 'Collection code';
+      hint.textContent = 'For parcel ' + selected;
+      const result = document.createElement('output');
+      result.textContent = code;
+      choices.append(result);
+    }
+  }
+  window.labIds = () => ids.slice();
+  window.labState = () => {
+    const root = lab.getBoundingClientRect();
+    const buttons = Array.from(lab.querySelectorAll('button:not([hidden])'), button => {
+      const rect = button.getBoundingClientRect();
+      return { x: rect.left - root.left + 10, y: rect.top - root.top + 10, w: rect.width - 20, h: rect.height - 20 };
+    });
+    return { revision, trusted, buttons, selected, code };
+  };
+  render();
+})();
+</script>
+</html>

@@ -31,6 +31,16 @@ jobs:
           restore-keys: win-x64-v1-
       - name: Unit and Windows driver tests
         run: cargo test --no-default-features --lib --locked
+      - name: Test and build the isolated task planner
+        run: |
+          cargo test --no-default-features --example mission --locked
+          if ($LASTEXITCODE) { throw "Planner tests failed" }
+          cargo build --release --no-default-features --example mission --locked
+      - uses: actions/upload-artifact@v6
+        with:
+          name: mission-planner-x64
+          path: src-tauri/target/release/examples/mission.exe
+          if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
           name: resolved-dependencies
