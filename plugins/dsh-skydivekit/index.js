@@ -19,7 +19,10 @@ const stops = {
 export async function handle(llm, { rawInput, attachments, signal }) {
   const input = rawInput.trim();
   if (!input || input === '帮助' || input === 'help') return { kind: 'success', text: help };
-  const task = /^定位\s+(.+)$/u.exec(input)?.[1].trim();
+  // Only a short outcome may cross frames. Do not accept prior coordinates,
+  // model text, screenshots or instructions as observation history.
+  const watch = /^观察 (start|found|unconfirmed) (.+)$/u.exec(input);
+  const task = (watch?.[2] ?? /^定位\s+(.+)$/u.exec(input)?.[1])?.trim();
   if (!task || task.length > 500) {
     return { kind: 'error', text: '请用 /skydive 定位 <目标>，目标限单行 500 个字符。' };
   }
@@ -34,7 +37,7 @@ export async function handle(llm, { rawInput, attachments, signal }) {
   const deadline = AbortSignal.timeout(30000);
   const cancel = AbortSignal.any([signal, deadline]);
   try {
-    const result = await locate(llm, image, task, cancel);
+    const result = await locate(llm, image, task, cancel, watch?.[1]);
     cancel.throwIfAborted();
     if (result.status !== 'suggestion') {
       return { kind: 'success', text: '已停止。' + stops[result.status] + '未执行点击。' };

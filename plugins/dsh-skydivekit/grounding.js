@@ -33,9 +33,14 @@ export function parse(text, mode, { width, height }) {
   return value;
 }
 
-async function ask(llm, mode, image, task, signal) {
+async function ask(llm, mode, image, task, signal, previous) {
   signal.throwIfAborted();
   const { width, height } = image.attachment;
+  const context = { task, width, height, units: 'source pixels' };
+  if (previous === 'found' || previous === 'unconfirmed') {
+    context.previous_frame = previous;
+    context.instruction = 'The screen changed. Re-evaluate from the current image only.';
+  }
   const stream = llm.stream({
     provider: 'deepseek-official',
     model: 'deepseek-flash',
@@ -43,7 +48,7 @@ async function ask(llm, mode, image, task, signal) {
     maxTokens: 256,
     system: policy + '\n' + modes[mode],
     messages: [{ role: 'user', content: [
-      { type: 'text', text: JSON.stringify({ task, width, height, units: 'source pixels' }) },
+      { type: 'text', text: JSON.stringify(context) },
       image,
     ] }],
     signal,
@@ -72,8 +77,8 @@ async function ask(llm, mode, image, task, signal) {
   return parse(text, mode, image.attachment);
 }
 
-export async function locate(llm, image, task, signal) {
-  const point = await ask(llm, 'point', image, task, signal);
+export async function locate(llm, image, task, signal, previous) {
+  const point = await ask(llm, 'point', image, task, signal, previous);
   if (!point) return { status: 'missing' };
   const rect = await ask(llm, 'box', image, task, signal);
   if (!rect) return { status: 'unconfirmed' };

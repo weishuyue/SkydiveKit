@@ -1,7 +1,7 @@
 {
   "name": "dsh-skydivekit",
-  "version": "0.2.0",
-  "description": "在 DSH 右侧栏预览共享窗口，确认单帧后用 DeepSeek 定位控件。Read-only window grounding for DeepSeek Harness.",
+  "version": "0.3.0",
+  "description": "在 DSH 右侧栏预览共享窗口，使用 DeepSeek 单帧定位或连续观察变化。Read-only window grounding for DeepSeek Harness.",
   "type": "module",
   "main": "index.js",
   "files": [

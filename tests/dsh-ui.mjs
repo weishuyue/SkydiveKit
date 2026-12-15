@@ -21,10 +21,13 @@ export async function exercisePanel(url, live) {
     const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1400, height: 920 } });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
-    const png = await readFile(new URL('../src-tauri/tests/fixtures/dense/24.png', import.meta.url), 'base64');
+    const watch = process.argv.includes('--watch');
+    const imagePath = watch ? 'ocr.png' : 'dense/24.png';
+    const png = await readFile(new URL('../src-tauri/tests/fixtures/' + imagePath, import.meta.url), 'base64');
     if (nativeTab) {
       const source = await page.context().newPage();
       await source.setContent('<title>' + title + '</title><body style="background:rgb(15,145,95)">Synthetic tab</body>');
+      await source.waitForFunction(expected => document.title === expected, title);
       await page.bringToFront();
     } else await page.addInitScript(data => {
       window.testCapture = { mode: 'window', requests: [] };
@@ -44,6 +47,7 @@ export async function exercisePanel(url, live) {
         const [track] = stream.getVideoTracks();
         const settings = track.getSettings();
         track.getSettings = () => ({ ...settings, displaySurface: mode === 'delay' ? 'window' : mode });
+        fixture.image = image;
         fixture.track = track;
         fixture.canvas = canvas;
         if (mode === 'delay') await new Promise(resolve => { fixture.resume = resolve; });
@@ -69,8 +73,12 @@ export async function exercisePanel(url, live) {
     const ended = () => page.waitForFunction(() => window.testCapture.track.readyState === 'ended');
     await choose.waitFor();
     if (nativeTab) {
+      await page.bringToFront();
+      await page.waitForFunction(() => document.hasFocus() && !document.hidden);
       await choose.click();
-      await freeze.waitFor();
+      const alert = panel.getByRole('alert');
+      await freeze.or(alert).waitFor({ timeout: 20000 });
+      if (await alert.isVisible()) throw new Error(await alert.innerText());
       const track = await panel.locator('video').evaluateHandle(v => v.srcObject.getVideoTracks()[0]);
       assert.equal(await track.evaluate(t => t.getSettings().displaySurface), 'browser');
       await freeze.click();
@@ -87,6 +95,84 @@ export async function exercisePanel(url, live) {
       return;
     }
     assert.equal(await page.evaluate(() => window.testCapture.requests.length), 0);
+    if (watch) {
+      await choose.click();
+      await freeze.waitFor();
+      const input = panel.getByRole('textbox');
+      const consent = panel.getByRole('checkbox');
+      const start = button('开始连续观察');
+      const stop = button('停止观察并结束共享');
+      assert.ok(await consent.isDisabled());
+      await input.fill('定位');
+      await consent.check();
+      await input.fill('定位文字为 SKYDIVE 的按钮中心。');
+      assert.ok(!await consent.isChecked());
+      assert.ok(await start.isDisabled());
+      await consent.check();
+      if (!live) {
+        // Finish before the first frame settles. No credentials in this host.
+        await start.click();
+        await stop.click();
+        await ended();
+        await choose.click();
+        await freeze.waitFor();
+        assert.ok(!await consent.isChecked());
+        await consent.check();
+        await start.click();
+        await button('收起右侧边栏').click();
+        await ended();
+        console.log('Passed continuous consent, edit invalidation and capture disposal.');
+        return;
+      }
+      await start.click();
+      const state = panel.getByRole('progressbar');
+      const marker = panel.locator('.sdk-point');
+      const result = panel.getByRole('status');
+      const read = async n => {
+        await panel.getByText('等待画面变化', { exact: true }).waitFor({ timeout: 35000 });
+        assert.equal(await state.getAttribute('value'), String(n));
+        console.log('Frame', n, await result.innerText());
+      };
+      const draw = async mode => {
+        await page.evaluate(mode => {
+          const { canvas, image } = window.testCapture;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#f5f7fa';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          if (mode === 'right') {
+            ctx.drawImage(image, 0, 0, 400, 200, 400, 0, 400, 200);
+            ctx.drawImage(image, 400, 0, 400, 200, 0, 0, 400, 200);
+          } else {
+            ctx.drawImage(image, 400, 0, 400, 200, 400, 0, 400, 200);
+          }
+        }, mode);
+        await marker.waitFor({ state: 'detached' });
+        await result.waitFor({ state: 'detached' });
+      };
+      const hit = async left => {
+        const point = /^建议位置 \((\d+), (\d+)\)/.exec(await result.innerText());
+        assert.ok(point && +point[1] >= left && +point[1] < left + 340 &&
+          +point[2] >= 40 && +point[2] < 160);
+        assert.equal(await marker.count(), 1);
+      };
+      await read(1);
+      await hit(40);
+      // Remain stationary for longer than the rate limit.
+      await page.waitForTimeout(3600);
+      assert.equal(await state.getAttribute('value'), '1');
+      if (process.argv.includes('--preview')) await panel.screenshot({ path: '.local/dsh-observe.png' });
+      await draw('right');
+      await read(2);
+      await hit(440);
+      await draw('absent');
+      await read(3);
+      assert.equal(await marker.count(), 0);
+      assert.match(await result.innerText(), /未能确认目标/);
+      await stop.click();
+      await ended();
+      console.log('Passed live static suppression, movement, absence and stop.');
+      return;
+    }
     await mode('deny');
     await choose.click();
     await panel.getByText(/未获得共享权限/).waitFor();

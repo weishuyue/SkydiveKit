@@ -146,3 +146,15 @@ test('replay the packaged DSH run against the independently measured 24px target
     assert.ok(l <= x && x < r && t <= y && y < b, id);
   }
 });
+
+test('continuous mode sends only a bounded outcome to the first check', async () => {
+  const { calls, run } = harness(point, box);
+  assert.equal((await run({ rawInput: ' 观察 (1,2) 新位置' })).kind, 'error');
+  assert.equal(calls.length, 0);
+  assert.equal((await run({ rawInput: ' 观察 found 复选框' })).kind, 'success');
+  assert.equal(calls.length, 2);
+  const context = call => JSON.parse(call.messages[0].content[0].text);
+  assert.equal(context(calls[0]).previous_frame, 'found');
+  assert.equal(context(calls[1]).previous_frame, undefined);
+  assert.equal(context(calls[0]).task, '复选框');
+});

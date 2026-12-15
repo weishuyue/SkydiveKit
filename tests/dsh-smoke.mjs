@@ -10,6 +10,9 @@ import assert from 'node:assert/strict';
 
 const ui = process.argv.includes('--ui');
 const dense = process.argv.includes('--live-dense');
+if (process.argv.includes('--watch') && (!ui || process.argv.includes('--tab'))) {
+  throw new Error('Use --watch with --ui and without --tab.');
+}
 if (ui && dense) throw new Error('Use --ui with --live or by itself.');
 const live = dense || process.argv.includes('--live');
 if (live && !process.env.DEEPSEEK_API_KEY) throw new Error('Set DEEPSEEK_API_KEY for --live.');
