@@ -1,3 +1,4 @@
+import { createReader } from './reader.js';
 import { openSandbox } from './sandbox.js';
 
 const origin = 'https://explore.skydive.test';
@@ -91,19 +92,28 @@ function observe(paths) {
     lines: lines.map(({ ref, text }) => ({ ref, text })) };
 }
 
-export function openExplorer(signal, mode) {
+export function openExplorer(signal, mode, address) {
+  if (mode === 'public') {
+    const reader = createReader(address);
+    return openSandbox(signal, origin, reader.documentFor, async (tab, context, close) => {
+      await reader.prepare(tab, '/', signal);
+      await tab.reload({ waitUntil: 'domcontentloaded' });
+      return explorerDriver(tab, context, close, signal, reader.paths, reader);
+    });
+  }
   const pages = mode === 'provided' ? readSite(process.env.SKYDIVEKIT_SITE) : sample;
   return openSandbox(signal, origin, path => Object.hasOwn(pages, path) ? pages[path] : undefined,
     (tab, context, close) => explorerDriver(tab, context, close, signal, Object.keys(pages)));
 }
 
-export function explorerDriver(tab, context, close, signal, paths) {
+export function explorerDriver(tab, context, close, signal, paths, reader) {
   const stack = [];
   return {
     async snapshot() {
       if (context.pages().length !== 1 || tab.frames().length !== 1) throw Error('unexpected tab');
       const view = await tab.evaluate(observe, paths);
       if (!paths.includes(view.path) || tab.url() !== origin + view.path) throw Error('unexpected URL');
+      if (reader) view.source = reader.source(view.path);
       view.back = stack.at(-1) ?? null;
       const png = (await tab.screenshot({ caret: 'hide' })).toString('base64');
       return { view, png };
@@ -125,6 +135,11 @@ export function explorerDriver(tab, context, close, signal, paths) {
         await tab.evaluate(y => window.scrollTo({ top: y, behavior: 'instant' }), choice.target);
       } else if (choice.kind === 'link' || choice.kind === 'expand') {
         const from = new URL(tab.url()).pathname;
+        if (reader && choice.kind === 'link') {
+          await reader.prepare(tab, choice.path, signal);
+          signal.throwIfAborted();
+          if (!await this.hit(choice)) throw Error('stale target');
+        }
         await tab.mouse.click(choice.x, choice.y);
         if (choice.kind === 'link') {
           await tab.waitForURL(origin + choice.path, { waitUntil: 'domcontentloaded' });

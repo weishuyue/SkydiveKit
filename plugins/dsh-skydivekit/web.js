@@ -5,6 +5,7 @@ import { books, decide, localGoal, transition } from './goals.js';
 import { describeControls, openOptions, optionDecision, verifyOption } from './accessibility.js';
 import { FormError, formEntries, formSchema, bindForm, formDecision, verifyForm } from './form.js';
 import { openForm } from './form-page.js';
+import { PublicSiteError } from './public-site.js';
 import { available, maxMoves, openExplorer, publicActions, resolveStep, verifyMove } from './explore.js';
 import { planExplorer, mapForm, chooseControl, interpretLibrary, planLibrary } from './grounding.js';
 
@@ -49,8 +50,8 @@ async function propose(run, llm, image, cancel, plan, choose) {
   return { choice, action };
 }
 
-// At most one disposable browser per plugin instance. The caller supplies no
-// URL, selector, coordinates, keyboard commands or executable path.
+// One disposable browser. Only public mode accepts a start URL, scoped on
+// the host. No selectors, coordinates, keyboard commands or executable paths.
 export function createWebLab({ open = openLibrary, options = openOptions, choose = chooseControl,
   explore = openExplorer, navigate = planExplorer, form = openForm, mapper = mapForm, interpret = interpretLibrary, plan = planLibrary, now = () => performance.now() } = {}) {
   let active;
@@ -62,13 +63,16 @@ export function createWebLab({ open = openLibrary, options = openOptions, choose
     await run.app?.close();
   }
   async function execute(llm, { rawInput, attachments, signal }) {
-    const match = /^浏览器 ([a-f0-9-]{36}) (local|live|stop|pick-[0-5]-a[1-9][0-9]?|plan-(?:[0-9]|1[01])|go-[a-f0-9-]{36})(?: (normal|divert|guide|provided|tour|example|sheet|(?:table|cards|custom)-(?:on|off)) (.{1,320}))?$/u.exec(rawInput.trim());
+    const match = /^浏览器 ([a-f0-9-]{36}) (local|live|stop|pick-[0-5]-a[1-9][0-9]?|plan-(?:[0-9]|1[01])|go-[a-f0-9-]{36})(?: (normal|divert|guide|provided|public|tour|example|sheet|(?:table|cards|custom)-(?:on|off)) (.{1,320}))?$/u.exec(rawInput.trim());
     if (!match) return fail('未知的网页任务。');
-    const [, id, cmd, mode, text] = match;
+    const [, id, cmd, mode, input] = match;
+    const remote = mode === 'public' && /^(\S{1,216}) (.+)$/u.exec(input ?? '');
+    if (mode === 'public' && !remote) return fail('请输入公开页面的 HTTPS 网址和问题。');
+    const text = remote ? remote[2] : input;
     const start = cmd === 'live' || cmd === 'local';
     if (!start && mode) return expired();
     if (start) {
-      const explorer = mode === 'guide' || mode === 'provided';
+      const explorer = mode === 'guide' || mode === 'provided' || mode === 'public';
       const isForm = mode === 'example' || mode === 'sheet';
       if (mode === 'tour' && (cmd !== 'local' || !['search', 'detail'].includes(localGoal(text ?? '')?.intent))) {
         return fail('语音逛馆只允许本地搜索和查看详情。');
@@ -132,7 +136,7 @@ export function createWebLab({ open = openLibrary, options = openOptions, choose
           await dispose(run);
           return fail('无法唯一确定目标，请使用馆藏中的主题或书名。');
         }
-        run.app = run.explorer ? await explore(run.stop.signal, mode) : run.form ? await form(run.stop.signal, mode) : run.options ? await options(run.stop.signal, { mode: mode.split('-')[0] }) :
+        run.app = run.explorer ? await explore(run.stop.signal, mode, remote?.[1]) : run.form ? await form(run.stop.signal, mode) : run.options ? await options(run.stop.signal, { mode: mode.split('-')[0] }) :
           await open(run.stop.signal, { divert: mode === 'divert' });
         check();
       } else if (run.explorer && !run.ticket &&
@@ -213,7 +217,7 @@ export function createWebLab({ open = openLibrary, options = openOptions, choose
       else if (run.step >= (run.form ? 12 : maxActions)) throw Error('action limit');
       return ok({ step: run.step, png, done, correction, corrections: run.corrections,
         goal: run.goal.label, review: run.decision.review, last: run.last?.label, unchanged: run.decision.unchanged,
-        navigation: run.explorer ? { path: view.path, actions: publicActions(run.decision.choices) } : undefined,
+        navigation: run.explorer ? { path: view.source ?? view.path, actions: publicActions(run.decision.choices) } : undefined,
         tour: run.tour && done ? {
           titles: view.results?.map(id => books.find(book => book.id === id).title),
           title: view.title,
@@ -221,6 +225,7 @@ export function createWebLab({ open = openLibrary, options = openOptions, choose
         controls: run.options ? describeControls(view.controls) : undefined });
     } catch (error) {
       await dispose(run);
+      if (error instanceof PublicSiteError) return fail(error.message);
       if (run.explorer) return fail(start ? '无法打开站点，请检查静态页面、站点配置和 Chrome。' :
         '页面变化、回答缺少原文或请求未通过核对，已停止寻答。');
       if (run.form) return fail(error instanceof FormError ? error.message :

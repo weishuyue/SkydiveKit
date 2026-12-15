@@ -72,7 +72,7 @@ export async function exercisePanel(url, live) {
     const mode = value => page.evaluate(v => { window.testCapture.mode = v; }, value);
     const ended = () => page.waitForFunction(() => window.testCapture.track.readyState === 'ended');
     await choose.waitFor();
-    if (process.argv.includes('--explore')) {
+    if (process.argv.includes('--explore') || process.argv.includes('--public')) {
       const { exerciseExplorer } = await import('./dsh-explore-ui.mjs');
       return await exerciseExplorer(page, button, live);
     }

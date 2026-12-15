@@ -1,5 +1,37 @@
 # DSH 插件验证记录
 
+## v0.15 公开网页寻答 · 2026 年 12 月 16 日
+
+[使用说明](../plugins/dsh-skydivekit/README.md#公开网页寻答--v015) · [界面测试](../tests/dsh-explore-ui.mjs) · [网络与取消测试](../tests/dsh-public.test.mjs) · [离线阅读页测试](../tests/dsh-public-probe.mjs)
+
+在 macOS 临时 DSH Web 0.2.2-rc.5 安装打包插件，允许目录为 [Python 中文教程](https://docs.python.org/zh-cn/3/tutorial/)。使用键盘输入问题，询问教程第二章建议把哪个目录加入 Unix shell 搜索路径。测试脚本只提供起点和问题，自动模式完成后再核对答案、证据和来源网址。
+
+| 实测 | DeepSeek 选择的步骤 | 结果 | 请求次数 | 端到端用时 |
+| --- | --- | --- | ---: | ---: |
+| 首轮 | 向下滚动 → 2. 使用 Python 的解释器 | `/usr/local/bin` | 3 | 8.905 秒 |
+| 最终安装包复测 | 向下滚动 → 2. 使用 Python 的解释器 | `/usr/local/bin` | 3 | 5.894 秒 |
+
+两次均由 deepseek-flash 选择操作并从[第二章正文](https://docs.python.org/zh-cn/3/tutorial/interpreter.html)摘录答案。时间包括启动浏览器、获取页面、动作预览及模型请求。本次只验证同一问题的两次运行，不能推断其他网站的表现。阅读页保留文本和部分链接，未加载原站 CSS、图片和脚本。原站目录与内容变化可能导致测试失败。界面截图仅保留在本地 `.local/dsh-explore-public.png`。
+
+### 测试范围
+
+- 手动联网浏览验证了超出允许目录的起点被拒绝、修改网址撤销授权、进入章节、返回及停止。未请求桌面共享。
+- 112 项 Node 测试通过。网络层使用模拟响应检查地址范围、重定向、响应格式、大小和取消。独立 Chrome 使用合成网页检查脚本、跳转标签、外链、隐藏内容、内联文字和返回缓存。
+- 安装包通过注册、离线寻答、资料库错误路径恢复和 10 项离线事件测试。未测试登录站点、动态单页应用或其他平台。
+
+### 复现
+
+按插件说明配置 DSH CLI、Playwright、Chrome。最后两条会访问 Python 官网，仅最后一条需要 DeepSeek 凭据，最多 7 次模型请求。
+
+```sh
+mkdir -p .local
+npm pack ./plugins/dsh-skydivekit --ignore-scripts --pack-destination .local
+node --test tests/dsh-*.test.mjs
+node tests/dsh-public-probe.mjs
+node tests/dsh-smoke.mjs --packed --ui --public --preview
+node tests/dsh-smoke.mjs --packed --ui --public --live --preview
+```
+
 ## v0.14 网页寻答 · 2026 年 12 月 16 日
 
 [操作说明](../plugins/dsh-skydivekit/README.md#网页寻答--v014) · [活动页截图](results/dsh-guide14.png) · [船期页截图](results/dsh-ferry14.png) · [自备站点样本](../tests/fixtures/guide-site.json)

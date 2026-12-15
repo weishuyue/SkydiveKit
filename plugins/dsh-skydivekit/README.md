@@ -2,6 +2,26 @@
 
 在 DSH Web 右侧栏选择窗口，找到目标控件。默认只在本机预览，不录音、不操作鼠标键盘。选择单帧定位，或另行授权自动发送关键帧。两种模式都会调用已配置的 DeepSeek 服务，可能计费。
 
+## 公开网页寻答 · v0.15
+
+从 **SkydiveKit → 网页寻答 → 公开网页** 输入公开文档网址和问题。插件按需联网读取文档，在隔离 Chrome 中显示重新排版的纯文字阅读页。结果包含回答、对应段落、来源网址和操作路径。请用来源核对上下文，文字匹配无法保证选对了答案。
+
+先按下方“安装与使用”和“网页任务”说明准备 DSH、Playwright 和 Chrome。公开网页默认关闭。以下命令只允许 Python 中文教程目录。多个允许目录用英文逗号分隔，每个都要以斜杠结尾。
+
+```sh
+SKYDIVEKIT_BROWSER=1 SKYDIVEKIT_PUBLIC_SITES=https://docs.python.org/zh-cn/3/tutorial/ dsh web --host 127.0.0.1
+```
+
+1. 输入 `https://docs.python.org/zh-cn/3/tutorial/`，试问“教程第二章建议把哪个目录加入 Unix shell 搜索路径？”
+2. 点击 **联网手动浏览** 可以自己选链接和滚动，无需模型。选择 **DeepSeek 自动寻答** 前要勾选授权。语音输入仅填写问题。修改网址或问题后需要重新勾选。
+3. 两种模式都会访问网站，站点可记录请求。自动模式会将问题、阅读页截图、提取的文字和候选操作、操作历史发给 DeepSeek，可能计费。DSH 可能保留网址、附件或输入。按 Esc、停止或隐藏页面会取消后续操作。已发出的请求无法撤回。
+
+仅配置可信、公开、允许自动读取的静态文档目录。请求为 GET，不附个人浏览器 Cookie、登录凭据或 API 密钥。每轮限于起始网址匹配的最具体目录，禁止跨站、跳转响应、查询参数、表单和下载。请勿配置管理后台或通过 GET 改变状态的接口。网页文字可能包含误导性指令。
+
+- 支持标准 HTTPS 端口、公共 IPv4 直连、规范 ASCII 路径和以 `/`、`.htm` 或 `.html` 结尾的网址。不接受起始网址中的锚点。站内链接的锚点会丢弃。
+- 仅支持无压缩 UTF-8 HTML，每页 768 KiB、10 秒，最多提取 600 段。脚本、外部样式、图片、表单和嵌入内容不进入阅读页。折叠内容和原站 CSS 隐藏文字可能出现在阅读页，长文可能被截断。动态网站和登录页不适用。
+- 首次读取后在本轮复用页面，返回时不重新请求。每轮最多 3 分钟、6 步、7 页、7 次模型请求。浏览器仅显示本机生成的阅读页，模型只能选择当前操作编号、摘录答案或停止。
+
 ## 网页寻答 · v0.14
 
 在 DSH Web 右侧栏打开 **SkydiveKit → 网页寻答**。先按照下方“安装与使用”和“网页任务”配置插件、Playwright、Chrome 和 `SKYDIVEKIT_BROWSER=1`。每轮会打开一个新的离线浏览器，不读取个人标签页或桌面。可以在内置“青屿自然中心”里试问“周日的星空摄影课在哪里集合？”
@@ -248,6 +268,8 @@ node tests/dsh-smoke.mjs --packed --ui --form
 若已在本地安全配置 DEEPSEEK_API_KEY，运行 `node tests/dsh-smoke.mjs --live` 可另行验证两个合成图用例，最多四次模型调用，可能计费。改用 `--live-dense` 可运行 24 像素组的六个用例，最多十二次模型调用。用 `--ui --live` 单独测试侧栏的六项真实定位，最多十二次模型调用。用 `--ui --watch --live` 运行连续观察，合成按钮先移动再消失，正常发送三帧，每轮最多十二次模型调用。`--ui --lab --live` 使用 DeepSeek 对两张合成收件箱图片分别定位，自动测试会点击确认，最多四次模型调用。`--ui --archive --live` 运行多步归档，脚本代替用户逐步确认，正常两次规划、最多四次计费调用，不会自动重试。不要把真实密钥写入仓库。发布前另行确认包名、目标市场的收录要求和兼容版本。
 
 ## English
+
+Version 0.15 adds an opt-in public documentation reader under 网页寻答 → 公开网页. Configure SKYDIVEKIT_BROWSER=1 and SKYDIVEKIT_PUBLIC_SITES with trusted comma-separated HTTPS directory URLs ending in a slash. Manual and automatic modes fetch public pages. Only automatic mode sends the question, reader screenshots, text and actions to DeepSeek. Use public static UTF-8 HTML only. Source layouts and scripts are discarded. Verify answers against the source URL. Leave the directory list unset for offline sites only.
 
 Version 0.13 adds opt-in local Mandarin playback and same-screen follow-ups. Restart the bundled voice.py after upgrading. Say 再说一遍 to repeat the last answer locally. The separate 语音逛馆 mode uses voice commands to search the built-in offline catalog and open book details. It never saves books or uses a cloud model. Enable SKYDIVEKIT_BROWSER and install Playwright for this mode.
 

@@ -853,6 +853,9 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     const mic = useRef(null);
     const [listening, listen] = useState('');
     const [site, setSite] = useState('guide');
+    const [address, setAddress] = useState('');
+    const online = site === 'public';
+    const missing = online && !address.trim();
     const [question, edit] = useState('周日的星空摄影课在哪里集合？');
     const [consent, allow] = useState(false);
     const [view, display] = useState({});
@@ -916,7 +919,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       try {
         if (!run.frame) {
           show('正在启动独立浏览器…');
-          run.frame = await call((run.live ? 'live ' : 'local ') + site + ' ' + run.question);
+          run.frame = await call((run.live ? 'live ' : 'local ') + site + ' ' +
+            (online ? address.trim() + ' ' : '') + run.question);
         }
         while (current()) {
           const frame = run.frame;
@@ -953,7 +957,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }
     }
     function start(live) {
-      if (active.current || mic.current || document.hidden || (live && (!question.trim() || !consent))) return;
+      if (active.current || mic.current || document.hidden || missing || (live && (!question.trim() || !consent))) return;
+      if (online && /\s/u.test(address.trim())) return stop('网址不能包含空格。');
       const run = { id: crypto.randomUUID(), question: question.trim() || '手动浏览', history: [], calls: 0, live };
       active.current = run;
       allow(false);
@@ -968,27 +973,33 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     }
     const { navigation, history, choice, running } = view;
     return h('div', { className: 'sdk-content' },
-      h('header', null, h(Icon, { size: 30 }), h('strong', null, '网页寻答'), h('small', null, '独立 Chrome · 离线站点')),
+      h('header', null, h(Icon, { size: 30 }), h('strong', null, '网页寻答'), h('small', null, online ? '公开网页 · 只读阅读版' : '独立 Chrome · 离线站点')),
       !running && !view.answer && h('div', { className: 'sdk-watch' },
         h('div', { className: 'sdk-row' },
           button('青屿自然中心', () => select('guide'), site === 'guide', !!listening),
-          button('自备站点', () => select('provided'), site === 'provided', !!listening)),
+          button('自备站点', () => select('provided'), site === 'provided', !!listening),
+          button('公开网页', () => select('public'), online, !!listening)),
+        online && h('label', null, '起始网址', h('input', { value: address, maxLength: 216, disabled: !!listening,
+          placeholder: 'https://docs.python.org/zh-cn/3/tutorial/', autoComplete: 'off', spellCheck: false,
+          onChange: e => { setAddress(e.target.value); allow(false); display({}); } })),
+        online && h('small', null, '仅限 SKYDIVEKIT_PUBLIC_SITES 允许的公开文档目录。手动和自动浏览都会联网读取网页，站点可看到访问记录。请勿输入私人链接。'),
         site === 'provided' && h('small', null, '使用宿主配置的 SKYDIVEKIT_SITE。仅用可信且无隐私的静态网页。'),
         h('label', null, '想查什么？', h('input', { value: question, maxLength: 100, disabled: !!listening,
-          placeholder: '例如，周日的活动几点开始？',
+          placeholder: online ? '例如，教程第二章建议把哪个目录加入 Unix 搜索路径？' : '例如，周日的活动几点开始？',
           onChange: e => { edit(e.target.value); allow(false); display({}); } })),
         h('div', { className: 'sdk-row' }, listening ? h('small', null, listening) : button('语音输入', dictateQuestion),
-          listening ? button('取消语音', () => stop('已取消录音。')) : button('本地浏览', () => start(false))),
-        h('small', null, '语音输入最多 8 秒，由本机 voice.py 转写。本地浏览由你选择操作。DSH 可能记录页面和输入。'),
+          listening ? button('取消语音', () => stop('已取消录音。')) :
+            button(online ? '联网手动浏览' : '本地浏览', () => start(false), false, missing)),
+        h('small', null, '语音输入最多 8 秒，由本机 voice.py 转写。手动浏览不调用模型。DSH 可能记录页面和输入。'),
         h('label', { className: 'sdk-consent' },
-          h('input', { type: 'checkbox', checked: consent, disabled: !!listening || !question.trim(),
+          h('input', { type: 'checkbox', checked: consent, disabled: missing || !!listening || !question.trim(),
             onChange: e => allow(e.target.checked) }), '同意自动浏览并将问题、截图、可见文字和操作记录交给 DeepSeek'),
-        button('DeepSeek 自动寻答', () => start(true), true, !consent || !!listening || !question.trim())),
+        button('DeepSeek 自动寻答', () => start(true), true, missing || !consent || !!listening || !question.trim())),
       navigation && h('div', { className: 'sdk-watch' },
         h('strong', null, view.goal),
         view.answer && h('strong', null, '回答 · ' + view.answer),
         view.answer && h('div', null, '页面原文「' + view.evidence + '」'),
-        h('div', { className: 'sdk-row' }, h('small', null, '当前页面 ' + navigation.path),
+        h('div', { className: 'sdk-row' }, h('small', { style: { overflowWrap: 'anywhere' } }, (online ? '来源 ' : '当前页面 ') + navigation.path),
           h('small', null, '已执行 ' + view.step + ' / 6 步 · 模型调用 ' + view.calls + ' 次')),
         history.length > 0 && h('small', null, history.join(' → '))),
       view.png && h('div', { className: 'sdk-media' },
