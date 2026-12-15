@@ -187,6 +187,13 @@ async function browserFixture(tabs = false, windows = false) {
         offset = await page.evaluate(() => scrollY);
         console.log("Native Chrome scroll", offset);
       },
+      async foreground() {
+        assert.ok(windows && active === other);
+        await active.bringToFront();
+        await wait(400);
+        verify(point, owner);
+        assert.ok(fixtureActive(owner, second));
+      },
       async verifyBackground() {
         assert.equal(frontmost(owner), false);
         assert.equal(await active.evaluate(() => scrollY), offset);

@@ -180,7 +180,8 @@ provider.DeepSeek = class extends DeepSeek {
         },
         async act(steps, local) {
           attempted++;
-          if (changes) throw Error("Unexpected action while comparing");
+          if (changes || stage === "focus")
+            throw Error("Unexpected desktop action");
           if (stage === "previous" || stage === "next") {
             assert.ok(windows && replay && local && scrolled);
             const reverse = stage === "previous";
@@ -257,7 +258,7 @@ provider.DeepSeek = class extends DeepSeek {
         },
       },
       async (url, options) => {
-        if (stage === "previous" || stage === "next")
+        if (stage === "previous" || stage === "next" || stage === "focus")
           throw Error("Unexpected model request for local window switching");
         if (!calls)
           console.log(
@@ -536,6 +537,22 @@ async function runCheck() {
         "Confirmed follow-up from history without the previous image.",
       );
     }
+  }
+  if (windows && replay) {
+    stage = "focus";
+    await browser.foreground();
+    assert.equal(front(), false);
+    await run('sky.send("command","switch to app SkydiveKit Missing 84762")');
+    await until(() => run('$("answer").textContent.includes("没有找到")'));
+    assert.equal(front(), false);
+    await browser.before(null, true);
+    assert.equal(calculator(), opened);
+    const message = await ask("切换到应用计算器。");
+    assert.match(message, /已切到/);
+    await until(front);
+    assert.equal(calculator(), opened);
+    assert.equal(calls, expectedCalls);
+    progress("named-focus");
   }
   assert.ok(blocks > 20);
   assert.equal(count, 1);
