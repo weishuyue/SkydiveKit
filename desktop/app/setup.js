@@ -13,7 +13,7 @@ const names = {
 };
 const descriptions = {
   deepseek:
-    "Speech stays local. DeepSeek receives text and screenshots as needed. Asking what changed can send two frames from that utterance. On Mac, move the bar to the display you want to share before starting.",
+    "Speech stays local. DeepSeek receives text and screenshots as needed. Asking what changed can send up to four frames from that utterance. On Mac, move the bar to the display you want to share before starting.",
   chatgpt:
     "Uses your Codex sign-in and ChatGPT plan limits. Selected screen images and voice clips go to ChatGPT.",
   api: "OpenAI bills Realtime separately from ChatGPT. While listening, audio streams to OpenAI along with selected screen images.",

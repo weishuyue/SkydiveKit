@@ -281,8 +281,8 @@ const korean = {
 };
 
 const simplifiedChinese = {
-  "Speech stays local. DeepSeek receives text and screenshots as needed. Asking what changed can send two frames from that utterance. On Mac, move the bar to the display you want to share before starting.":
-    "语音在本机转写。DeepSeek 按需接收文本和截图。询问画面变化时可能发送这句话开头和结尾的两张截图。请先将浮动栏拖到要共享的 Mac 屏幕。",
+  "Speech stays local. DeepSeek receives text and screenshots as needed. Asking what changed can send up to four frames from that utterance. On Mac, move the bar to the display you want to share before starting.":
+    "语音在本机转写。DeepSeek 按需接收文本和截图。询问画面变化时最多发送这句话期间的四张截图。请先将浮动栏拖到要共享的 Mac 屏幕。",
   "X-ASR installed": "已安装 X-ASR",
   "X-ASR transcribes Mandarin on this Mac.":
     "X-ASR 在这台 Mac 上流式识别普通话。",
@@ -658,8 +658,8 @@ const simplifiedChinese = {
 };
 
 const traditionalChinese = {
-  "Speech stays local. DeepSeek receives text and screenshots as needed. Asking what changed can send two frames from that utterance. On Mac, move the bar to the display you want to share before starting.":
-    "語音在本機轉寫。DeepSeek 按需接收文字和截圖。詢問畫面變化時可能傳送這句話開頭和結尾的兩張截圖。請先將浮動列拖到要分享的 Mac 螢幕。",
+  "Speech stays local. DeepSeek receives text and screenshots as needed. Asking what changed can send up to four frames from that utterance. On Mac, move the bar to the display you want to share before starting.":
+    "語音在本機轉寫。DeepSeek 按需接收文字和截圖。詢問畫面變化時最多傳送這句話期間的四張截圖。請先將浮動列拖到要分享的 Mac 螢幕。",
   "X-ASR installed": "已安裝 X-ASR",
   "X-ASR transcribes Mandarin on this Mac.":
     "X-ASR 在這台 Mac 上串流辨識普通話。",

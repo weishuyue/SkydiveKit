@@ -105,7 +105,7 @@ class DeepSeek extends WhisperGateway {
   }
 
   comparing(text) {
-    return /(?:屏幕|画面|螢幕|畫面|窗口|視窗|页面|頁面).{0,12}(?:什么变化|有变化吗|變化|变成了什么|怎么变)|(?:刚才|剛才|说话|說話).{0,12}(?:变成了什么|变了什么|有什么变化|有什麼變化)|\b(?:what(?:'s| has)? changed|how did .+ change)\b/iu.test(
+    return /(?:屏幕|画面|螢幕|畫面|窗口|視窗|页面|頁面).{0,12}(?:什么变化|有变化吗|變化|变成了什么|怎么变)|(?:屏幕|画面|螢幕|畫面|页面|頁面).{0,12}(?:闪过|閃過|短暂出现|短暫出現|中途出现|中间出现|一闪而过)|(?:刚才|剛才|说话|說話).{0,12}(?:变成了什么|变了什么|有什么变化|有什麼變化)|\b(?:what(?:'s| has)? changed|what (?:flashed|briefly appeared) on (?:the )?screen|how did .+ change)\b/iu.test(
       text,
     );
   }

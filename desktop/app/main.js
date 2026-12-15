@@ -752,7 +752,16 @@ function connect() {
         .join("\n"),
       cancel,
       ...(mode === "deepseek"
-        ? { reviewing, endVoice: () => stop(), voiceFrames: !driver.hypr }
+        ? {
+            reviewing,
+            endVoice: () => stop(),
+            voiceFrames: !driver.hypr,
+            frameThumbnail: (url) =>
+              nativeImage
+                .createFromDataURL(url)
+                .resize({ width: 160, height: 90, quality: "good" })
+                .toBitmap(),
+          }
         : {}),
       shortcuts,
       observe: (frame, share = true) =>

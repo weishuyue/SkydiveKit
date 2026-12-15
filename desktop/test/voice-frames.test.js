@@ -144,3 +144,96 @@ test("local commands discard their preview, speech during review captures nothin
   assert.equal(calls.length, 0);
   assert.deepEqual(frames, [true]);
 });
+
+test("a transient change survives identical endpoints in temporal order", async (t) => {
+  const { client, state, calls, start, finish } = setup(t);
+  state.start = state.end = "blue";
+  await start();
+  for (const view of ["blue", "orange", "orange", "green", "blue"]) {
+    state.start = view;
+    for (let i = 0; i < 12; i++) client.audio(Buffer.alloc(640, 10));
+    await tick();
+  }
+  assert.equal(calls.length, 0);
+  await finish("刚才屏幕上闪过什么");
+  assert.deepEqual(images(calls[0]), ["blue", "orange", "green", "blue"]);
+  assert.ok(!calls[0].tools);
+  assert.equal(client.speechPreview, null);
+});
+
+const { VoiceFrames } = require("../app/voice-frames");
+
+test("thumbnail sampling ignores small flicker, caps memory and preserves endpoints", async () => {
+  const pixels = (level) => Buffer.alloc(16 * 4, level);
+  const signatures = {
+    start: pixels(0),
+    flicker: pixels(0),
+    flash: pixels(120),
+    end: pixels(0),
+  };
+  signatures.flicker.fill(255, 0, 4);
+  const timeline = new VoiceFrames(
+    () => "start",
+    (url) => signatures[url],
+  );
+  await tick();
+  timeline.add("flicker");
+  assert.equal(timeline.frames.length, 1);
+  timeline.add("flash");
+  timeline.add("end");
+  timeline.stop();
+  assert.deepEqual(timeline.comparison("start"), ["start", "flash", "start"]);
+  const busy = new VoiceFrames(() => "0");
+  await tick();
+  for (let i = 1; i < 120; i++) {
+    busy.add(String(i));
+    assert.ok(busy.frames.length <= 4);
+  }
+  busy.stop();
+  const sequence = busy.comparison("120");
+  assert.equal(sequence[0], "0");
+  assert.equal(sequence.at(-1), "120");
+  assert.deepEqual(
+    sequence.map(Number),
+    sequence.map(Number).sort((a, b) => a - b),
+  );
+});
+
+test("one read at a time, late samples and oversized images cannot enter a comparison", async () => {
+  const slow = Promise.withResolvers();
+  let reads = 0;
+  const timeline = new VoiceFrames(() =>
+    ++reads === 1 ? "first" : slow.promise,
+  );
+  await tick();
+  for (let i = 0; i < 60; i++) {
+    timeline.tick();
+    await tick();
+  }
+  assert.equal(reads, 2);
+  timeline.stop();
+  slow.resolve("stale");
+  await tick();
+  assert.deepEqual(timeline.comparison("last"), ["first", "last"]);
+  assert.equal(timeline.comparison("x".repeat(3000001)), null);
+  const large = new VoiceFrames(() => "a".repeat(2200000));
+  await tick();
+  large.add("b".repeat(2200000));
+  large.stop();
+  const result = large.comparison("c".repeat(2200000));
+  assert.deepEqual(
+    result.map((x) => x[0]),
+    ["a", "c"],
+  );
+});
+
+test("ordinary spoken tasks send no intermediate screenshots", async (t) => {
+  const { client, state, calls, start, finish } = setup(t);
+  await start();
+  state.start = "private";
+  for (let i = 0; i < 14; i++) client.audio(Buffer.alloc(640, 10));
+  await tick();
+  await finish("请告诉我当前窗口的标题");
+  assert.deepEqual(images(calls[0]), ["last"]);
+  assert.ok(!JSON.stringify(calls[0]).includes("private"));
+});

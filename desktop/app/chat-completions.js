@@ -1,3 +1,4 @@
+const { VoiceFrames, earlierFrames } = require("./voice-frames");
 const { Speech } = require("./speech");
 const { readMessage } = require("./chat-stream");
 const { instructions } = require("./realtime");
@@ -18,15 +19,10 @@ class ChatCompletions {
         this.interrupt();
         this.status("Listening…");
         if (this.voiceFrames && !this.reviewOnly) {
-          // Keep a single local frame for an explicit "what changed?" question.
-          // A late read can only update its own discarded holder.
-          const first = (this.speechPreview = {});
-          Promise.resolve()
-            .then(() => this.speechPreview === first && this.frame(true))
-            .then((url) => {
-              if (this.speechPreview === first) first.url = url;
-            })
-            .catch(() => {});
+          this.speechPreview = new VoiceFrames(
+            (background) => this.frame(background),
+            this.frameThumbnail,
+          );
         }
       },
       (audio, pending) => this.ask(null, audio, pending),
@@ -35,6 +31,7 @@ class ChatCompletions {
     );
   }
   audio(data) {
+    this.speechPreview?.tick();
     this.speech.push(data);
   }
   async ask(text, audio, pending) {
@@ -44,7 +41,8 @@ class ChatCompletions {
     const endpoint = this.constructor.endpoint ?? this.endpoint;
     const turn = pending?.controller ?? new AbortController();
     this.turn = turn;
-    let first = this.speechPreview?.url;
+    let preview = this.speechPreview;
+    preview?.stop();
     this.speechPreview = null;
     let compare = false;
     try {
@@ -56,8 +54,9 @@ class ChatCompletions {
         if (this.stopPhrase?.(text) && this.endVoice) return this.endVoice();
         if (!text || this.reviewOnly) return this.done("Listening…");
         compare = this.voiceFrames && this.comparing?.(text);
-        if (!compare) first = null;
-        if (compare && !first) return this.done(this.comparisonStatus(false));
+        if (!compare) preview = null;
+        if (compare && !preview?.frames.length)
+          return this.done(this.comparisonStatus(false));
         const step = compare ? null : this.shortcuts.match(text, this.language);
         if (step) {
           const result = await this.act(validate([step]), true);
@@ -89,24 +88,16 @@ class ChatCompletions {
         this.status("Looking…");
         const url = await this.frame();
         if (turn.signal.aborted) return;
-        if (compare && (!url || first === url))
-          return this.done(this.comparisonStatus(!!url));
+        const sequence = compare && preview.comparison(url);
+        if (compare && (!sequence || sequence.length < 2))
+          return this.done(this.comparisonStatus(!!sequence));
         const hint = !compare && this.observe && (await this.observe(url));
         if (turn.signal.aborted) return;
         const content = [
           i
             ? { type: "text", text: "Updated screen after your actions." }
             : prompt,
-          ...(compare
-            ? [
-                {
-                  type: "text",
-                  text: "At speech onset (earlier). Compare only, do not act. Ignore changes to the floating controls.",
-                },
-                { type: "image_url", image_url: { url: first } },
-                { type: "text", text: "At speech end (current)." },
-              ]
-            : []),
+          ...(compare ? earlierFrames(sequence) : []),
           ...(hint ? [{ type: "text", text: hint }] : []),
           { type: "image_url", image_url: { url } },
         ];
@@ -209,6 +200,7 @@ class ChatCompletions {
     }
   }
   interrupt() {
+    this.speechPreview?.stop();
     this.speechPreview = null;
     this.turn?.abort();
     this.speech.reset();
@@ -216,6 +208,7 @@ class ChatCompletions {
   }
   close() {
     this.closed = true;
+    this.speechPreview?.stop();
     this.speechPreview = null;
     this.turn?.abort();
     this.speech.reset();
