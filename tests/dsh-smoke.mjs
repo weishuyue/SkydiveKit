@@ -1,4 +1,5 @@
 // Launch a disposable local DSH web profile. Never echo its browser token.
+import { createRequire } from 'node:module';
 import { symlink, mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +18,8 @@ if (external && !process.argv.includes('--mac')) throw Error('--external require
 const ui = process.argv.includes('--ui');
 const dense = process.argv.includes('--live-dense');
 const scenarios = ['--desktop', '--mac', '--control', '--public', '--explore', '--tour', '--dialogue', '--voice', '--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
-const calculator = process.argv.includes('--calculator');
+const cross = process.argv.includes('--cross-app');
+const calculator = cross || process.argv.includes('--calculator');
 if (calculator && !(scenarios.includes('--desktop') && process.argv.includes('--live') && ui)) throw Error('--calculator requires --ui --desktop --live.');
 if (scenarios.length > 1 || (scenarios.length && !ui)) {
   throw new Error('Select one --ui scenario: --desktop, --mac, --control, --public, --explore, --tour, --dialogue, --voice, --read, --lab, --watch, --tab, --archive, --browser, --options or --form.');
@@ -95,7 +97,11 @@ try {
     await symlink(join(root, 'desktop/node_modules'), join(dir, 'node_modules'));
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
     const entry = calculator ? 'desktop/scripts/check-mac-app.js' : 'tests/dsh-desktop-live.cjs';
-    await writeFile(join(dir, 'index.cjs'), 'process.env.SKYDIVEKIT_CHECK_TMP=__dirname;require(' + JSON.stringify(join(root, entry)) + ');');
+    const prepare = cross ? 'process.argv.push("--cross-app");Object.assign(process.env,' + JSON.stringify({
+      SKYDIVEKIT_TEST_PLAYWRIGHT: createRequire(import.meta.url).resolve('playwright'),
+      CHROME_PATH: process.env.CHROME_PATH,
+    }) + ');' : '';
+    await writeFile(join(dir, 'index.cjs'), prepare + 'process.env.SKYDIVEKIT_CHECK_TMP=__dirname;require(' + JSON.stringify(join(root, entry)) + ');');
     fixture = { result: join(dir, 'result') };
   }
   if (live) env.DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;

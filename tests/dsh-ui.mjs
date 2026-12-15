@@ -85,13 +85,18 @@ export async function exercisePanel(url, live, fixture) {
         console.log(await state.innerText());
         if (live) {
           assert.match(await state.innerText(), /已连接 DSH/);
-          let result;
+          let result, progress;
           for (let i = 0; i < 300 && !result; i++) {
+            if (process.argv.includes('--cross-app')) {
+              const step = await readFile(fixture.result.replace(/result$/, 'progress'), 'utf8').catch(() => '');
+              if (step && step !== progress && /^[a-z0-9 -]{1,50}$/iu.test(step)) console.log(progress = step);
+            }
             result = await readFile(fixture.result, 'utf8').catch(() => '');
             if (!result) await page.waitForTimeout(200);
           }
           assert.equal(result, 'pass');
-          console.log(process.argv.includes('--calculator')
+          console.log(process.argv.includes('--cross-app') ? 'DSH voice scrolled Chrome, launched Calculator, answered a follow-up and stopped.'
+            : process.argv.includes('--calculator')
             ? 'DSH DeepSeek opened Calculator by voice, verified focus and cancelled the approval on spoken stop.'
             : 'DSH DeepSeek returned a validated click and confirmed the second fixture.');
         }

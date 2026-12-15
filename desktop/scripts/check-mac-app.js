@@ -50,7 +50,17 @@ fs.writeFileSync(
 );
 if (!managed) process.env.DEEPSEEK_API_KEY = key || "offline-fixture";
 const provider = require("../app/vercel");
-const finished = Promise.withResolvers();
+let finished = Promise.withResolvers();
+const cross = process.argv.includes("--cross-app");
+let browser,
+  scrolled = false,
+  stage = "launch";
+function progress(event) {
+  const marker = [stage, event].join(" ");
+  if (managed) fs.writeFileSync(path.join(dir, "progress"), marker);
+  else console.log(marker);
+}
+const expectedCalls = live ? (cross ? 3 : 2) : 0;
 let propose;
 const { reviewing } = require("../app/controls/review");
 let count = 0,
@@ -80,6 +90,16 @@ provider.DeepSeek = class extends DeepSeek {
           callbacks.endVoice();
         },
         async act(steps, local) {
+          if (stage === "scroll") {
+            assert.ok(local && !scrolled);
+            assert.deepEqual(steps, [{ action: "scroll", dy: 600 }]);
+            await browser.before();
+            const result = await callbacks.act(steps, local);
+            await browser.after();
+            scrolled = true;
+            return result;
+          }
+          assert.equal(stage, "launch");
           assert.equal(!!local, !live);
           assert.equal(count++, 0);
           assert.equal(steps.length, 1);
@@ -101,10 +121,12 @@ provider.DeepSeek = class extends DeepSeek {
           return result;
         },
         done(message) {
+          progress("done");
           callbacks.done(message);
-          finished.resolve();
+          finished.resolve(message);
         },
         error(message) {
+          progress("error");
           callbacks.error(message);
           finished.reject(Error(message));
         },
@@ -115,9 +137,22 @@ provider.DeepSeek = class extends DeepSeek {
             "Speech",
             JSON.parse(options.body).messages.at(-1).content[0].text,
           );
-        assert.ok(live && (managed || key) && ++calls <= 2);
+        assert.ok(
+          stage !== "scroll" &&
+            live &&
+            (managed || key) &&
+            ++calls <= expectedCalls,
+        );
+        progress("request-" + calls);
         assert.equal(url, DeepSeek.endpoint);
         const body = JSON.parse(options.body);
+        if (calls === 3) {
+          assert.equal(body.messages[1].role, "user");
+          assert.equal(body.messages[2].role, "assistant");
+          assert.ok(
+            !JSON.stringify(body.messages.slice(0, -1)).includes("data:image"),
+          );
+        }
         if (calls === 2)
           console.log("Review frame", body.messages.at(-2).content);
         const image = body.messages.at(-1).content.at(-1).image_url.url;
@@ -148,23 +183,50 @@ async function runCheck() {
   );
   await until(() => run("!!prefs?.onboarded"));
   const prompt = live ? "请帮我启动苹果系统自带的计算器应用。" : "打开计算器。";
-  const pcm = speech(16000, prompt, "Tingting");
-  await run('window.sourceAudio="' + pcm.toString("base64") + '"');
+
   await run("(" + setup.toString() + ")()");
   await run("beginVoice()");
   assert.ok(
     await run("voice && context?.state==='running' && display===testStream"),
   );
-  await run("playTest()");
-  await Promise.race([
-    finished.promise,
-    wait(45000, null, { ref: false }).then(() => {
-      throw Error("No completion");
-    }),
-  ]);
+  async function ask(phrase) {
+    progress("speech");
+    finished = Promise.withResolvers();
+    const pcm = speech(16000, phrase, "Tingting");
+    await run(
+      'window.sourceAudio="' + pcm.toString("base64") + '"; playTest()',
+    );
+    return Promise.race([
+      finished.promise,
+      wait(22000, null, { ref: false }).then(() => {
+        throw Error("No completion");
+      }),
+    ]);
+  }
+  if (cross) {
+    browser = await require("./voice-browser").browserFixture();
+    stage = "scroll";
+    await ask("向下滚动。");
+    assert.ok(scrolled && !calls);
+    stage = "launch";
+  }
+  await ask(prompt);
+  if (cross) {
+    await browser.verifyBackground();
+    if (live) {
+      stage = "follow";
+      await run('paintState("Mac desktop")');
+      await wait(300);
+      const answer = await ask("刚才我让你打开了哪个应用？");
+      assert.match(answer, /计算器|計算機|計算器|calculator/i);
+      console.log(
+        "Confirmed follow-up from history without the previous image.",
+      );
+    }
+  }
   assert.ok(blocks > 20);
   assert.equal(count, 1);
-  assert.equal(calls, live ? 2 : 0);
+  assert.equal(calls, expectedCalls);
   assert.ok(front());
   // No native text may be sent, even if someone manually clicks Allow during the test.
   let writes = 0;
@@ -172,6 +234,7 @@ async function runCheck() {
     writes++;
     throw Error("Unexpected approval");
   };
+  progress("approval");
   const review = propose(
     [{ action: "type", text: "SkydiveKit · cancel test" }],
     false,
@@ -192,7 +255,7 @@ async function runCheck() {
   );
   await until(() => run("!voice && !stream && !context && !display"));
   assert.equal(count, 1);
-  assert.equal(calls, live ? 2 : 0);
+  assert.equal(calls, expectedCalls);
   assert.equal(stops, 1);
   assert.ok(await review);
   assert.equal(writes, 0);
@@ -251,10 +314,16 @@ function setup() {
 app
   .whenReady()
   .then(runCheck)
+  .finally(async () => {
+    progress("closing");
+    await browser?.close();
+    progress("closed");
+  })
   .then(
     () => finish(0),
     (err) => {
       console.error(err.message);
+      progress("failed-" + err.name);
       finish(1);
     },
   );

@@ -2,47 +2,12 @@
 // Playwright sets up and observes the page. Only the native driver sends input.
 const live = process.argv.includes("--live");
 const { chromium } = require("playwright");
-const ffi = require("koffi");
+const { pointer, verify, trusted } = require("./check-pointer");
 const assert = require("node:assert/strict");
 const { setTimeout: wait } = require("node:timers/promises");
 const { DeepSeek } = require("../app/vercel");
 const driver = require("../app/native");
 const speech = require("./synthetic-speech");
-const lib = ffi.load(
-  "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
-);
-const hit = lib.func(
-  "int AXUIElementCopyElementAtPosition(void *, float, float, _Out_ void **)",
-);
-const pid = lib.func("int AXUIElementGetPid(void *, _Out_ int *)");
-const root = lib.func("void *AXUIElementCreateSystemWide(void)");
-const release = lib.func("void CFRelease(void *)");
-const position = ffi.struct("CheckPoint", { x: "double", y: "double" });
-const create = lib.func("void *CGEventCreate(void *)");
-const locate = lib.func("CGEventGetLocation", position, ["void *"]);
-function pointer() {
-  const event = create(null);
-  try {
-    const { x, y } = locate(event);
-    return { x: Math.round(x), y: Math.round(y) };
-  } finally {
-    release(event);
-  }
-}
-function verify(point, owner) {
-  const desktop = root(),
-    target = [null],
-    id = [0];
-  try {
-    assert.equal(hit(desktop, point.x, point.y, target), 0);
-    assert.equal(pid(target[0], id), 0);
-    assert.equal(id[0], owner, "Not the isolated Chrome window.");
-    assert.deepEqual(pointer(), point);
-  } finally {
-    if (target[0]) release(target[0]);
-    release(desktop);
-  }
-}
 async function exerciseInput(page, owner, point) {
   // Independent driver test. No approval dialog is clicked or suppressed.
   await page.setContent(
@@ -103,7 +68,7 @@ async function exerciseInput(page, owner, point) {
 
 async function run() {
   assert.equal(process.platform, "darwin");
-  assert.ok(lib.func("bool AXIsProcessTrusted(void)")());
+  assert.ok(trusted());
   if (live) assert.ok(process.env.DEEPSEEK_API_KEY, "Set DEEPSEEK_API_KEY");
   const env = { ...process.env };
   delete env.DEEPSEEK_API_KEY;
