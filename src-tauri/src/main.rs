@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod lab;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Serialize;
 use skydivekit::{desktop, parse_command, vision, Action, Controller};
@@ -46,7 +47,8 @@ fn restore(window:&WebviewWindow){
 }
 
 #[tauri::command]
-async fn capture_window(window: WebviewWindow, control: State<'_,Controller>) -> Result<Preview,String> {
+async fn capture_window(window: WebviewWindow, control: State<'_,Controller>, lab:State<'_,lab::Lab>) -> Result<Preview,String> {
+    lab.single_allowed()?;
     let id=control.start();
     let result=async {
         window.minimize().map_err(|e|e.to_string())?;
@@ -126,14 +128,55 @@ async fn approve(window: WebviewWindow,control:State<'_,Controller>,id:u64)->Res
 
 fn main(){
     let mut context=tauri::generate_context!();
-    if std::env::args().any(|v|v=="--smoke-test") {
+    let args=std::env::args().collect::<Vec<_>>();
+    let harness=args.get(1).is_some_and(|s|s=="--harness");
+    let request=if harness{
+        let Ok(r)=lab::Request::parse(&args) else{return};
+        Some(r)
+    }else{None};
+    let smoke=args.iter().any(|v|v=="--smoke-test");
+    let task=harness || args.iter().any(|v|v=="--lab");
+    let selected=request.as_ref().map(|r|r.display).or_else(||args.get(2).and_then(|v|v.parse::<u32>().ok()));
+    let placement=if task{
+        let display=lab::monitors().into_iter().find(|(n,_,_)| selected==Some(*n));
+        if display.is_none(){return}
+        display
+    }else{None};
+    if smoke || task {
         for window in &mut context.config_mut().app.windows {
             window.visible=false;
+            if task {
+                window.center=false;
+                let url=match &request{
+                    Some(r)=>format!("desktop.html?mission={}&display={}",r.parcel,r.display),
+                    None=>format!("desktop.html?lab=1&display={}",selected.unwrap_or(0)),
+                };
+                window.url=tauri::WebviewUrl::App(url.into());
+            }
         }
     }
+    let lab=lab::Lab::new(request);
+    let closer=lab.clone();
     tauri::Builder::default()
         .manage(Controller::default())
-        .invoke_handler(tauri::generate_handler![capture_window,suggest,approve,stop,desktop_ready])
+        .manage(lab)
+        .setup(move|app|{
+            use tauri::Manager;
+            if let Some((_,x,y))=placement{
+                let w=app.get_webview_window("main").ok_or("no main window")?;
+                w.set_position(tauri::PhysicalPosition::new(x+60,y+12))?;
+                w.set_size(tauri::PhysicalSize::new(1400u32,800u32))?;
+                if !smoke{w.show()?;w.set_focus()?;}
+            }
+            Ok(())
+        })
+        .on_window_event(move|_,event|{
+            if matches!(event,tauri::WindowEvent::CloseRequested{..}|tauri::WindowEvent::Destroyed){
+                closer.close();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![capture_window,suggest,approve,stop,desktop_ready,
+            lab::mission_info,lab::mission_start,lab::mission_save_key,lab::mission_status,lab::mission_stop])
         .run(context)
         .expect("Unable to start SkydiveKit");
 }

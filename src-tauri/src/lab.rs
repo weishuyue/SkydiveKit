@@ -1,0 +1,545 @@
+//! The Harness bridge can request one lab run and stop it. Only local
+//! confirmation in the packaged WebView can authorize a model request.
+use serde::Serialize;
+use serde_json::Value;
+use skydivekit::vault;
+use std::{
+    fs,
+    io::{BufRead, BufReader, Write},
+    path::{Path, PathBuf},
+    process::{ChildStdin, Command, Stdio},
+    sync::{Arc, Mutex},
+    thread,
+    time::{Duration, Instant},
+};
+use tauri::{State, WebviewWindow};
+
+const PARCELS: [&str; 9] = [
+    "RK-374", "RK-962", "RK-683", "NP-643", "NP-279", "NP-836", "HX-428", "HX-739", "HX-964",
+];
+const PLANNER: Option<&str> = option_env!("SKYDIVE_PLANNER_SHA");
+const EXPIRES: Duration = Duration::from_secs(120);
+
+#[derive(Clone, Serialize, Default)]
+pub struct Status {
+    phase: String,
+    parcel: String,
+    step: usize,
+    requests: usize,
+    elapsed_ms: u64,
+    events: Vec<String>,
+    readback: String,
+    reason: String,
+}
+impl Status {
+    fn live(&self) -> bool {
+        matches!(self.phase.as_str(), "starting" | "running" | "stopping")
+    }
+    fn terminal(&self) -> bool {
+        matches!(self.phase.as_str(), "stopped" | "verified")
+    }
+}
+
+#[derive(Serialize)]
+pub struct Info {
+    ready: bool,
+    credential: bool,
+    displays: Vec<u32>,
+    issue: String,
+}
+
+#[derive(Clone)]
+pub struct Request {
+    pub parcel: String,
+    pub display: u32,
+    directory: PathBuf,
+}
+fn checked_directory(p: &Path) -> bool {
+    let Ok(m) = fs::symlink_metadata(p) else {
+        return false;
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if m.file_attributes() & 0x400 != 0 {
+            return false;
+        }
+    }
+    m.is_dir() && !m.is_symlink()
+}
+impl Request {
+    pub fn parse(args: &[String]) -> Result<Self, ()> {
+        let [_, flag, parcel, display, id] = args else {
+            return Err(());
+        };
+        let display = display.parse::<u32>().map_err(|_| ())?;
+        if flag != "--harness"
+            || !PARCELS.contains(&parcel.as_str())
+            || !(1..=99).contains(&display)
+            || id.len() != 32
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return Err(());
+        }
+        let mut directory = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or(())?);
+        if !directory.is_absolute() {
+            return Err(());
+        }
+        for part in ["SkydiveKit", "bridge", id.as_str()] {
+            directory.push(part);
+            if !checked_directory(&directory) {
+                return Err(());
+            }
+        }
+        if directory.join("status.json").exists() || directory.join("stop").exists() {
+            return Err(());
+        }
+        Ok(Self {
+            parcel: parcel.clone(),
+            display,
+            directory,
+        })
+    }
+    fn publish(&self, status: &Status) -> std::io::Result<()> {
+        if !checked_directory(&self.directory) {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+        let p = self.directory.join("writing.tmp");
+        let mut f = fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&p)?;
+        f.write_all(&serde_json::to_vec(status)?)?;
+        drop(f);
+        fs::rename(p, self.directory.join("status.json"))
+    }
+}
+
+struct Run {
+    state: Status,
+    approval: Option<Request>,
+    since: Instant,
+    pipe: Option<ChildStdin>,
+}
+impl Run {
+    fn publish(&mut self) {
+        if self
+            .approval
+            .as_ref()
+            .is_some_and(|r| r.publish(&self.state).is_err())
+        {
+            self.pipe.take();
+            self.state.phase = "stopped".into();
+            self.state.reason = "bridge_unavailable".into();
+            self.state.readback.clear();
+        }
+    }
+    fn stop(&mut self, reason: &str) {
+        if !self.state.terminal() && self.state.phase != "idle" {
+            self.state.phase = if self.state.live() {
+                "stopping"
+            } else {
+                "stopped"
+            }
+            .into();
+            self.state.reason = reason.into();
+            self.pipe.take(); // The supervisor stops on EOF, including if this process exits.
+            self.publish();
+        }
+    }
+    fn check(&mut self) {
+        if self.state.terminal() || self.state.phase == "stopping" {
+            return;
+        }
+        if let Some(req) = &self.approval {
+            if req.directory.join("stop").exists() || !checked_directory(&req.directory) {
+                self.stop("cancelled");
+                return;
+            }
+            if self.state.phase == "pending" && self.since.elapsed() >= EXPIRES {
+                self.stop("task_expired");
+                return;
+            }
+        }
+        if self.state.live() && self.since.elapsed() > Duration::from_secs(145) {
+            self.stop("task_expired")
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Lab(Arc<Mutex<Run>>);
+impl Lab {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Run> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    pub fn new(req: Option<Request>) -> Self {
+        let initial = Status {
+            phase: if req.is_some() { "pending" } else { "idle" }.into(),
+            parcel: req.as_ref().map(|v| v.parcel.clone()).unwrap_or_default(),
+            ..Status::default()
+        };
+        let lab = Self(Arc::new(Mutex::new(Run {
+            state: initial,
+            approval: req,
+            since: Instant::now(),
+            pipe: None,
+        })));
+        lab.lock().publish();
+        let state = Arc::downgrade(&lab.0);
+        thread::spawn(move || {
+            while let Some(s) = state.upgrade() {
+                s.lock().unwrap_or_else(|e| e.into_inner()).check();
+                drop(s);
+                thread::sleep(Duration::from_millis(80));
+            }
+        });
+        lab
+    }
+    pub fn close(&self) {
+        let mut run = self.lock();
+        run.stop("cancelled");
+        if run.state.phase == "stopping" {
+            run.state.phase = "stopped".into();
+            run.publish()
+        }
+    }
+    pub fn single_allowed(&self) -> Result<(), String> {
+        let run = self.lock();
+        if run.approval.is_some() || run.state.live() {
+            Err("The task lab owns this session.".into())
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[cfg(windows)]
+pub fn monitors() -> Vec<(u32, i32, i32)> {
+    use std::ffi::c_void;
+    #[repr(C)]
+    #[derive(Default)]
+    struct Screen {
+        size: u32,
+        rect: [i32; 4],
+        work: [i32; 4],
+        flags: u32,
+        name: [u16; 32],
+    }
+    type Callback = unsafe extern "system" fn(isize, isize, *mut c_void, isize) -> i32;
+    #[link(name = "user32")]
+    extern "system" {
+        fn EnumDisplayMonitors(dc: isize, clip: isize, cb: Callback, data: isize) -> i32;
+        fn GetMonitorInfoW(h: isize, s: *mut Screen) -> i32;
+    }
+    unsafe extern "system" fn collect(h: isize, _: isize, _: *mut c_void, data: isize) -> i32 {
+        let mut info = Screen {
+            size: std::mem::size_of::<Screen>() as u32,
+            ..Default::default()
+        };
+        if GetMonitorInfoW(h, &mut info) == 0 {
+            return 0;
+        }
+        (*(data as *mut Vec<Screen>)).push(info);
+        1
+    }
+    let mut v: Vec<Screen> = vec![];
+    if unsafe { EnumDisplayMonitors(0, 0, collect, (&mut v as *mut Vec<Screen>) as isize) } == 0 {
+        return vec![];
+    }
+    v.iter()
+        .filter_map(|m| {
+            let [x, y, r, b] = m.work;
+            if r - x < 1560 || b - y < 870 {
+                return None;
+            }
+            let name = String::from_utf16_lossy(&m.name);
+            let id = name
+                .trim_end_matches('\0')
+                .strip_prefix(r"\\.\DISPLAY")?
+                .parse()
+                .ok()?;
+            Some((id, x, y))
+        })
+        .collect()
+}
+#[cfg(not(windows))]
+pub fn monitors() -> Vec<(u32, i32, i32)> {
+    vec![]
+}
+
+fn root() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.parent()?.to_path_buf())
+}
+fn chrome() -> Option<PathBuf> {
+    ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(|p| PathBuf::from(p).join("Google/Chrome/Application/chrome.exe"))
+        .find(|p| p.is_file())
+}
+fn ready() -> Info {
+    let displays = monitors().into_iter().map(|v| v.0).collect::<Vec<_>>();
+    let files = [
+        "runtime/python/python.exe",
+        "runtime/node/node.exe",
+        "runtime/node/node_modules/playwright/package.json",
+        "bin/mission.exe",
+        "scripts/mission.py",
+        "scripts/mission_windows.py",
+        "scripts/mission_loop.py",
+        "scripts/mission_guard.py",
+        "scripts/mission_host.py",
+        "scripts/mission-browser.cjs",
+        "docs/lab/dispatch.html",
+    ];
+    let issue = if !root().is_some_and(|p| files.iter().all(|f| p.join(f).is_file())) {
+        "runtime_missing"
+    } else if PLANNER.is_none() {
+        "planner_mismatch"
+    } else if chrome().is_none() {
+        "chrome_missing"
+    } else if displays.is_empty() {
+        "no_display"
+    } else {
+        ""
+    };
+    Info {
+        credential: vault::load().is_some(),
+        ready: issue.is_empty(),
+        issue: issue.into(),
+        displays,
+    }
+}
+#[tauri::command]
+pub fn mission_info() -> Info {
+    ready()
+}
+#[tauri::command]
+pub fn mission_save_key(lab: State<'_, Lab>, key: String) -> bool {
+    !lab.lock().state.live() && vault::save(key.trim())
+}
+#[tauri::command]
+pub fn mission_status(lab: State<'_, Lab>) -> Status {
+    let mut r = lab.lock();
+    r.check();
+    r.state.clone()
+}
+#[tauri::command]
+pub fn mission_stop(lab: State<'_, Lab>) -> Status {
+    let mut r = lab.lock();
+    r.stop("cancelled");
+    r.state.clone()
+}
+
+fn worker(run: &Lab, display: u32, parcel: &str) -> Result<String, String> {
+    let dir = root().ok_or("runtime_missing")?;
+    let node = dir.join("runtime/node");
+    let win = PathBuf::from(std::env::var_os("SystemRoot").ok_or("runtime_missing")?);
+    let path = std::env::join_paths([node.clone(), win.join("System32"), win])
+        .map_err(|_| "runtime_missing")?;
+    let mut cmd = Command::new(dir.join("runtime/python/python.exe"));
+    cmd.current_dir(&dir).env_clear();
+    for name in [
+        "SystemRoot",
+        "WINDIR",
+        "SYSTEMDRIVE",
+        "USERPROFILE",
+        "PROGRAMDATA",
+        "PROGRAMFILES",
+        "PROGRAMFILES(X86)",
+        "PROGRAMW6432",
+        "PATHEXT",
+        "LOCALAPPDATA",
+        "APPDATA",
+        "TEMP",
+        "TMP",
+        "COMSPEC",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "PROCESSOR_ARCHITECTURE",
+        "NUMBER_OF_PROCESSORS",
+    ] {
+        if let Some(v) = std::env::var_os(name) {
+            cmd.env(name, v);
+        }
+    }
+    cmd.env("PATH", path)
+        .env("CHROME_PATH", chrome().ok_or("chrome_missing")?)
+        .env("NODE_PATH", node.join("node_modules"))
+        .args([
+            "-I",
+            "-B",
+            "-X",
+            "utf8",
+            "-u",
+            "scripts/mission.py",
+            "--hosted",
+            "--live",
+            "--approve-lab",
+            "--credential-manager",
+            "--planner",
+            "bin/mission.exe",
+            "--sha256",
+            PLANNER.ok_or("planner_mismatch")?,
+            "--display",
+            &display.to_string(),
+            "--max-calls",
+            "8",
+            "--goal",
+            &format!(
+                "Find the collection code for parcel {parcel} and write only that code in Notepad."
+            ),
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    let mut child = {
+        let mut r = run.lock();
+        r.check();
+        if r.state.phase != "starting" {
+            return Err("cancelled".into());
+        }
+        let mut p = cmd.spawn().map_err(|_| "runtime_missing")?;
+        r.pipe = p.stdin.take();
+        p
+    };
+    let mut outcome = Err("worker_stopped".to_string());
+    for line in BufReader::new(child.stdout.take().unwrap())
+        .lines()
+        .map_while(Result::ok)
+    {
+        let Ok(v) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        let mut r = run.lock();
+        r.check();
+        if r.state.phase == "stopping" || r.state.terminal() {
+            continue;
+        }
+        r.state.elapsed_ms = r.since.elapsed().as_millis() as u64;
+        if v["progress"] == true {
+            r.state.phase = "running".into();
+            r.state.requests = v["requests"].as_u64().unwrap_or(0).min(8) as usize;
+            if let Some(name) = v["event"]
+                .as_str()
+                .filter(|n| matches!(*n, "click" | "switch" | "type" | "done"))
+            {
+                r.state.events.push(name.to_string());
+                r.state.step = r
+                    .state
+                    .events
+                    .iter()
+                    .filter(|n| n.as_str() != "done")
+                    .count();
+            }
+            r.publish();
+        } else if v["outcome"] == "verified"
+            && v["parcel"] == parcel
+            && v["incognito"] == true
+            && r.state.step >= 5
+            && r.state.events.last().is_some_and(|s| s == "done")
+        {
+            if let Some(value) = v["readback"].as_str().filter(|s| {
+                s.len() == 6
+                    && s.bytes()
+                        .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+            }) {
+                outcome = Ok(value.into())
+            }
+        } else if let Some(reason) = v["reason"]
+            .as_str()
+            .filter(|s| s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+        {
+            outcome = Err(reason.to_owned());
+        }
+    }
+    let ok = child.wait().is_ok_and(|s| s.success());
+    if !ok && outcome.is_ok() {
+        return Err("worker_stopped".into());
+    }
+    outcome
+}
+
+#[tauri::command]
+pub fn mission_start(
+    window: WebviewWindow,
+    lab: State<'_, Lab>,
+    control: State<'_, skydivekit::Controller>,
+    display: u32,
+    parcel: String,
+    consent: bool,
+) -> Result<Status, String> {
+    let info = ready();
+    if !consent
+        || !info.ready
+        || !info.credential
+        || !info.displays.contains(&display)
+        || !PARCELS.contains(&parcel.as_str())
+    {
+        return Err("approval_required".into());
+    }
+    let initial;
+    {
+        let mut r = lab.lock();
+        r.check();
+        if r.state.live()
+            || r.approval.as_ref().is_some_and(|q| {
+                r.state.phase != "pending" || q.display != display || q.parcel != parcel
+            })
+        {
+            return Err("task_expired".into());
+        }
+        control.cancel();
+        window.minimize().map_err(|_| "cannot_minimize")?;
+        r.since = Instant::now();
+        r.state = Status {
+            phase: "starting".into(),
+            parcel: parcel.clone(),
+            ..Status::default()
+        };
+        r.publish();
+        initial = r.state.clone();
+    }
+    let run = lab.inner().clone();
+    thread::spawn(move || {
+        let result = worker(&run, display, &parcel);
+        let show = {
+            let mut r = run.lock();
+            r.check();
+            r.pipe.take();
+            r.state.elapsed_ms = r.since.elapsed().as_millis() as u64;
+            if r.state.phase == "stopping" || r.state.terminal() {
+                r.state.phase = "stopped".into()
+            } else {
+                match result {
+                    Ok(code) => {
+                        r.state.phase = "verified".into();
+                        r.state.readback = code
+                    }
+                    Err(reason) => {
+                        r.state.phase = "stopped".into();
+                        r.state.reason = reason
+                    }
+                }
+            }
+            r.publish();
+            r.state.phase == "verified"
+                || !matches!(
+                    r.state.reason.as_str(),
+                    "input_interlock" | "input_busy" | "focus_lost" | "foreground_changed"
+                )
+        };
+        if show {
+            let _ = window.unminimize();
+        }
+    });
+    Ok(initial)
+}

@@ -7,15 +7,19 @@
   <link rel="stylesheet" href="desktop.css">
   <link rel="icon" href="mark.svg">
   <script defer src="desktop.js"></script>
+  <script defer src="desktop-mission.js"></script>
 </head>
 <body>
 <header>
   <img src="mark.svg" alt="" width="33" height="33"><b>SkydiveKit</b>
-  <span data-t="Desktop|桌面控制"></span>
-  <a href="index.html" data-t="Open playground ↗|打开实验台 ↗"></a>
+  <div class="modes">
+    <button id="singleTab" aria-pressed="true" aria-controls="singleStep" data-t="Single step|单步控制"></button>
+    <button id="missionTab" aria-pressed="false" aria-controls="missionLab" data-t="Task lab|多步任务"></button>
+  </div>
+  <a id="playground" href="index.html" data-t="Open playground ↗|打开实验台 ↗"></a>
   <button id="lang">中文</button>
 </header>
-<main>
+<main id="singleStep">
   <section>
     <div id="canvas">
       <div id="empty">
@@ -65,6 +69,100 @@
     </div>
     <div id="status" role="status" aria-live="polite"></div>
     <div class="bottom" data-t="Only use disposable windows. A click or Enter can submit a form. Hold Esc during either countdown to stop.|仅在测试窗口中使用。点击或回车可能提交表单。倒计时期间按住 Esc 可中止。"></div>
+  </aside>
+</main>
+<main id="missionLab" hidden>
+  <div class="lab-scene">
+    <article class="lab-card">
+      <div id="missionPinned" hidden data-t="Requested by DeepSeek Harness|来自 DeepSeek Harness 的请求"></div>
+      <div class="lab-heading">
+        <svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round">
+          <path d="M21 3 37 12V30L21 39 5 30V12ZM5 12 21 21 37 12M21 21V39M13 7.5 29 16.5V24"/>
+        </svg>
+        <h1 data-t="Parcel lookup|查询取件码"></h1>
+      </div>
+      <p id="missionGoal"></p>
+      <div class="lab-fields">
+        <label><span data-t="Sample parcel|测试包裹"></span><select id="missionParcel"></select></label>
+        <label><span data-t="Test display|测试屏幕"></span><select id="missionDisplay" disabled></select></label>
+      </div>
+      <div class="lab-pair-title" data-t="Allowed windows|允许操作的窗口"></div>
+      <label class="lab-pair">
+        <input id="missionPair" type="radio" checked>
+        <span>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <rect x="2" y="3" width="20" height="17" rx="3"/><path d="M2 9h20M6 6h.2M10 6h.2"/>
+          </svg>
+          <b>Chrome</b><span data-t="New incognito window|新建无痕窗口"></span>
+        </span>
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+          <path d="M2 10h16m-5-5 5 5-5 5"/>
+        </svg>
+        <span>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 2v3m4-3v3m4-3v3M8 10h8M8 14h8M8 18h4"/>
+          </svg>
+          <b data-t="Notepad|记事本"></b><span data-t="New blank document|新建空白文档"></span>
+        </span>
+      </label>
+      <p id="missionPrepare" data-t="Close unrelated Notepad windows. Keep both test windows visible on the selected display. Release the mouse and keyboard after approval.|关闭无关记事本窗口，确保两个测试窗口在所选屏幕上完整可见。批准后请松开键鼠，保持静止。"></p>
+      <div id="missionHistory" hidden>
+        <h2 data-t="Activity|操作记录"></h2>
+        <ol id="missionEvents"></ol>
+      </div>
+    </article>
+  </div>
+  <aside id="missionPanel">
+    <div id="missionSetup">
+      <div class="line">
+        <h2 data-t="Before you start|运行前检查"></h2>
+        <button id="missionRefresh" data-t="Recheck|重新检查"></button>
+      </div>
+      <div class="lab-check">
+        <b data-t="Windows task package|Windows 任务组件"></b>
+        <p id="missionPackage"></p>
+      </div>
+      <div class="lab-check">
+        <button id="missionEdit" hidden></button>
+        <b>DeepSeek Flash</b>
+        <p id="missionCredential"></p>
+        <div id="missionEntry" hidden>
+          <label for="missionKey" data-t="DeepSeek API key|DeepSeek API 密钥"></label>
+          <div class="lab-key">
+            <div id="missionSecret"></div>
+            <button id="missionSave" disabled data-t="Save locally|本地保存"></button>
+          </div>
+          <p data-t="Saved in Windows Credential Manager. No online check.|仅存入 Windows 凭据管理器，不在线验证。"></p>
+        </div>
+      </div>
+      <p id="missionAlert" role="status"></p>
+      <label class="lab-consent">
+        <input id="missionConsent" type="checkbox" autocomplete="off" disabled>
+        <span data-t="For this run, allow automatic clicks, window switches and typing in these two test windows. DeepSeek receives the goal, action history and page or editor crops. Up to 8 billable requests.|仅本次允许在这两个测试窗口中自动点击、切换窗口和输入。任务、操作历史及测试页或编辑区截图将发送至 DeepSeek，最多 8 次计费请求。"></span>
+      </label>
+      <button id="missionStart" class="blue" disabled data-t="Approve one run|批准本次任务"></button>
+      <p data-t="SkydiveKit will minimize. Watch the progress strip on the selected display. Return to refresh details.|应用会最小化，所选屏幕显示进度条。返回时刷新详情。"></p>
+    </div>
+    <div id="missionProgress" hidden>
+      <h2 id="missionPhase" role="status"></h2>
+      <dl class="lab-metrics">
+        <div><dt data-t="Actions|动作数"></dt><dd id="missionStep"></dd></div>
+        <div><dt data-t="Requests|请求数"></dt><dd id="missionRequests"></dd></div>
+        <div><dt data-t="Elapsed|用时"></dt><dd id="missionElapsed"></dd></div>
+      </dl>
+      <p id="missionReason" role="status"></p>
+      <div id="missionResult" hidden>
+        <b data-t="Notepad readback|记事本回读"></b>
+        <output id="missionReadback"></output>
+        <p data-t="Matches the code on the test page for the selected parcel.|与测试页中所选包裹的取件码一致。"></p>
+      </div>
+      <button id="missionReset" hidden data-t="Set up another run|准备下一次任务"></button>
+    </div>
+    <button id="missionStop" hidden></button>
+    <div id="missionSafety" class="bottom">
+      <kbd>Esc</kbd>
+      <span data-t="or any mouse or keyboard input stops the run. Sent requests may still be billed.|或任何键鼠操作均可停止任务。已发送的请求仍可能计费。"></span>
+    </div>
   </aside>
 </main>
 </body>

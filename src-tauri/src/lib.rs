@@ -1,6 +1,8 @@
 pub mod desktop;
 pub mod ocr;
 pub mod vision;
+#[cfg(feature = "app")]
+pub mod vault;
 use desktop::Frame;
 use serde::{Deserialize, Serialize};
 use std::{sync::{Arc, Mutex}, time::{Duration, Instant}};

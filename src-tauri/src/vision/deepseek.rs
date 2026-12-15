@@ -109,8 +109,10 @@ fn parse(body: &Value, width: u32, height: u32) -> Result<Action, String> {
 async fn send(body: &Value, timeout: Duration) -> Result<Value, String> {
     let key = std::env::var("DEEPSEEK_API_KEY")
         .ok()
-        .filter(|s| !s.trim().is_empty())
-        .ok_or("Set DEEPSEEK_API_KEY before launching the app.")?;
+        .filter(|s| !s.trim().is_empty());
+    #[cfg(feature = "app")]
+    let key = key.or_else(crate::vault::load);
+    let key = key.ok_or("Configure a DeepSeek key first.")?;
     let client = Client::builder()
         .https_only(true)
         .no_proxy()

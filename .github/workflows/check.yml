@@ -49,7 +49,9 @@ jobs:
           name: resolved-dependencies
           path: src-tauri/Cargo.lock
       - name: Compile desktop preview
-        run: cargo build --release --locked
+        run: |
+          $env:SKYDIVE_PLANNER_SHA = (Get-FileHash -Algorithm SHA256 target/release/examples/mission.exe).Hash.ToLowerInvariant()
+          cargo build --release --locked
       - name: Build opt-in test programs without running them
         run: |
           New-Item -ItemType Directory -Path "target/fixtures" -Force | Out-Null
@@ -76,6 +78,7 @@ jobs:
           name: SkydiveKit-windows-x64
           path: |
             src-tauri/target/release/skydivekit.exe
+            src-tauri/target/release/examples/mission.exe
             src-tauri/target/THIRD-PARTY-NOTICES.txt
           if-no-files-found: error
   playground:

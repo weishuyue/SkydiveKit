@@ -41,6 +41,7 @@ function canPlan() {
 }
 
 function render() {
+  $('missionTab').disabled = phase !== 'idle';
   const manual = mode() === 'manual', ocr = mode() === 'ocr', remote = cloud();
   const verifying = phase === 'verify', reviewing = phase === 'review';
   $('empty').hidden = !!frame;
@@ -65,6 +66,8 @@ function render() {
     ? tr('Try “key tab” or “scroll down”. Click the preview to pick a point. No network calls.', '可试“按键 tab”或“滚动 下”。点击截图选取坐标，指令不联网。')
     : ocr ? tr('Enter a unique visible label only. Windows reads this image locally.', '只输入窗口中一处可见文字。Windows 会在本机识别截图。')
     : mode() === 'color' ? tr('Experimental. Enter red, blue, yellow or green. Ollama classifies up to four solid blocks.', '实验功能。输入红、蓝、黄或绿。Ollama 将分别识别最多四块纯色区域。')
+    : mode() === 'deepseek' ? tr('Uses DEEPSEEK_API_KEY or the key saved in Task lab. Review each image before sharing.',
+      '使用 DEEPSEEK_API_KEY 或在多步任务中保存的密钥。发送前请先核对截图。')
     : remote ? tr('Uses ' + remote.env + ' from the app environment. Review each image before sharing.',
       '使用应用启动环境中的 ' + remote.env + '。每次发送前请先核对截图。')
     : tr('Requires a local vision model served by Ollama on port 11434.', '需要本机 11434 端口的 Ollama 视觉模型。');
@@ -92,6 +95,7 @@ function translate() {
   else note('Desktop control needs the Windows app. Try the playground above in your browser.',
     '请使用 Windows 应用控制电脑。浏览器中可打开上方实验台体验。');
   render();
+  document.dispatchEvent(new Event('desktop-language'));
 }
 
 function discard() {
@@ -294,8 +298,8 @@ $('next').onclick = () => {
   $('task').focus();
 };
 $('stop').onclick = $('clear').onclick = $('finish').onclick = () => stop();
-document.addEventListener('keydown', e => { if (e.key === 'Escape') stop(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('singleStep').hidden) stop(); });
 window.addEventListener('resize', fit);
-window.addEventListener('pagehide', () => { if (invoke) invoke('stop').catch(() => {}); });
+window.addEventListener('pagehide', () => { if (invoke && !$('singleStep').hidden) invoke('stop').catch(() => {}); });
 translate();
 if (invoke) invoke('desktop_ready').catch(e => note(String(e), String(e), true));
