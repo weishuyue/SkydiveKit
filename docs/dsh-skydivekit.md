@@ -1,5 +1,28 @@
 # DSH 插件验证记录
 
+## v0.9 跨字段表单填写 · 2026 年 12 月 16 日
+
+[操作说明](../plugins/dsh-skydivekit/README.md#表单填写--v09) · [匹配结果](results/dsh-form-0.png) · [滚动前](results/dsh-form-3.png) · [最终核对](results/dsh-form-done.png)
+
+在 macOS 的临时 DSH Web 0.2.2-rc.5 环境安装 v0.9.0。测试使用独立的离线 Chrome 和[仓库里的观鸟报名表](../tests/fixtures/form.html)，该表单未打进插件。脚本向侧栏输入六对字段和内容，输入顺序与页面顺序不同。DeepSeek Flash 通过一次请求匹配全部字段。Playwright 在 DSH 侧栏分七次确认，其中一次用于滚动。
+
+| 输入的字段名 | 浏览器中的字段 | 回读结果 |
+| --- | --- | --- |
+| 集合时间 | 出发时段 | 清晨 |
+| 成员昵称 | 队员代号 | 松子 |
+| 如何到达 | 交通方式 | 集体大巴，原选项已取消 |
+| 备注 | 补充说明 | 偏好林间路线 |
+| 需要借望远镜 | 借用望远镜 | 已勾选 |
+| 查看装备提醒 | 装备提示 | 已打开原生提示弹层 |
+
+**数据与动作范围**　插件仅将首屏截图、请求中的字段名和从表单读取的字段摘要用于匹配。摘要包含首屏以外的字段与可选项。模型只能返回字段编号，输入值由插件从原要求取出。每次确认前重读画面和控件，执行后核对值、表单约束和其他字段。DSH 记录仍可能保留用户输入和截图。请使用无隐私的虚构数据。
+
+**独立验证**　[浏览器检查脚本](../tests/dsh-form-probe.mjs)另行使用 Playwright 按标签回读上述六个控件，检查滚动位置和提示内容，确认提交按钮点击及表单提交事件均为零。它还验证了被替换的输入框和含密码框的页面会被拒绝。[单元测试](../tests/dsh-form.test.mjs)检查字段映射冲突、模型返回额外内容、无效选项、漏填必填字段、误改相邻字段和重复确认。[界面测试](../tests/dsh-ui.mjs)覆盖无效选项和 Esc 停止。
+
+**限制**　仅适用于单个静态原生表单，最多六项。按钮仅允许打开原生 popover，不提交、不持久保存。真实接口只测试了上述一份表单，不能推算其他网站的成功率。内置报名表另用本地匹配验证。
+
+按[开发验证](../plugins/dsh-skydivekit/README.md#开发验证)准备环境后，运行 `node tests/dsh-form-probe.mjs` 和 `node tests/dsh-smoke.mjs --packed --ui --form`。后者加 `--live --preview` 时使用近义字段名，发送一次计费请求并保存截图。
+
 ## v0.8 从可访问性树识别控件 · 2026 年 12 月 16 日
 
 [启用与复现](../plugins/dsh-skydivekit/README.md#控件识别--v08) · [表格](results/dsh-ax-table.png) · [展开前](results/dsh-ax-before.png) · [展开后](results/dsh-ax-after.png) · [最终状态](results/dsh-ax-done.png)

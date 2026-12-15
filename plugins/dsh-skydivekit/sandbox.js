@@ -21,10 +21,11 @@ export async function openSandbox(signal, origin, documentFor, setup) {
       const req = route.request();
       const path = req.url().slice(origin.length);
       const body = documentFor(path);
+      const forms = origin === 'https://library.skydive.test' ? "'self'" : "'none'";
       if (req.method() !== 'GET' || !req.url().startsWith(origin + '/') || !body ||
           req.resourceType() !== 'document') return route.abort();
       return route.fulfill({ body, contentType: 'text/html; charset=utf-8',
-        headers: { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-src 'none'" } });
+        headers: { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action " + forms + "; base-uri 'none'; frame-src 'none'" } });
     });
     const page = await context.newPage();
     page.setDefaultTimeout(3500);

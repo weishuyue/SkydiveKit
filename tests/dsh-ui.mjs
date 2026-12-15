@@ -72,6 +72,7 @@ export async function exercisePanel(url, live) {
     const mode = value => page.evaluate(v => { window.testCapture.mode = v; }, value);
     const ended = () => page.waitForFunction(() => window.testCapture.track.readyState === 'ended');
     await choose.waitFor();
+    if (process.argv.includes('--form')) return await exerciseForm(page, button, live);
     if (process.argv.includes('--options')) return await exerciseOptions(page, button, live);
     if (process.argv.includes('--browser')) return await exerciseBrowser(page, button, live);
     if (process.argv.includes('--archive')) {
@@ -692,4 +693,64 @@ async function exerciseOptions(page, button, live) {
   await shot('done');
   assert.equal(await page.evaluate(() => window.testCapture.requests.length), 0);
   console.log('Cards: expanded correct section, rediscovered checkbox and verified final state.');
+}
+
+async function exerciseForm(page, button, live) {
+  await button('表单填写').click();
+  const panel = page.getByRole('region', { name: 'SkydiveKit 表单填写' });
+  const input = panel.getByRole('textbox');
+  const confirm = button('确认本步');
+  const error = panel.getByRole('alert');
+  const status = panel.getByRole('status');
+  const local = button('本地运行');
+  const complete = button('再填一份');
+  const preview = process.argv.includes('--preview');
+  async function ready() {
+    await confirm.or(error).waitFor({ timeout: 42000 });
+    if (await error.isVisible()) throw Error(await error.innerText());
+    await page.waitForFunction(() => [...document.querySelectorAll('.sdk-pane button')]
+      .some(b => b.textContent === '确认本步' && !b.disabled));
+  }
+  const example = await input.inputValue();
+  await input.fill(example.replace('周六上午', '无效时段'));
+  await local.click();
+  await error.waitFor({ timeout: 17000 });
+  assert.match(await error.innerText(), /没有唯一可用/);
+  assert.equal(await confirm.count(), 0);
+  await input.fill(example);
+  await local.click();
+  await ready();
+  await page.keyboard.press('Escape');
+  await input.waitFor();
+  assert.equal(await confirm.count(), 0);
+  assert.match(await status.innerText(), /停止/);
+  await button('自备表单').click();
+  const exact = '队员代号=松子；出发时段=清晨；交通方式=集体大巴；补充说明=偏好林间路线；借用望远镜=是；装备提示=打开';
+  await input.fill(live ? '成员昵称=松子；集合时间=清晨；如何到达=集体大巴；备注=偏好林间路线；需要借望远镜=是；查看装备提醒=打开' : exact);
+  await (live ? button('DeepSeek 运行') : local).click();
+  const labels = ['出发时段', '队员代号', '交通方式', '滚动到', '补充说明', '借用望远镜', '装备提示'];
+  for (const [i, label] of labels.entries()) {
+    await ready();
+    assert.ok((await status.innerText()).includes(label), await status.innerText());
+    assert.equal(await panel.locator('.sdk-point').count(), i === 3 ? 0 : 1);
+    assert.equal(await panel.locator('[aria-label="已核对"]').count(), i > 3 ? i - 1 : i);
+    if (preview && [0, 3, 5].includes(i)) await panel.screenshot({ path: '.local/dsh-form-' + i + '.png' });
+    console.log('Form step', i + 1, label);
+    await confirm.click();
+    await page.waitForFunction(step => Number(document.querySelector('.sdk-pane progress')?.dataset.step) > step ||
+      document.querySelector('.sdk-pane [role="alert"]'), i, { timeout: 15000 });
+    if (await error.isVisible()) throw Error(await error.innerText());
+  }
+  await complete.waitFor();
+  assert.equal(await confirm.count(), 0);
+  assert.equal(await panel.locator('[aria-label="已核对"]').count(), 6);
+  assert.match(await status.innerText(), /未提交/);
+  const rows = await panel.locator('.sdk-field').allInnerTexts();
+  for (const entry of exact.split('；')) {
+    const [key, value] = entry.split('=');
+    assert.ok(rows.some(row => row.includes(key) && row.includes(value)));
+  }
+  if (preview) await panel.screenshot({ path: '.local/dsh-form-done.png' });
+  assert.equal(await page.evaluate(() => window.testCapture.requests.length), 0);
+  console.log('Passed invalid option, Escape, six reviewed fields, scrolling and pre-submit stop.');
 }

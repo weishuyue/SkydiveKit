@@ -49,6 +49,11 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     .sdk-pane .sdk-consent{display:flex;align-items:center;font-size:13px;cursor:pointer}
     .sdk-pane .sdk-consent input{min-height:0;width:16px;height:16px;flex:none;accent-color:#205cbb}
     .sdk-pane .sdk-note{display:block;overflow-wrap:anywhere}
+    .sdk-pane textarea{font:inherit;line-height:1.7;padding:12px 14px;border-radius:10px;resize:vertical;
+      width:100%;background:transparent;color:inherit;border:1px solid color-mix(in srgb,currentColor 22%,transparent)}
+    .sdk-pane .sdk-fields{display:grid;gap:6px;border:1px solid #3487da33;border-radius:12px;padding:12px 14px}
+    .sdk-pane .sdk-field{display:grid;align-items:center;grid-template-columns:22px 1fr 1fr;gap:8px;overflow-wrap:anywhere}
+    .sdk-pane .sdk-field b{color:#159381}
     .sdk-pane .sdk-message{border-left:3px solid #329f8e;background:#329f8e12;padding:10px 12px;border-radius:4px 9px 9px 4px}
     .sdk-pane [role=alert]{border-color:#d28a33;background:#d28a3314}
     @container (max-width:380px){.sdk-pane .sdk-content{padding:14px;gap:12px}}
@@ -648,14 +653,38 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         button('返回窗口定位', back)));
   }
 
-  function BrowserLab({ web, back, options = false }) {
+  const sampleForm = '昵称=青禾；场次=周六上午；材料=布料；接收提醒=是；注意事项=打开';
+
+  function FormEditor({ layout, setLayout, edit, goal }) {
+    const pick = (id, label) => h('button', { type: 'button', 'aria-pressed': layout === id,
+      className: layout === id ? 'sdk-primary' : '', onClick: () => {
+        setLayout(id); edit(id === 'example' ? sampleForm : '');
+      } }, label);
+    return h('div', { className: 'sdk-watch' },
+      h('div', { className: 'sdk-row' }, h('strong', null, '填写要求'),
+        h('div', { className: 'sdk-row' }, pick('example', '体验报名'), pick('sheet', '自备表单'))),
+      layout === 'sheet' && h('small', null, '使用宿主预设的 SKYDIVEKIT_PAGE。仅用可信、无敏感信息的静态示例。'),
+      h('textarea', { value: goal, rows: 3, 'aria-label': '填写要求', maxLength: 320,
+        placeholder: '字段=内容，每行一项或用分号分隔', onChange: e => edit(e.target.value) }),
+      h('small', null, '最多 6 项。选项填写页面原文，复选框填“是”或“否”，预览按钮填“打开”。'));
+  }
+
+  function FormReview({ rows }) {
+    return h('div', { className: 'sdk-fields', 'aria-label': '字段核对' },
+      ...rows.map(row => h('div', { key: row.label, className: 'sdk-field' },
+        row.verified ? h('b', { 'aria-label': '已核对' }, '✓') : h('small', null, '○'),
+        h('span', null, row.key === row.label ? row.label : row.key + ' → ' + row.label),
+        h('strong', null, row.value))));
+  }
+
+  function BrowserLab({ web, back, options = false, form = false }) {
     const active = useRef(null);
     const [view, show] = useState({ step: 0 });
-    const [goal, setGoal] = useState(options ? '深海声学' : '把《潮汐图谱》加入书架');
-    const [layout, setLayout] = useState('table');
+    const [goal, setGoal] = useState(form ? sampleForm : options ? '深海声学' : '把《潮汐图谱》加入书架');
+    const [layout, setLayout] = useState(form ? 'example' : 'table');
     const [on, setOn] = useState(true);
-    const limit = options ? 2 : 7;
-    const title = options ? '控件识别' : '网页任务';
+    const limit = form ? 12 : options ? 2 : 7;
+    const title = form ? '表单填写' : options ? '控件识别' : '网页任务';
     const layouts = [['table', '表格', '深海声学'], ['cards', '折叠卡片', '鸟鸣辨识'], ['custom', '自备页面', '']];
     const edit = value => { setGoal(value); show({ step: 0 }); };
     const [divert, setDivert] = useState(false);
@@ -708,12 +737,17 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         frame.history = [...run.history];
         if (frame.done) {
           active.current = null;
-          return show({ ...frame, message: frame.unchanged ? '目标已满足，没有重复点击，独立浏览器已关闭。' :
+          return show({ ...frame, message: form ? '字段已全部核对，停在提交前。独立浏览器已关闭，未提交。' : frame.unchanged ? '目标已满足，没有重复点击，独立浏览器已关闭。' :
             '已验证目标「' + frame.goal + '」，独立浏览器已关闭。' });
         }
         show({ ...frame, busy: true, message: '正在检查当前页面，规划下一步…' });
-        const next = await request('plan-' + frame.step, run.live ? frame.png : undefined);
+        const next = await request('plan-' + frame.step, run.live && (!form || frame.step === 0) ? frame.png : undefined);
         if (active.current !== run) return;
+        if (form && next.done) {
+          active.current = null;
+          return show({ ...frame, ...next, message: '所有字段已符合要求，没有重复操作，未提交。' });
+        }
+        if (form) frame.review = next.review;
         if (next.step !== frame.step || !next.token || !next.action || !(next.validMs > 0)) throw Error('invalid proposal');
         run.token = next.token;
         run.timer = setTimeout(() => stop('建议已过期，任务已停止。'), next.validMs);
@@ -729,8 +763,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       const run = { id: crypto.randomUUID(), live, step: 0, history: [] };
       active.current = run;
       show({ step: 0, busy: true, message: '正在启动独立浏览器…' });
-      const mode = options ? layout + (on ? '-on' : '-off') : divert ? 'divert' : 'normal';
-      void advance(run, (live ? 'live ' : 'local ') + mode + ' ' + goal.trim());
+      const mode = form ? layout : options ? layout + (on ? '-on' : '-off') : divert ? 'divert' : 'normal';
+      void advance(run, (live ? 'live ' : 'local ') + mode + ' ' + (form ? goal.trim().replace(/\r?\n/gu, '；') : goal.trim()));
     }
     function approve() {
       const run = active.current;
@@ -743,7 +777,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     const point = ticket?.action;
     return h('div', { className: 'sdk-content' },
       h('header', null, h(Icon, { size: 30 }), h('strong', null, title),
-        h('small', null, options ? '独立 Chrome · 离线页面' : '独立 Chrome · 内置页面')),
+        h('small', null, form ? '离线预览 · 不提交' : options ? '独立 Chrome · 离线页面' : '独立 Chrome · 内置页面')),
+      form && !busy && !view.done && h(FormEditor, { layout, setLayout, edit, goal }),
       !busy && options && h('div', { className: 'sdk-row' },
         ...layouts.map(([key, label, example]) => h('button', { type: 'button', key,
           className: layout === key ? 'sdk-primary' : '', 'aria-pressed': layout === key,
@@ -756,43 +791,49 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       !busy && options && h('label', { className: 'sdk-consent' },
         h('input', { type: 'checkbox', checked: !on, onChange: e => { setOn(!e.target.checked); edit(goal); } }),
         '取消勾选，保留其他选项'),
-      !busy && !options && h('label', null, '资料库任务', h('input', { value: goal, maxLength: 100, placeholder: '例如，查看《星空漫游》详情',
+      !busy && !form && !options && h('label', null, '资料库任务', h('input', { value: goal, maxLength: 100, placeholder: '例如，查看《星空漫游》详情',
         onChange: event => { setGoal(event.target.value); show({ step: 0 }); } })),
-      !busy && !options && h('div', { className: 'sdk-row' },
+      !busy && !form && !options && h('div', { className: 'sdk-row' },
         ...['搜索星空', '查看《潮汐观测手册》详情', '收藏《潮汐图谱》'].map(example =>
           h('button', { type: 'button', key: example, onClick: () => { setGoal(example); show({ step: 0 }); } }, example))),
-      !busy && !options && h('details', null, h('summary', { style: { cursor: 'pointer' } }, '馆藏与纠错演练'),
+      !busy && !form && !options && h('details', null, h('summary', { style: { cursor: 'pointer' } }, '馆藏与纠错演练'),
         h('p', null, '潮汐 · 《潮汐观测手册》《潮汐图谱》', h('br'), '星空 · 《星空漫游》《星空摄影入门》'),
         h('label', { className: 'sdk-consent' }, h('input', { type: 'checkbox', checked: divert,
           onChange: e => { setDivert(e.target.checked); show({ step: 0 }); } }), '首次打开详情时故意显示另一本书')),
       (busy || view.done) && h('div', { className: 'sdk-watch' },
         h('div', { className: 'sdk-row' }, h('strong', null, view.goal || '正在识别目标…'),
           h('small', null, '已执行 ' + step + ' 步 · 上限 ' + limit + ' 步')),
-        h('progress', { max: limit, value: step, 'aria-label': '已执行步骤' }),
-        busy && !options && h('small', { className: 'sdk-note' }, '你的任务 · ' + goal),
-        view.history?.length > 0 && h('small', null, view.history.join(' → ')),
+        form && view.review
+          ? h('progress', { max: view.review.length, value: view.review.filter(r => r.verified).length,
+            'aria-label': '已核对项目', 'data-step': step })
+          : h('progress', { max: limit, value: step, 'aria-label': '已执行步骤', 'data-step': step }),
+        busy && !form && !options && h('small', { className: 'sdk-note' }, '你的任务 · ' + goal),
+        !form && view.history?.length > 0 && h('small', null, view.history.join(' → ')),
         view.correction ? h('strong', null, view.correction + '只允许返回结果。') :
           view.corrections > 0 && h('small', null, '已纠正一次详情页错跳')),
       png && h('div', { className: 'sdk-media' },
-        h('img', { src: 'data:image/png;base64,' + png, alt: options ? '当前离线页面' : '资料库当前页面' }),
+        h('img', { src: 'data:image/png;base64,' + png, alt: form ? '当前表单' : options ? '当前离线页面' : '资料库当前页面' }),
         view.controls?.map(c => h('span', { key: c.ref, className: 'sdk-ref' + (point?.ref === c.ref ? ' current' : ''),
           style: { left: Math.min(96, Math.max(4, (c.role === 'checkbox' && c.x > 72 ? c.x - 48 : c.x) / 8)) + '%',
             top: (c.role === 'checkbox' && c.x > 72 ? c.y : c.y < 48 ? c.y + 42 : c.y - 42) / 4.8 + '%' } }, c.ref)),
         point && point.kind !== 'scroll' && h('span', { className: 'sdk-point', style: {
           left: point.x / 8 + '%', top: point.y / 4.8 + '%',
         } })),
+      form && view.review && h(FormReview, { rows: view.review }),
       view.controls && h('details', null,
         h('summary', { style: { cursor: 'pointer' } }, '可见控件 · ' + view.controls.length + ' 个'),
         view.controls.map(c => h('div', { key: c.ref }, c.ref + '　' + c.name + ' · ' +
           (c.role === 'checkbox' ? c.checked ? '已勾选' : '未勾选' : c.expanded ? '已展开' : '已折叠') + '　' + c.context))),
       message && h('div', { role: error ? 'alert' : 'status', className: 'sdk-message' }, message),
       h('div', { className: 'sdk-row' },
-        !busy && button('本地运行', () => start(false), true, !goal.trim()),
-        !busy && button('DeepSeek 运行', () => start(true), false, !goal.trim()),
+        !busy && form && view.done && button('再填一份', () => edit(goal), true),
+        !busy && !(form && view.done) && button('本地运行', () => start(false), true, !goal.trim()),
+        !busy && !(form && view.done) && button('DeepSeek 运行', () => start(true), false, !goal.trim()),
         ticket && button('确认本步', approve, true, armed !== ticket.token),
         busy && button('停止任务', () => stop('任务已停止。')),
         button('返回窗口定位', back)),
-      h('small', { className: 'sdk-note' }, options ?
+      h('small', { className: 'sdk-note' }, form ?
+        '本地运行按字段名精确匹配。DeepSeek 运行会发送首屏截图、字段名与选项，最多一次计费调用。DSH 可能保存填写要求和截图。请只用虚构数据，每步核对后确认，按 Esc 停止。' : options ?
         '本地运行按文字匹配。DeepSeek 运行会经 DSH 发送目标、控件摘要和最多两张截图，最多四次模型调用，可能计费。每步需确认，按 Esc 停止。关闭后不保存选项。' :
         '仅限内置资料库。本地运行支持示例句式。DeepSeek 运行支持自由描述，会经 DSH 发送任务和最多 7 张截图，最多 15 次模型调用，可能计费。请勿输入隐私信息。核对目标后逐步确认，每步 30 秒内有效，按 Esc 停止。'));
   }
@@ -935,6 +976,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }
     }
 
+    if (stage === 'form') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 表单填写' },
+      h('style', null, styles), h(BrowserLab, { web, form: true, back: () => reset() }));
     if (stage === 'options') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 控件识别' },
       h('style', null, styles), h(BrowserLab, { web, options: true, back: () => reset() }));
     if (stage === 'browser') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 网页任务' },
@@ -963,7 +1006,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           button('模拟点击', () => { reset(); setStage('lab'); }),
           button('多步归档', () => { reset(); setStage('batch'); }),
           button('网页任务', () => { reset(); setStage('browser'); }),
-          button('控件识别', () => { reset(); setStage('options'); })),
+          button('控件识别', () => { reset(); setStage('options'); }),
+          button('表单填写', () => { reset(); setStage('form'); })),
         watch && h('div', { className: 'sdk-watch' },
           h('div', { className: 'sdk-row' }, h('strong', null, watch.phase),
             h('small', null, '剩余 ' + watch.seconds + ' 秒')),

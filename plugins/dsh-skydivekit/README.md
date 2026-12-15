@@ -2,6 +2,27 @@
 
 在 DSH Web 右侧栏选择窗口，找到目标控件。默认只在本机预览，不录音、不操作鼠标键盘。选择单帧定位，或另行授权自动发送关键帧。两种模式都会调用已配置的 DeepSeek 服务，可能计费。
 
+## 表单填写 · v0.9
+
+按下方[网页任务](#网页任务--v07)的步骤启用独立 Chrome。打开 DSH Web 右侧栏中的 **SkydiveKit → 表单填写**。仅用虚构数据。浏览器离线运行，关闭后不保存草稿，也没有提交功能。可先选择内置的 **体验报名**，或在宿主启动时指定自己的静态示例。
+
+1. 每行输入一项“字段=内容”，也可以用分号分隔。每轮最多六项、共 320 字。下拉和单选填选项原文，复选框填“是”或“否”。仅支持配置了原生 popover 且操作为 show 的普通按钮，填写“打开”可预览。提交、重置和自定义脚本按钮均不可执行。
+2. **本地运行** 通过字段名精确匹配。**DeepSeek 运行** 允许使用含义相近的字段名。只在开始时向模型发送首屏截图、用户列出的字段名、页面字段类型、标签和可选项，最多一次计费调用。模型返回与请求顺序对应的字段编号，无法自行增加字段或生成填写内容。首屏截图可能包含原有值，DSH 记录可能包含用户输入和每步截图。
+3. 核对映射列表、红圈和本步内容，点 **确认本步**。浏览器按页面顺序处理，滚动也要单独确认。已符合要求的字段会跳过。插件逐步回读实际值并检查其他字段。目标改变、结果异常或预览失败会结束任务。每次确认最多有效 30 秒，每轮上限 12 个动作和 3 分钟，按 Esc 可停止。
+4. 完成后查看最后一张截图和核对结果。全部字段符合要求且通过浏览器校验后，插件关闭独立浏览器，不点击提交。点 **再填一份** 可重新开始。
+
+**自备表单** 使用 SKYDIVEKIT_PAGE 中的静态 HTML。只处理单个普通表单，支持有标签的文本框、多行文本框、单选下拉框、复选框及带同名 radio 的分组。建议使用 label、fieldset 和 legend，标签应唯一。复杂组件、跨框架和敏感字段不在支持范围内。拦截常见敏感类型不能代替数据脱敏。仅使用可信的无隐私示例。
+
+在仓库根目录使用已配置 Playwright 和 Chrome 的终端运行以下命令，再点 **自备表单**。
+
+```sh
+SKYDIVEKIT_PAGE="$(cat tests/fixtures/form.html)" SKYDIVEKIT_BROWSER=1 dsh web --host 127.0.0.1
+```
+
+```text
+队员代号=松子；出发时段=清晨；交通方式=集体大巴；补充说明=偏好林间路线；借用望远镜=是；装备提示=打开
+```
+
 ## 控件识别 · v0.8
 
 按下方[网页任务](#网页任务--v07)中的步骤启用独立浏览器。打开 DSH Web 右侧栏的 **SkydiveKit → 控件识别**。选择表格或折叠卡片，填写能唯一识别目标的名称，例如“深海声学”。默认勾选，打开 **取消勾选** 开关可撤销已有选中状态。
@@ -138,7 +159,11 @@ node tests/dsh-smoke.mjs --packed --ui --archive
 node tests/dsh-smoke.mjs --packed --ui --browser
 node tests/dsh-smoke.mjs --packed --ui --browser --divert
 node tests/dsh-smoke.mjs --packed --ui --options
+node tests/dsh-form-probe.mjs
+node tests/dsh-smoke.mjs --packed --ui --form
 ```
+
+`dsh-form-probe.mjs` 直接从离线浏览器独立读取六项结果，计数提交事件并检查异常页面。`--ui --form` 通过插件测试无效选项、取消和自备表单。加 `--live --preview` 会对仓库内虚构表单发送一次真实模型请求并自动逐步确认。
 
 用 `--ui --options` 测试新布局、遮挡、禁用和重名控件。加 `--live --preview` 后，脚本会在两份内置示例中逐步确认真实模型建议，最多六次计费调用。自备页面测试始终只使用仓库的离线示例。
 
@@ -147,6 +172,8 @@ node tests/dsh-smoke.mjs --packed --ui --options
 若已在本地安全配置 DEEPSEEK_API_KEY，运行 `node tests/dsh-smoke.mjs --live` 可另行验证两个合成图用例，最多四次模型调用，可能计费。改用 `--live-dense` 可运行 24 像素组的六个用例，最多十二次模型调用。用 `--ui --live` 单独测试侧栏的六项真实定位，最多十二次模型调用。用 `--ui --watch --live` 运行连续观察，合成按钮先移动再消失，正常发送三帧，每轮最多十二次模型调用。`--ui --lab --live` 使用 DeepSeek 对两张合成收件箱图片分别定位，自动测试会点击确认，最多四次模型调用。`--ui --archive --live` 运行多步归档，脚本代替用户逐步确认，正常两次规划、最多四次计费调用，不会自动重试。不要把真实密钥写入仓库。发布前另行确认包名、目标市场的收录要求和兼容版本。
 
 ## English
+
+Use 表单填写 to fill a trusted offline example and check the result without submitting it. Enter up to six field=value pairs separated by semicolons. Local mode uses exact labels. DeepSeek can map aliases to field IDs in one request. The first screenshot may show prefilled values. Use synthetic data only.
 
 Open 控件识别 to try native checkboxes and disclosure controls in offline HTML. The plugin uses Chromium’s accessibility tree and DOM hit testing. It can load a trusted static example from the SKYDIVEKIT_PAGE environment variable. DeepSeek mode sends the goal, visible controls and screenshots to the model. DSH may store them.
 
