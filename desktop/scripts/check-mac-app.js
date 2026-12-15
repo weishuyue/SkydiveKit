@@ -44,7 +44,7 @@ fs.writeFileSync(
   JSON.stringify({
     provider: "deepseek",
     language: "zh-Hans",
-    onboarded: true,
+    onboarded: false,
     autoListen: false,
   }),
 );
@@ -181,7 +181,30 @@ async function runCheck() {
         (w) => w.isVisible() && w.webContents.getURL().endsWith("bar.html"),
       )),
   );
+  progress("setup");
+  await until(() =>
+    run(
+      '!!prefs && !$("settings").hidden && selected()==="deepseek" && modelId()==="deepseek-flash" && canSpeak()',
+    ),
+  );
+  assert.ok(
+    await run(
+      '!voice && !stream && !display && !$("autoListen").checked && !$("key").value',
+    ),
+  );
+  if (managed) assert.ok(await run('prefs.credentials.deepseek.env==="DSH"'));
+  await run("save(false)");
+  assert.ok(await run('page==="Permissions" && !voice && !stream && !display'));
+  await run("save(false)");
   await until(() => run("!!prefs?.onboarded"));
+  assert.ok(await run('!voice && !stream && !display && $("settings").hidden'));
+  const saved = JSON.parse(
+    fs.readFileSync(path.join(dir, "preferences.json"), "utf8"),
+  );
+  assert.ok(
+    !saved.deepseekSecret && saved.provider === "deepseek" && !saved.autoListen,
+  );
+  progress("configured");
   const prompt = live ? "请帮我启动苹果系统自带的计算器应用。" : "打开计算器。";
 
   await run("(" + setup.toString() + ")()");
