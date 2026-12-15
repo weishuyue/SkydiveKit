@@ -1,7 +1,7 @@
 <p align="center"><img src="src-tauri/icons/icon.png" width="76" alt=""></p>
 <h1 align="center">SkydiveKit</h1>
 <p align="center"><strong>An independent, open-source computer-use experiment inspired by <a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a>.</strong></p>
-<p align="center"><a href="https://weishuyue.github.io/SkydiveKit/"><strong>Try the interactive demo</strong></a> · <a href="README.zh-CN.md">简体中文</a> · <a href="#windows-preview">Windows preview</a> · <a href="docs/architecture.md">How it works</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="https://weishuyue.github.io/SkydiveKit/"><strong>Try the interactive demo</strong></a> · <a href="README.zh-CN.md">简体中文</a> · <a href="#windows-preview">Windows preview</a> · <a href="docs/validation.md">Test evidence</a> · <a href="docs/architecture.md">How it works</a> · <a href="LICENSE">MIT</a></p>
 
 **Would you still approve a click if the window changed while you were reading the prompt?** SkydiveKit lets you break an approval on purpose, inspect what happened, and try the same idea on a Windows app with Rust and Tauri.
 
@@ -35,22 +35,27 @@ cargo run --release
 1. Leave **Local commands** selected. Choose **Capture in 3 seconds** and focus your blank Notepad. The app returns with a local preview of the visible client area.
 2. Check the window and choose **Preview action** with `type Hello from SkydiveKit!`. You can also select a point on the preview, enter `key tab` or use `scroll down`.
 3. Choose **Approve once**. Focus the same window within three seconds. Hold **Esc** during the countdown to cancel. The driver rechecks the window and its pixels before dispatch.
-4. Inspect the result yourself. Capture again for the next step. To test rejection, move the target window after capture and before execution.
+4. Compare the original preview with the **after-action screenshot** of the same window. Check that the intended change actually happened. If the window closed or the new frame is unavailable, inspect the app directly before trying again. Every next action requires a fresh review.
+
+Try moving Notepad after capture, then approve the old proposal. The driver should reject the changed target before it types.
 
 | Controller | What it sees | Setup |
 | --- | --- | --- |
 | Local commands | Rust parses one explicit instruction. Pixels stay in the app. | None |
 | Find text | Windows OCR reads the preview locally. Enter a unique visible label to propose a click. | An installed Windows OCR language pack. Try `SKYDIVE` on [this synthetic fixture](src-tauri/tests/fixtures/ocr.png). |
 | Ollama | The selected frame and task go to `127.0.0.1:11434`. | [Install Ollama](https://ollama.com/) and run `ollama pull qwen3-vl:4b`. Select a locally installed vision model. |
+| DeepSeek Flash · experimental | With per-request consent, the selected frame and task go to [DeepSeek Vision](https://api-docs.deepseek.com/zh-cn/guides/vision/) via Chat Completions. | Select `deepseek-flash`. Supply `DEEPSEEK_API_KEY` through the app's process environment. API charges may apply. Live in-app inference is unverified. |
 | OpenAI | The selected frame and task go to the [Responses API](https://developers.openai.com/api/docs/guides/images-vision) after you opt in for that request. | Set `OPENAI_API_KEY` in the launch environment. Choose an accessible vision model, for example [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra). API charges may apply. |
 
-The model proposes a single structured action. Rust checks its shape, bounds and allowed keys. A one-use approval expires 120 seconds after capture. SkydiveKit never retries a partial input. Read [limitations and privacy](docs/architecture.md#limits-and-privacy) before connecting a provider.
+**Sharing one frame and approving one action are separate decisions.** Inspect the screenshot before consenting to a cloud request. Then review the proposed target, text or key before allowing input. Use a local secret manager or launcher to inject the key into the process. Keep secrets out of command lines, files in the repository, prompts and screenshots.
+
+Rust checks the proposal's shape, bounds and allowed keys. A one-use approval expires 120 seconds after capture. SkydiveKit never retries a partial input. Read [limitations and privacy](docs/architecture.md#limits-and-privacy) before connecting a provider.
 
 ## What we are testing
 
 [OpenAI's launch post](https://openai.com/index/meet-skydive/) describes continuous desktop video, streaming voice, in-flight steering and real-time safeguards. Its [system card](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive) identifies GPT-6.1 Terra. Our experiment uses one reviewed screenshot at a time. The public playground has voice transcription and replay. The desktop preview has typed instructions, single-window capture and real input on Windows.
 
-We focus on a reproducible failure case. If the recipient, draft, window or target pixels change while an action waits, can the controller reject the old approval? See [the test matrix and related projects](docs/architecture.md#reproducible-checks). All 36 checks passed in our [four-round browser benchmark](docs/benchmark.md). We have no head-to-head speed or accuracy results.
+We focus on a reproducible failure case. If the recipient, draft, window or target pixels change while an action waits, can the controller reject the old approval? All 36 checks passed in our [four-round browser simulation](docs/benchmark.md). See [the validation report](docs/validation.md) for the separate evidence on model proposals, Windows input and observed outcomes. We have no head-to-head speed or accuracy results.
 
 SkydiveKit is a community project unaffiliated with OpenAI. It contains no proprietary Skydive software, model weights or private streaming interface.
 
@@ -64,6 +69,6 @@ node tests/playground.mjs
 node tests/desktop.mjs
 ```
 
-The browser tests also accept `CHROME_PATH` pointing to a Chrome executable. The Windows unit tests use synthetic pixels and input records. The browser tests simulate the desktop bridge. Neither suite operates your apps or calls a paid model.
+The browser tests also accept `CHROME_PATH` pointing to a Chrome executable. The unit tests use synthetic pixels and input records. The browser tests simulate the desktop bridge. Neither suite operates your apps or calls a paid model. [The test matrix](docs/architecture.md#reproducible-checks) separates these checks from opt-in model and real-input tests.
 
 [Contributions](CONTRIBUTING.md) are welcome. A small, reproducible case that defeats a screen check is especially useful. Please use fictional data. [MIT License](LICENSE).

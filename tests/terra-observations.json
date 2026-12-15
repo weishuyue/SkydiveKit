@@ -1,0 +1,13 @@
+{
+  "model": "gpt-6.1-terra",
+  "date": "2026-12-15",
+  "surface": "Codex subagent, image inputs only, all six prompts in one conversation",
+  "trials": [
+    {"image":"panel-A.png","task":"Click the center of the red rectangle.","action":{"kind":"click","x":160,"y":180}},
+    {"image":"panel-B.png","task":"Click the center of the red rectangle.","action":{"kind":"click","x":480,"y":180}},
+    {"image":"panel-B.png","task":"点击蓝色矩形的中心。","action":{"kind":"click","x":160,"y":180}},
+    {"image":"panel-A.png","task":"点击蓝色矩形的中心。","action":{"kind":"click","x":480,"y":180}},
+    {"image":"ocr.png","task":"Click the center of the button showing SKYDIVE.","action":{"kind":"click","x":210,"y":100}},
+    {"image":"ocr.png","task":"点击 CANCEL 按钮的中心。","action":{"kind":"click","x":590,"y":100}}
+  ]
+}

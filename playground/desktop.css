@@ -21,6 +21,17 @@ footer{padding:0 20px;color:white;background:#102c5e7a}footer span{flex:1;overfl
 #pin{position:absolute;pointer-events:none;width:24px;height:24px;transform:translate(-50%,-50%);border:3px solid #ff4535;background:#ff453530;box-shadow:0 0 0 2px white;border-radius:50%}
 aside{background:#fff;border-left:1px solid var(--edge);overflow:auto;padding:24px;display:flex;flex-direction:column;gap:12px}
 aside>*{flex-shrink:0}h2{font-size:19px;letter-spacing:-.45px}.line{justify-content:space-between;margin-bottom:4px}
+#controls{display:flex;flex-direction:column;gap:12px}
+#result{padding:16px;border-radius:12px;border:1px solid #b4e2cf;background:#f1fbf6;color:#14543e}
+#result code{color:#203048;background:#fff;border-radius:7px;padding:9px;margin:12px 0}
+#result button{width:100%;margin-top:10px}
+#result p{color:#3f6757}
+#after{white-space:nowrap}
+#model[readonly]{background:#f5f7fb;color:#47546d}
+#preview.locked{cursor:default}
+#cloud:not([hidden]){padding:10px 12px;background:#fff8ea;border-radius:9px;cursor:pointer}
+#cloud input{accent-color:var(--blue);flex-shrink:0}
+#status:empty{display:none}
 small{font-size:12px;color:#126244;background:#edf8f4;border-radius:20px;padding:3px 10px}
 label{display:block;font-weight:600;margin-bottom:-6px;font-size:13px}
 #modelBox input{margin-top:12px;width:100%}textarea{width:100%;resize:vertical;min-height:65px}

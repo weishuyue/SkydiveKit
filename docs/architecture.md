@@ -25,6 +25,8 @@ sequenceDiagram
     R->>W: Compare identity, geometry and pixels again
     alt Target still valid
         R->>W: Dispatch one input batch
+        R->>W: Recapture the same window
+        R-->>U: Show the new frame for human verification
     else Target changed, expired or cancelled
         R-->>U: Discard and recapture
     end
@@ -33,7 +35,8 @@ sequenceDiagram
 ### Desktop boundaries
 
 - [Controller](../src-tauri/src/lib.rs) assigns a new ticket for each capture. Stop and recapture invalidate older work. A model result cannot arm a different ticket. A ticket expires 120 seconds after capture, including model time. Each dispatch attempt consumes it, even on error.
-- [Vision](../src-tauri/src/vision.rs) asks for one tagged JSON action. Ollama uses a 0–1000 grid mapped into the image. OpenAI uses source pixels. Unknown fields, tool calls, incomplete output and out-of-range values fail validation. The app does not give either provider tools to run commands.
+- [Vision](../src-tauri/src/vision.rs) asks for one structured action. Ollama uses a 0–1000 grid mapped into the image. OpenAI and DeepSeek Flash use source pixels. Rust validates the proposed action before review. Providers receive no direct input controls.
+- [DeepSeek's vision guide](https://api-docs.deepseek.com/zh-cn/guides/vision/) documents the image interface. The experimental adapter selects `deepseek-flash` at `https://api.deepseek.com/chat/completions` and requests `detail: original`. Live inference through this app remains unverified.
 - [Windows](../src-tauri/src/desktop/win.rs) reads the visible part of the foreground client area on one monitor, respecting physical pixel coordinates. It compares the window handle, process, title, rectangle and RGB pixels, checks for covering windows and checks input focus before sending events. It does not use the clipboard.
 - [Drift check](../src-tauri/src/desktop.rs) rejects any pixel change within 24 pixels on each axis of a click or scroll target. Elsewhere it tolerates a single changed bounding box no larger than 3 × 40 pixels to accommodate a blinking caret. That exception applies to the whole image for keyboard input.
 - The action set is a left click, a single line of up to 512 characters, Tab, Enter, Escape, Backspace, arrow keys, or a vertical scroll at the center. A model can also return a message and stop. No action follows automatically.
@@ -42,15 +45,28 @@ sequenceDiagram
 
 A screenshot can contain confidential information, overlapping content or malicious instructions. Keep private windows closed. Do not test on real transactions, terminals, credentials or privileged apps. The app checks the shape of an action, not its meaning. A model can still propose a wrong or harmful click or type arbitrary text. Read the proposal.
 
-A fast screen change between the last check and Windows input remains possible. Similar pixels can hide a change of meaning or focus. Animation, a moving clock or a hover effect can also cause false rejections. Hold Esc through a countdown to cancel. A dispatch already handed to Windows cannot be recalled. A successful dispatch means Windows accepted the events. Verify the outcome yourself.
+A fast screen change between the last check and Windows input remains possible. Similar pixels can hide a change of meaning or focus. Animation, a moving clock or a hover effect can also cause false rejections. Hold Esc through a countdown to cancel. A dispatch already handed to Windows cannot be recalled.
+
+The [desktop bridge](../src-tauri/src/main.rs) attempts to read back the same window after dispatch. Windows accepting an input batch and the application completing the intended task are separate events. A slow app may still be updating when the second frame arrives. If the window disappeared or the result is unclear, inspect the target before requesting another action. Readback grants no permission for another upload or input.
 
 The desktop app holds a preview in memory. Expiry prevents use. Discard, stop, recapture or close the app to release the frame. It has no screenshot archive or analytics service. The bundled renderer has no browser network access to model endpoints. Rust makes those requests. The browser playground's optional voice recognition is a separate browser-managed service.
 
 - **Local commands** require no model service.
 - **Ollama** must be a trusted local server. The adapter checks vision support and rejects reported remote models. For additional isolation set [OLLAMA_NO_CLOUD=1](https://docs.ollama.com/faq) in the server environment and restart Ollama.
-- **OpenAI** receives the preview and task when requested. The client sets `store: false`. This does not override the provider's data policies. Keys stay in the Rust process environment. Stopping a request cannot retract data already sent.
+- **DeepSeek Flash and OpenAI** receive a selected frame and task only after the operator consents to that request. The operator separately reviews and approves the proposed action. Configure `DEEPSEEK_API_KEY` or `OPENAI_API_KEY` in the launch process environment through a local secret manager. Keep key values out of shell history, project files and the renderer. The OpenAI client sets `store: false`. Provider data policies still apply, and stopping a request cannot retract data already sent.
 
 ## Reproducible checks
+
+Read the [validation report](validation.md) or [中文验证记录](validation.zh-CN.md) for observed results and limitations. The matrix below lists test expectations. Each layer answers a different question.
+
+| Layer | Evidence and scope |
+| --- | --- |
+| Browser simulation and renderer | [Inbox benchmark](benchmark.md) and [mock bridge](../tests/desktop.mjs) cover interaction and approval state without live inference. |
+| Image to proposal | [OCR](../src-tauri/tests/local_ocr.rs) and [local vision](../src-tauri/tests/local_vision.rs) score suggested locations on synthetic images. They send no input. |
+| Input to window | [Dedicated Windows fixture](../src-tauri/tests/windows_fixture.rs) checks which control received input and whether its text changed. |
+| Proposal through dispatch | [Grounded window](../src-tauri/tests/grounded_window.rs) checks an explicitly preapproved click against a private test window. Replay of a supplied point tests dispatch only. Live model tests must identify the proposal source. |
+
+### Regression cases
 
 | Failure scenario | Expected result | Test |
 | --- | --- | --- |

@@ -142,6 +142,18 @@ impl Controller {
         s.clear();
         send(&frame)
     }
+    /// Reserve a new ticket only for the readback of this consumed action.
+    /// A concurrent stop or new capture invalidates that ticket as well.
+    pub fn dispatch(&self,id:u64,send:impl FnOnce(&Frame,&Action)->Result<(),String>,action:&Action)->Result<(u64,Arc<Frame>),String>{
+        let mut s=self.lock();
+        s.current(id)?;
+        if !matches!(s.stage,Stage::Countdown){return Err(STALE.into())}
+        let frame=s.observed.take().ok_or(STALE)?.1;
+        s.clear();
+        send(&frame,action)?;
+        s.stage=Stage::Capturing;
+        Ok((s.generation,frame))
+    }
 }
 
 #[cfg(test)]
@@ -210,6 +222,17 @@ mod tests {
         c.plan(id).unwrap();c.propose(id,parse_command("点击 99 79")).unwrap();
         assert_eq!(c.approve(id).unwrap(),Action::Click{x:99,y:79});
         assert_eq!(c.commit(id,|f| Ok(f.width)).unwrap(),100);
+    }
+    #[test]
+    fn post_input_frame_cannot_rearm_after_stop() {
+        let c=Controller::default();
+        let id=review(&c);
+        let action=c.approve(id).unwrap();
+        let (next,frame)=c.dispatch(id,|_,_|Ok(()),&action).unwrap();
+        assert!(c.approve(id).is_err());
+        assert!(c.plan(next).is_err());
+        c.cancel();
+        assert!(c.preview(next,frame).is_err());
     }
     #[test]
     fn done_is_not_an_action(){

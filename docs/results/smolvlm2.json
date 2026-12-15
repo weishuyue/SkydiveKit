@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-15",
+  "platform": "Windows x64",
+  "provider": "Ollama, local",
+  "model": "ahmadwaqar/smolvlm2-256m-video:q8_0",
+  "adapter": "SkydiveKit local_vision_grounding",
+  "pixels": [
+    640,
+    360
+  ],
+  "actions_executed": 0,
+  "provider_errors": 0,
+  "hits": 0,
+  "expected_hits": 4,
+  "test_passed": false,
+  "point_units": "image pixels",
+  "trials": [
+    {"elapsed_ms":9559,"expected_left":true,"hit":false,"point":[0,0],"trial":1},
+    {"elapsed_ms":6653,"expected_left":false,"hit":false,"point":[0,0],"trial":2},
+    {"elapsed_ms":819,"expected_left":true,"hit":false,"point":[0,0],"trial":3},
+    {"elapsed_ms":987,"expected_left":false,"hit":false,"point":[0,0],"trial":4}
+  ]
+}

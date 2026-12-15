@@ -28,22 +28,32 @@
       </div>
       <div id="frame" hidden><img id="preview" alt="Window captured locally"><i id="pin" hidden></i></div>
     </div>
-    <footer><span id="title"></span><button id="clear" hidden data-t="Discard frame|丢弃截图"></button></footer>
+    <footer><small id="after" hidden data-t="After input|操作后"></small><span id="title"></span><button id="clear" hidden data-t="Discard frame|丢弃截图"></button></footer>
   </section>
   <aside>
-    <div class="line"><h2 data-t="Next action|下一步操作"></h2><small data-t="Supervised|逐步确认"></small></div>
+    <div class="line"><h2 id="heading"></h2><small data-t="Supervised|逐步确认"></small></div>
+    <div id="result" hidden>
+      <strong data-t="Input sent · Check the new screenshot|输入已发送 · 请核对新截图"></strong>
+      <code id="previous"></code>
+      <p data-t="Did the window change as intended? Continue only after checking the result. Discard the frame to finish.|请检查目标窗口的变化是否符合预期。核对后可继续，或丢弃截图结束。"></p>
+      <button id="next" class="blue" data-t="I checked the result · Next step|已核对结果，准备下一步"></button>
+      <button id="finish" data-t="Finish and discard|结束并丢弃截图"></button>
+    </div>
+    <div id="controls">
     <label for="provider" data-t="Controller|控制方式"></label>
     <select id="provider">
       <option value="manual" data-t="Local commands · No model|本地指令 · 免模型"></option>
+      <option value="deepseek" data-t="DeepSeek Flash · Cloud|DeepSeek Flash · 云端"></option>
       <option value="ocr" data-t="Find text · Windows OCR|按文字定位 · Windows OCR"></option>
       <option value="ollama">Ollama · 127.0.0.1</option>
-      <option value="openai">OpenAI · Cloud</option>
+      <option value="color" data-t="Find a color · Ollama|按颜色定位 · Ollama"></option>
+      <option value="openai" data-t="OpenAI · Cloud|OpenAI · 云端"></option>
     </select>
     <div id="modelBox" hidden><label for="model" data-t="Vision model|视觉模型"></label><input id="model" maxlength="128" autocomplete="off"></div>
     <label for="task" data-t="Instruction|指令"></label>
     <textarea id="task" rows="3" maxlength="1500" spellcheck="false">type Hello from SkydiveKit!</textarea>
     <p id="hint"></p>
-    <label id="cloud" hidden><input id="consent" type="checkbox"><span data-t="Send this image and task to OpenAI. API charges may apply.|将本次截图和指令发往 OpenAI，可能产生 API 费用。"></span></label>
+    <label id="cloud" hidden><input id="consent" type="checkbox"><span id="disclosure"></span></label>
     <button class="blue" id="plan" disabled data-t="Preview action|预览动作"></button>
     <div id="review" hidden>
       <strong data-t="Check before running|运行前核对"></strong>
@@ -52,6 +62,7 @@
       <button class="blue" id="approve" data-t="Approve once · 3s|仅批准一次 · 3 秒"></button>
     </div>
     <button id="stop" hidden data-t="Stop & discard|停止并丢弃"></button>
+    </div>
     <div id="status" role="status" aria-live="polite"></div>
     <div class="bottom" data-t="Only use disposable windows. A click or Enter can submit a form. Hold Esc during either countdown to stop.|仅在测试窗口中使用。点击或回车可能提交表单。倒计时期间按住 Esc 可中止。"></div>
   </aside>

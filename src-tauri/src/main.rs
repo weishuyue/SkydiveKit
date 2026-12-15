@@ -66,7 +66,9 @@ async fn suggest(
     control: State<'_,Controller>, id:u64, task:String, provider:String, model:String, consent:bool
 ) -> Result<Action,String> {
     if task.trim().is_empty() || task.chars().count()>1500 {return Err("Enter a task of up to 1,500 characters.".into())}
-    if provider=="openai" && !consent {return Err("Confirm sending this screenshot and task to OpenAI.".into())}
+    if matches!(provider.as_str(),"openai"|"deepseek") && !consent {
+        return Err("Confirm sending this screenshot and task to the selected provider.".into())
+    }
     let frame=control.plan(id)?;
     let result=if provider=="manual" {
         parse_command(&task)
@@ -75,7 +77,13 @@ async fn suggest(
         tauri::async_runtime::spawn_blocking(move || skydivekit::ocr::locate(&frame,&target))
             .await.unwrap_or_else(|_|Err("OCR worker failed.".into()))
     } else {
-        let request=vision::propose(&provider,&model,&task,&frame,&[]);
+        let request=async {
+            if provider=="color" {
+                vision::locate_color(&model,&task,&frame).await
+            }else{
+                vision::propose(&provider,&model,&task,&frame,&[]).await
+            }
+        };
         tokio::pin!(request);
         loop{
             tokio::select!{
@@ -91,15 +99,25 @@ async fn suggest(
 }
 
 #[tauri::command]
-async fn approve(window: WebviewWindow,control:State<'_,Controller>,id:u64)->Result<(),String>{
+async fn approve(window: WebviewWindow,control:State<'_,Controller>,id:u64)->Result<Preview,String>{
     let action=control.approve(id)?;
     let result=async {
         window.minimize().map_err(|e|e.to_string())?;
         switch_window(&control,id).await?;
-        control.commit(id,|frame|desktop::execute(frame,&action))?;
-        // Allow Windows to deliver the queued input before returning focus.
+        let (next,before)=control.dispatch(id,desktop::execute,&action)?;
         sleep(Duration::from_millis(450)).await;
-        Ok(())
+        let readback = (|| -> Result<Preview,String> {
+            control.current(next)?;
+            if desktop::escape_pressed(){return Err("Stopped with Escape.".into())}
+            let frame=Arc::new(desktop::observe_after(&before)?);
+            let view=Preview{id:next,title:frame.title.clone(),width:frame.width,height:frame.height,png:STANDARD.encode(&frame.png)};
+            control.preview(next,frame)?;
+            Ok(view)
+        })();
+        readback.map_err(|_| {
+            control.cancel_if_current(next);
+            "Input sent, but the result could not be verified. Check the target before continuing.".to_owned()
+        })
     }.await;
     if result.is_err() {control.cancel_if_current(id);}
     restore(&window);

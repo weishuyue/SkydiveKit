@@ -1,0 +1,83 @@
+{
+  "date": "2026-12-15",
+  "platform": "Windows x64",
+  "build": "GitHub Actions, release MSVC",
+  "startup": {
+    "commit": "8cae79f",
+    "measurement": "process launch through hidden WebView IPC readiness and exit",
+    "elapsed_ms": [
+      2793,
+      1872,
+      1708
+    ]
+  },
+  "ocr": {
+    "commit": "9470607b",
+    "image": "ocr.png",
+    "pixels": [
+      800,
+      200
+    ],
+    "label": "SKYDIVE",
+    "point": [
+      209,
+      95
+    ],
+    "elapsed_us": [
+      183369,
+      106062,
+      98236,
+      96234,
+      108894
+    ],
+    "p50_us": 106062,
+    "p95_us": 183369
+  },
+  "input": {
+    "commit": "63b502eb",
+    "client_pixels": [
+      888,
+      442
+    ],
+    "earlier_launches": {
+      "original_handshake_timeouts": 2,
+      "revised_child_not_ready_when_hidden": 1
+    },
+    "run": "one normal foreground child",
+    "verified": 15,
+    "attempted_in_completed_run": 15,
+    "stale_frame_rejected": true,
+    "unchanged_after_rejection": true,
+    "nearest_rank": {
+      "capture": {
+        "p50_us": 32367,
+        "p95_us": 93472
+      },
+      "commit_to_sendinput": {
+        "p50_us": 55232,
+        "p95_us": 181697
+      },
+      "commit_to_observed": {
+        "p50_us": 146169,
+        "p95_us": 379689
+      }
+    },
+    "measurements": [
+      {"round":1,"action":"click","capture_us":93472,"commit_to_sendinput_us":94515,"commit_to_observed_us":201873,"verified":true},
+      {"round":1,"action":"unicode","capture_us":35423,"commit_to_sendinput_us":154266,"commit_to_observed_us":325905,"verified":true},
+      {"round":1,"action":"backspace","capture_us":32367,"commit_to_sendinput_us":38144,"commit_to_observed_us":74359,"verified":true},
+      {"round":2,"action":"click","capture_us":34620,"commit_to_sendinput_us":55232,"commit_to_observed_us":174873,"verified":true},
+      {"round":2,"action":"unicode","capture_us":26156,"commit_to_sendinput_us":174281,"commit_to_observed_us":379689,"verified":true},
+      {"round":2,"action":"backspace","capture_us":29444,"commit_to_sendinput_us":30048,"commit_to_observed_us":61750,"verified":true},
+      {"round":3,"action":"click","capture_us":35867,"commit_to_sendinput_us":55687,"commit_to_observed_us":146169,"verified":true},
+      {"round":3,"action":"unicode","capture_us":33884,"commit_to_sendinput_us":181697,"commit_to_observed_us":350726,"verified":true},
+      {"round":3,"action":"backspace","capture_us":30653,"commit_to_sendinput_us":28169,"commit_to_observed_us":51000,"verified":true},
+      {"round":4,"action":"click","capture_us":30958,"commit_to_sendinput_us":48866,"commit_to_observed_us":122956,"verified":true},
+      {"round":4,"action":"unicode","capture_us":27231,"commit_to_sendinput_us":113923,"commit_to_observed_us":274074,"verified":true},
+      {"round":4,"action":"backspace","capture_us":32654,"commit_to_sendinput_us":40123,"commit_to_observed_us":69132,"verified":true},
+      {"round":5,"action":"click","capture_us":29528,"commit_to_sendinput_us":53462,"commit_to_observed_us":135216,"verified":true},
+      {"round":5,"action":"unicode","capture_us":30037,"commit_to_sendinput_us":156046,"commit_to_observed_us":304193,"verified":true},
+      {"round":5,"action":"backspace","capture_us":35189,"commit_to_sendinput_us":37685,"commit_to_observed_us":62792,"verified":true}
+    ]
+  }
+}

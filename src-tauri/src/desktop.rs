@@ -26,6 +26,24 @@ pub fn capture() -> Result<Frame, String> {
 }
 
 #[cfg(not(windows))]
+pub fn capture_target(_: isize, _: u32, _: &str) -> Result<Frame, String> {
+    capture()
+}
+
+/// A document edit may add or remove the standard unsaved marker.
+/// Refuse all other title changes, replaced windows and changed geometry.
+pub fn observe_after(before: &Frame) -> Result<Frame, String> {
+    let alternate = before.title.strip_prefix('*').map(str::to_owned)
+        .unwrap_or_else(|| format!("*{}", before.title));
+    let next = capture_target(before.hwnd, before.pid, &before.title)
+        .or_else(|_| capture_target(before.hwnd, before.pid, &alternate))?;
+    if (before.left,before.top,before.width,before.height) != (next.left,next.top,next.width,next.height) {
+        return Err("Target moved or resized.".into());
+    }
+    Ok(next)
+}
+
+#[cfg(not(windows))]
 pub fn execute(_: &Frame, _: &crate::Action) -> Result<(), String> {
     Err("Live desktop control is currently available on Windows only.".into())
 }
