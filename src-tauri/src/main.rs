@@ -1,0 +1,100 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::Serialize;
+use skydivekit::{desktop, parse_command, vision, Action, Controller};
+use std::{sync::Arc, time::Duration};
+use tauri::{State, WebviewWindow};
+use tokio::time::{sleep, Instant};
+
+#[derive(Serialize)]
+struct Preview {
+    id: u64,
+    title: String,
+    width: u32,
+    height: u32,
+    png: String,
+}
+
+#[tauri::command]
+fn stop(control: State<'_, Controller>) {
+    control.cancel();
+}
+
+async fn switch_window(control: &Controller, id: u64) -> Result<(),String> {
+    let end=Instant::now()+Duration::from_secs(3);
+    while Instant::now()<end {
+        control.current(id)?;
+        if desktop::escape_pressed(){return Err("Stopped with Escape.".into())}
+        sleep(Duration::from_millis(20)).await;
+    }
+    control.current(id)
+}
+
+fn restore(window:&WebviewWindow){
+    let _=window.unminimize();
+    let _=window.set_focus();
+}
+
+#[tauri::command]
+async fn capture_window(window: WebviewWindow, control: State<'_,Controller>) -> Result<Preview,String> {
+    let id=control.start();
+    window.minimize().map_err(|e|e.to_string())?;
+    let result=async {
+        switch_window(&control,id).await?;
+        let frame=Arc::new(desktop::capture()?);
+        let view=Preview{id,title:frame.title.clone(),width:frame.width,height:frame.height,png:STANDARD.encode(&frame.png)};
+        control.preview(id,frame)?;
+        Ok(view)
+    }.await;
+    restore(&window);
+    result
+}
+
+#[tauri::command]
+async fn suggest(
+    control: State<'_,Controller>, id:u64, task:String, provider:String, model:String, consent:bool
+) -> Result<Action,String> {
+    if task.trim().is_empty() || task.chars().count()>1500 {return Err("Enter a task of up to 1,500 characters.".into())}
+    if provider=="openai" && !consent {return Err("Confirm sending this screenshot and task to OpenAI.".into())}
+    let frame=control.plan(id)?;
+    let result=if provider=="manual" {
+        parse_command(&task)
+    } else {
+        let request=vision::propose(&provider,&model,&task,&frame,&[]);
+        tokio::pin!(request);
+        loop{
+            tokio::select!{
+                response = &mut request => break response,
+                _=sleep(Duration::from_millis(50)) => {
+                    control.current(id)?;
+                    if desktop::escape_pressed(){break Err("Stopped with Escape.".into())}
+                }
+            }
+        }
+    };
+    control.propose(id,result)
+}
+
+#[tauri::command]
+async fn approve(window: WebviewWindow,control:State<'_,Controller>,id:u64)->Result<(),String>{
+    let action=control.approve(id)?;
+    window.minimize().map_err(|e|e.to_string())?;
+    let result=async {
+        switch_window(&control,id).await?;
+        control.commit(id,|frame|desktop::execute(frame,&action))?;
+        // Allow Windows to deliver the queued input before returning focus.
+        sleep(Duration::from_millis(450)).await;
+        Ok(())
+    }.await;
+    restore(&window);
+    result
+}
+
+fn main(){
+    tauri::Builder::default()
+        .manage(Controller::default())
+        .invoke_handler(tauri::generate_handler![capture_window,suggest,approve,stop])
+        .run(tauri::generate_context!())
+        .expect("Unable to start SkydiveKit");
+}

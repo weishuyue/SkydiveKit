@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 950" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x2=".12" y2="1">
+      <stop stop-color="#5090ef"/><stop offset=".38" stop-color="#83beff"/><stop offset=".69" stop-color="#d4ecff"/><stop offset="1" stop-color="#7797dc"/>
+    </linearGradient>
+    <linearGradient id="haze" x2=".05" y2="1">
+      <stop stop-color="#ebf8ff"/><stop offset="1" stop-color="#b3cefb"/>
+    </linearGradient>
+    <linearGradient id="snow" x2=".3" y2="1">
+      <stop stop-color="#fffcf3"/><stop offset="1" stop-color="#accbfe"/>
+    </linearGradient>
+    <linearGradient id="rock" x2=".15" y2="1">
+      <stop stop-color="#6f9dea"/><stop offset="1" stop-color="#294490"/>
+    </linearGradient>
+    <linearGradient id="ridge" x2=".45" y2="1">
+      <stop stop-color="#4a76c9"/><stop offset="1" stop-color="#182e68"/>
+    </linearGradient>
+    <linearGradient id="cloud" x2="0" y2="1">
+      <stop stop-color="white"/><stop offset="1" stop-color="#e9f7ff" stop-opacity=".04"/>
+    </linearGradient>
+    <filter id="noise"><feTurbulence type="fractalNoise" baseFrequency=".72" numOctaves="3" stitchTiles="stitch"/></filter>
+    <path id="wisp" d="M-140 75Q-132 39-101 53Q-97 19-63 26Q-15-32 37 25Q82 20 93 47Q129 35 147 77Z"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1200v950H0z"/>
+  <g fill="url(#cloud)">
+    <use href="#wisp" transform="translate(80 90) scale(2.6 1.2)" opacity=".68"/>
+    <use href="#wisp" transform="translate(1080 68) scale(1.8 .73)" opacity=".61"/>
+    <use href="#wisp" transform="translate(1160 166) scale(2.2 1.75)" opacity=".82"/>
+    <use href="#wisp" transform="translate(90 314) scale(2.9 1.86)" opacity=".79"/>
+    <use href="#wisp" transform="translate(1106 379) scale(3.6 1.61)" opacity=".5"/>
+  </g>
+  <g fill="white" opacity=".45">
+    <path d="M10 200Q190 121 401 90Q105 157 10 200M470 104Q896 7 991-25Q808 51 470 104"/>
+    <path d="M685 215Q833 149 1200 111Q899 157 685 215"/>
+  </g>
+  <path fill="url(#haze)" d="M0 427 103 387 146 412 196 405 250 449 342 388 406 454 483 423 520 457 634 396 751 465 859 414 892 421 998 359 1047 407 1200 307V950H0Z"/>
+  <path fill="url(#snow)" d="M0 468 93 497 160 445 225 495 342 424 432 511 480 558 571 486 668 552 732 482 840 543 941 505 1015 429 1060 470 1150 405 1200 436V950H0Z"/>
+  <path fill="#90b0e6" d="m0 526 148 41 77-72 22 15 95-86-55 101 29-10-68 67 138-48 46-23 48 47 91-72-34 92 37-19-18 64 177-141-36 53 21-10 43 48 171-55 83-89-46 93 22 3-22 29 146-43 85-75v514H0Z"/>
+  <path fill="url(#snow)" d="M0 398 70 473 94 466 153 517 178 511 239 599 290 577 381 639 441 574 458 587 490 571 534 604 568 591 675 661 808 591 886 618 967 561 989 567 1078 477 1121 492 1200 440V950H0Z"/>
+  <path fill="url(#rock)" d="m0 419 25 52 29 20-12 5 44 36-21-35 29-31 27 64 51 26-8-21 14-24 13 63 48 25 74 73 51-15 77-83-12 33-35 69 36-37 35 14 25-82 14 85 33 22 31-87 39 73 68-3 133-70-75 75 88-39 65-9 82-58-25 59 82-40-3-20 55-82-14 55-1 32 59-72 39-26-54 91 94-78v471H0Z"/>
+  <path fill="url(#ridge)" d="m0 547 39 30 45 8 40 43 68 10 86 64 160 58 42 11 155-24 93 14 123-54 124-34 96-66 60-5 69-55v403H0Z"/>
+  <path fill="#2b4e98" d="m0 635 57 47 26 7 35 37 52 4 56 37 175 52 112 19 99-33 61 12 166-51 71 4 105-55 49 4 136-79v310H0Z"/>
+  <path fill="#203d79" d="m1200 699-57 46-64 30-46 11-166 73-52-6-78 47-175 41L0 755v195h1200Z"/>
+  <path filter="url(#noise)" d="M0 0h1200v950H0z" opacity=".065"/>
+</svg>
