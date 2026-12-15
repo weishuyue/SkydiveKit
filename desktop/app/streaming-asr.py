@@ -17,7 +17,7 @@ recognizer = sherpa_onnx.OnlineRecognizer.from_transducer(
     num_threads=2,
     decoding_method="modified_beam_search",
     hotwords_file=str(root / "commands.txt"),
-    hotwords_score=1.0,
+    hotwords_score=1.45,
 )
 
 
@@ -50,7 +50,9 @@ for line in sys.stdin:
             stream.accept_waveform(16000, samples)
             decode(stream)
         elif op == "finish":
-            stream.accept_waveform(16000, np.zeros(6400, dtype=np.float32))
+            # Flush delayed tokens after the VAD boundary. These samples are
+            # synthesized locally and do not extend microphone capture.
+            stream.accept_waveform(16000, np.zeros(15360, dtype=np.float32))
             stream.input_finished()
             decode(stream)
             text = recognizer.get_result(stream).strip()

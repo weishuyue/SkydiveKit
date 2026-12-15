@@ -18,7 +18,7 @@ function launch(managed) {
   const executable = join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron');
   const env = { SKYDIVEKIT_DSH: '1' };
   for (const key of ['HOME', 'TMPDIR', 'PATH', 'LANG', 'USER', 'LOGNAME', 'DEEPSEEK_API_KEY',
-    'SKYDIVEKIT_VOICE_PYTHON', 'SKYDIVEKIT_WHISPER_MODEL', 'HF_HOME', 'HF_HUB_CACHE']) {
+    'SKYDIVEKIT_ASR', 'SKYDIVEKIT_VOICE_PYTHON', 'SKYDIVEKIT_WHISPER_MODEL', 'HF_HOME', 'HF_HUB_CACHE']) {
     if (process.env[key]) env[key] = process.env[key];
   }
   if (managed) {

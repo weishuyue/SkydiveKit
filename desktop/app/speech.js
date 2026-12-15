@@ -31,13 +31,24 @@ class Speech {
   }
   useLocalTranscription(recognize, pauseBlocks = 13) {
     this.pauseBlocks = pauseBlocks;
+    this.streaming = null;
     this.recognize = recognize;
+  }
+  useStreamingTranscription(worker, pauseBlocks) {
+    this.pauseBlocks = pauseBlocks;
+    this.recognize = null;
+    this.streaming = worker;
   }
   discardTranscript() {
     this.pending?.controller.abort();
     this.pending = null;
   }
   async transcript(audio, signal, pending) {
+    if (pending?.stream) {
+      const text = await pending.stream.finish(signal);
+      signal.throwIfAborted();
+      return text;
+    }
     if (pending) {
       const text = await pending.result;
       signal.throwIfAborted();
@@ -47,6 +58,9 @@ class Speech {
   }
   reset() {
     this.discardTranscript();
+    this.stream?.cancel();
+    this.stream = null;
+    this.blocks = 0;
     this.attempts = 0;
     this.parts = [];
     this.loud = 0;
@@ -57,24 +71,31 @@ class Speech {
     const data = Buffer.from(bytes);
     if (data.length !== this.rate / 25) return;
     const loud = isLoud(data);
-    this.parts.push(data);
+    if (!this.stream) this.parts.push(data);
     if (!this.active) {
       if (this.parts.length > 14) this.parts.shift();
       this.loud = loud ? this.loud + 1 : 0;
       if (this.loud >= 4) {
         const prefix = this.parts;
         this.start();
-        this.parts = prefix;
+        this.blocks = prefix.length;
+        if (this.streaming) {
+          this.stream = this.streaming.begin();
+          for (const block of prefix) this.stream.push(block);
+          this.parts = [];
+        } else this.parts = prefix;
         this.active = true;
       }
     } else {
+      this.blocks++;
+      this.stream?.push(data);
       if (loud && this.pending) this.discardTranscript();
       this.quiet = loud ? 0 : this.quiet + 1;
       // Hide the bar while waiting for the end of speech. The screenshot itself
       // is still acquired at submission so a resumed sentence gets a fresh view.
       if (this.quiet === this.pauseBlocks - 7) {
         this.prepare?.();
-        // Only Whisper can start early. Keep every action, screenshot and
+        // Only batch Whisper needs a speculative request. Keep every action, screenshot and
         // remote request behind the normal end-of-speech boundary.
         // Limit repeat work on the local server during longer dictation.
         if (this.recognize && this.parts.length <= 150 && this.attempts < 2) {
@@ -87,11 +108,16 @@ class Speech {
           this.pending = { controller, result };
         }
       }
-      if (this.quiet >= this.pauseBlocks || this.parts.length >= 1500) {
+      if (this.quiet >= this.pauseBlocks || this.blocks >= 1500) {
         // The submitted turn now owns cancellation of the local request.
-        const pending = this.pending;
+        const pending = this.stream
+          ? { stream: this.stream, controller: new AbortController() }
+          : this.pending;
+        this.stream = null;
         this.pending = null;
-        const audio = wave(Buffer.concat(this.parts), this.rate);
+        const audio = pending?.stream
+          ? null
+          : wave(Buffer.concat(this.parts), this.rate);
         this.reset();
         this.submit(audio, pending);
       }

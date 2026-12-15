@@ -34,7 +34,7 @@ class ChatCompletions {
     const turn = pending?.controller ?? new AbortController();
     this.turn = turn;
     try {
-      if (audio && this.speech.recognize) {
+      if (pending?.stream || (audio && this.speech.recognize)) {
         this.arm();
         this.status("Transcribing locally…");
         text = await this.speech.transcript(audio, turn.signal, pending);

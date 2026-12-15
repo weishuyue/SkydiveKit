@@ -101,6 +101,18 @@ class DeepSeek extends WhisperGateway {
   }
 
   async voiceReady() {
+    const { runtime, startStreaming } = require("./streaming-asr");
+    const dir = runtime(this.language);
+    if (dir) {
+      this.worker ??= startStreaming(dir);
+      await this.worker.ready;
+      if (!this.closed)
+        this.speech.useStreamingTranscription(
+          this.worker,
+          this.constructor.pauseBlocks,
+        );
+      return;
+    }
     const { python, startWorker } = require("./local-whisper");
     if (!python() || process.env.OPENSKY_WHISPER_PORT)
       return super.voiceReady();
