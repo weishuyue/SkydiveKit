@@ -67,6 +67,8 @@ const cross = process.argv.includes("--cross-app");
 const tabs = process.argv.includes("--tabs");
 const windows = process.argv.includes("--windows");
 const nativeScreen = process.argv.includes("--native-screen");
+const visualPoint = process.argv.includes("--visual-point");
+if (visualPoint) assert.ok(live && !nativeScreen && !changes && !cross);
 if (nativeScreen) {
   assert.ok(
     replay && windows && cross && !changes && !process.argv.includes("--live"),
@@ -85,7 +87,17 @@ function progress(event) {
   if (managed) fs.writeFileSync(path.join(dir, "progress"), marker);
   else console.log(marker);
 }
-const expectedCalls = changes ? (delayed ? 2 : 1) : live ? (cross ? 5 : 2) : 0;
+const expectedCalls = visualPoint
+  ? 1
+  : changes
+    ? delayed
+      ? 2
+      : 1
+    : live
+      ? cross
+        ? 5
+        : 2
+      : 0;
 async function paintBrowser() {
   if (nativeScreen) return;
   await run("drawPage(" + JSON.stringify(await browser.frame()) + ")");
@@ -101,6 +113,7 @@ function failureClass(message) {
     "Paused · Waiting",
     "DSH DeepSeek",
     "Unexpected capture source",
+    "Arrow offset",
     "Paused",
     "Invalid",
     "No completion",
@@ -180,6 +193,14 @@ provider.DeepSeek = class extends DeepSeek {
         },
         async act(steps, local) {
           attempted++;
+          if (visualPoint) {
+            assert.equal(attempted, 1);
+            assert.equal(steps.length, 1);
+            assert.equal(steps[0].action, "label");
+            assert.equal(steps[0].text, "静音按钮");
+            await browser.before();
+            return callbacks.act(steps, local);
+          }
           if (changes || stage === "focus" || stage === "point")
             throw Error("Unexpected desktop action");
           if (stage === "previous" || stage === "next") {
@@ -280,6 +301,18 @@ provider.DeepSeek = class extends DeepSeek {
           images.length,
           stage === "compare" ? (transient ? 3 : 2) : 1,
         );
+        if (visualPoint) {
+          assert.equal(body.messages.length, 2);
+          assert.deepEqual(
+            body.messages[1].content.map((p) => p.type),
+            ["text", "image_url"],
+          );
+          assert.deepEqual(
+            body.tools[0].function.parameters.properties.steps.items.properties
+              .action.enum,
+            ["label"],
+          );
+        }
         if (stage === "compare") {
           assert.equal(
             body.messages.length,
@@ -322,8 +355,14 @@ provider.DeepSeek = class extends DeepSeek {
             oldSignal = options.signal;
             await delayed.promise;
           } else await wait(750);
-          const step =
-            stage === "windows" && !scrolled
+          const center = visualPoint && (await browser.muteCenter());
+          const step = center
+            ? {
+                action: "label",
+                x: Math.round((center.x * 1000) / center.rect.monitorWidth),
+                y: Math.round((center.y * 1000) / center.rect.monitorHeight),
+              }
+            : stage === "windows" && !scrolled
               ? { action: "press", text: "cmd+backtick" }
               : stage === "tabs" && !scrolled
                 ? { action: "press", text: "primary+2" }
@@ -384,7 +423,7 @@ async function runCheck() {
     );
   if (live && !managed && !replay)
     assert.ok(key, "Set DEEPSEEK_API_KEY for --live");
-  if (!changes)
+  if (!changes && !visualPoint)
     assert.equal(calculator(), "", "Quit Calculator before testing.");
   assert.equal(systemPreferences.getMediaAccessStatus("microphone"), "granted");
   await until(
@@ -494,6 +533,33 @@ async function runCheck() {
     );
     return;
   }
+  async function checkMute() {
+    await browser.addMute(visualPoint);
+    if (visualPoint) await paintBrowser();
+    assert.equal(await ask("请指出静音按钮。"), "Marked");
+    const overlay = BrowserWindow.getAllWindows().find(
+      (w) => w.isVisible() && w.webContents.getURL().endsWith("overlay.html"),
+    );
+    assert.ok(overlay);
+    await until(() =>
+      overlay.webContents.executeJavaScript(
+        '!!document.querySelector(".label span")',
+      ),
+    );
+    const offset = await browser.verifyMute(overlay, visualPoint);
+    progress("verified-mute " + offset.join(" "));
+  }
+  if (visualPoint) {
+    stage = "visual-point";
+    browser = await require("./voice-browser").browserFixture();
+    await checkMute();
+    assert.equal(calls, 1);
+    assert.equal(attempted, 1);
+    await play("停止。");
+    await until(() => run("!voice && !stream && !context && !display"));
+    assert.equal(stops, 1);
+    return;
+  }
   if (cross) {
     browser = await require("./voice-browser").browserFixture(
       tabs,
@@ -527,22 +593,9 @@ async function runCheck() {
       progress("local-roundtrip");
       if (nativeScreen) {
         stage = "point";
-        await browser.addMute();
-        assert.equal(await ask("请指出静音按钮。"), "Marked");
-        const overlay = BrowserWindow.getAllWindows().find(
-          (w) =>
-            w.isVisible() && w.webContents.getURL().endsWith("overlay.html"),
-        );
-        assert.ok(overlay);
-        await until(() =>
-          overlay.webContents.executeJavaScript(
-            '!!document.querySelector(".label span")',
-          ),
-        );
-        await browser.verifyMute(overlay);
+        await checkMute();
         assert.equal(calls, 2);
         assert.equal(attempted, 3);
-        progress("verified-mute");
       }
     }
     stage = "launch";

@@ -113,7 +113,7 @@ export async function exercisePanel(url, live, fixture) {
           assert.match(await state.innerText(), /已连接 DSH/);
           let result, progress;
           for (let i = 0; i < 300 && !result; i++) {
-            if (process.argv.includes('--cross-app') || process.argv.includes('--changes')) {
+            if (process.argv.includes('--cross-app') || process.argv.includes('--changes') || process.argv.includes('--visual-point')) {
               const step = await readFile(fixture.result.replace(/result$/, 'progress'), 'utf8').catch(() => '');
               if (step && step !== progress && /^[a-z0-9 -]{1,50}$/iu.test(step)) console.log(progress = step);
             }
@@ -122,6 +122,7 @@ export async function exercisePanel(url, live, fixture) {
           }
           assert.equal(result, 'pass');
           console.log(process.argv.includes('--changes') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + (process.argv.includes('--transient') ? ' detected a transient orange circle between identical blue frames.' : ' compared blue and orange frames across one spoken request.')
+            : process.argv.includes('--visual-point') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' pointed inside the Chrome mute button without clicking, then stopped by voice.'
             : process.argv.includes('--native-screen') ? 'DSH replay verified both Chrome windows on the Mac display without uploading screenshots.'
             : process.argv.includes('--windows') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' switched between two Chrome windows, read the second page, opened Calculator and stopped.'
             : process.argv.includes('--tabs') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' switched Chrome tabs by shortcut, checked the second tab, opened Calculator and stopped.'

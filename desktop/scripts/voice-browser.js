@@ -118,22 +118,45 @@ async function browserFixture(
       }));
     const bounds = await area(page);
     return {
-      async addMute() {
-        await this.before(null, true);
-        await active.evaluate(() => {
+      async addMute(distractors = false) {
+        await this.before(null, !!other);
+        await active.evaluate((extra) => {
           const button = document.createElement("button");
           button.textContent = "静音";
           button.style.cssText =
             "position:absolute;left:28%;top:70%;width:140px;height:56px;font:24px system-ui";
           window.testClicks = 0;
-          button.onclick = () => window.testClicks++;
+          document.addEventListener("click", () => window.testClicks++);
           document.body.append(button);
-        });
+          if (extra) {
+            for (const [name, left] of [
+              ["打开相机", "8%"],
+              ["共享屏幕", "48%"],
+              ["离开会议", "68%"],
+            ]) {
+              const sibling = button.cloneNode();
+              sibling.textContent = name;
+              sibling.style.left = left;
+              document.body.append(sibling);
+            }
+          }
+        }, distractors);
         await wait(400);
       },
-      async verifyMute(overlay) {
+      async muteCenter() {
         const rect = await area(active);
-        const button = await active.locator("button").boundingBox();
+        const button = await active
+          .getByRole("button", { name: "静音", exact: true })
+          .boundingBox();
+        return {
+          x: rect.x + button.x + button.width / 2,
+          y: rect.y + button.y + button.height / 2,
+          rect,
+          button,
+        };
+      },
+      async verifyMute(overlay, visual = false) {
+        const { x, y, button } = await this.muteCenter();
         const tip = await overlay.webContents.executeJavaScript(`(() => {
           const arrow = document.querySelector(".label");
           const {x,y} = arrow.getBoundingClientRect();
@@ -141,15 +164,17 @@ async function browserFixture(
         })()`);
         assert.equal(tip.text, "静音按钮");
         const bounds = overlay.getContentBounds();
-        const dx = bounds.x + tip.x - (rect.x + button.x + button.width / 2);
-        const dy = bounds.y + tip.y - (rect.y + button.y + button.height / 2);
+        const dx = bounds.x + tip.x - x;
+        const dy = bounds.y + tip.y - y;
         assert.ok(
-          Math.abs(dx) < 4 && Math.abs(dy) < 4,
+          Math.abs(dx) < (visual ? button.width / 2 : 4) &&
+            Math.abs(dy) < (visual ? button.height / 2 : 4),
           "Arrow offset " + [dx, dy],
         );
         assert.equal(await active.evaluate(() => window.testClicks), 0);
-        await this.before(null, true);
+        await this.before(null, !!other);
         console.log("Mute arrow offset in screen points", dx, dy);
+        return [Math.round(dx), Math.round(dy)];
       },
       async checkCapture(url) {
         assert.ok(windows);
