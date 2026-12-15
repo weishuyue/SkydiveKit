@@ -11,7 +11,9 @@ const speech = require("./synthetic-speech");
 const { DeepSeek } = require("../app/vercel");
 const { managed } = require("../app/dsh");
 const changes = process.argv.includes("--changes");
-let blueFrame;
+const transient = process.argv.includes("--transient");
+if (transient) assert.ok(changes);
+let blueFrame, orangeFrame;
 const replay = process.argv.includes("--replay");
 // During comparison replay only, hold an earlier model action until the
 // replacement has finished. A model or network may ignore cancellation.
@@ -148,11 +150,14 @@ provider.DeepSeek = class extends DeepSeek {
               'display===testStream && video.srcObject===testStream && Array.from(frameCanvas.getContext("2d").getImageData(400,240,1,1).data)',
             );
             assert.ok(color);
-            if (background) {
-              assert.ok(!blueFrame && color[2] > 200 && color[0] < 60);
-              blueFrame = image;
-              await run('paintCircle("#ff8000")');
-            } else assert.ok(color[0] > 200 && color[2] < 60);
+            if (color[2] > 200 && color[0] < 60) {
+              blueFrame ??= image;
+              if (!background) assert.ok(transient);
+            } else {
+              assert.ok(color[0] > 200 && color[2] < 60);
+              orangeFrame ??= image;
+              if (!background) assert.ok(!transient);
+            }
           }
           return image;
         },
@@ -237,7 +242,10 @@ provider.DeepSeek = class extends DeepSeek {
             ? m.content.filter((p) => p.type === "image_url")
             : [],
         );
-        assert.equal(images.length, stage === "compare" ? 2 : 1);
+        assert.equal(
+          images.length,
+          stage === "compare" ? (transient ? 3 : 2) : 1,
+        );
         if (stage === "compare") {
           assert.equal(
             body.messages.length,
@@ -245,6 +253,8 @@ provider.DeepSeek = class extends DeepSeek {
             "Cancelled request reached history",
           );
           assert.ok(blueFrame && images[0].image_url.url === blueFrame);
+          assert.ok(orangeFrame && images[1].image_url.url === orangeFrame);
+          if (transient) assert.ok(images[2].image_url.url === blueFrame);
           assert.equal(body.tools, undefined);
         }
         if (stage === "follow") {
@@ -299,7 +309,9 @@ provider.DeepSeek = class extends DeepSeek {
                 : {
                     message: {
                       content: changes
-                        ? "蓝色变成橙色"
+                        ? transient
+                          ? "蓝色，橙色，蓝色"
+                          : "蓝色变成橙色"
                         : stage === "tabs"
                           ? "苏州"
                           : stage === "scroll"
@@ -398,10 +410,22 @@ async function runCheck() {
       assert.ok(!oldSignal.aborted);
     }
     stage = "compare";
-    await run('paintCircle("#0044ff")');
+    await run(
+      'paintCircle("#0044ff");window.compareMode=' +
+        JSON.stringify(transient ? "transient" : "change"),
+    );
     await wait(350);
-    const answer = await ask("刚才屏幕有什么变化请说出圆形前后的颜色。");
-    assert.match(answer, /(蓝|藍|blue).*(橙|桔|橘|orange)/isu);
+    const answer = await ask(
+      transient
+        ? "刚才屏幕有什么变化请按顺序说出三个颜色。"
+        : "刚才屏幕有什么变化请说出圆形前后的颜色。",
+    );
+    assert.match(
+      answer,
+      transient
+        ? /(蓝|藍|blue).*(橙|桔|橘|orange).*(蓝|藍|blue)/isu
+        : /(蓝|藍|blue).*(橙|桔|橘|orange)/isu,
+    );
     assert.equal(calls, expectedCalls);
     if (delayed) {
       assert.ok(oldSignal.aborted && !retired);
@@ -414,7 +438,11 @@ async function runCheck() {
     assert.equal(count, 0);
     await run('sky.send("stop")');
     await until(() => run("!voice && !stream && !context && !display"));
-    console.log("Verified blue to orange during speech and stopped capture.");
+    console.log(
+      transient
+        ? "Verified blue, orange, blue within a single utterance and stopped capture."
+        : "Verified blue to orange during speech and stopped capture.",
+    );
     return;
   }
   if (cross) {
@@ -560,6 +588,12 @@ function setup() {
     track.buffer = data;
     track.connect(dest);
     track.start(source.currentTime + 0.25);
+    // Change the display by wall time, independent of the sampling code.
+    if (window.compareMode) {
+      setTimeout(() => paintCircle("#ff8000"), 1300);
+      if (window.compareMode === "transient")
+        setTimeout(() => paintCircle("#0044ff"), 1900);
+    }
   };
 }
 app
