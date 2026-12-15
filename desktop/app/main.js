@@ -28,6 +28,7 @@ const {
   languageInstructions,
   whisperLanguage,
 } = require("./languages");
+const { focusTarget, activate } = require("./mac-activate");
 const { LocalCommands, folders, programs, validate } = require("./commands");
 const Live = require("./realtime");
 const { Gemini } = require("./gemini");
@@ -339,7 +340,23 @@ function watchEscape() {
       escapeTime = now;
     });
 }
+let focusRequest;
+async function focusRunning(name) {
+  if (reviewing() || !mac || provider() !== "deepseek")
+    throw Error("Cancelled");
+  const controller = (focusRequest = new AbortController());
+  try {
+    return await activate(
+      name,
+      languageCode(config.language),
+      controller.signal,
+    );
+  } finally {
+    if (focusRequest === controller) focusRequest = null;
+  }
+}
 function cancel() {
+  focusRequest?.abort();
   guard.reset();
   disarm();
   epoch++;
@@ -416,7 +433,8 @@ function arm() {
       if (id !== monitor) return;
       if (bar.isDestroyed()) return disarm();
       if (moved(current) || driver.typing() || bar.isFocused()) {
-        live?.interrupt();
+        if (live) live.interrupt();
+        else if (focusRequest) cancel();
         finish(tr("Paused · You took control"));
       }
     },
@@ -756,6 +774,7 @@ function connect() {
             reviewing,
             endVoice: () => stop(),
             voiceFrames: !driver.hypr,
+            focusRunning: mac ? focusRunning : undefined,
             frameThumbnail: (url) =>
               nativeImage
                 .createFromDataURL(url)
@@ -969,8 +988,13 @@ ipcMain.on("command", async (_, input) => {
     config.language,
     mac && provider() === "deepseek",
   );
+  const focus =
+    !step &&
+    mac &&
+    provider() === "deepseek" &&
+    focusTarget(input, languageCode(config.language));
   const target = !step && pointTarget(input, config.language);
-  if (!step && !configured() && !target) {
+  if (!step && !focus && !configured() && !target) {
     ui("setup", input);
     return;
   }
@@ -985,6 +1009,12 @@ ipcMain.on("command", async (_, input) => {
     await release();
     if (token !== epoch) return;
 
+    if (focus) {
+      arm();
+      const result = await focusRunning(focus);
+      if (token === epoch) finish(result);
+      return;
+    }
     if (step) {
       if (!["label", "open", "record"].includes(step.action)) await delay(35);
       if (token !== epoch) return;

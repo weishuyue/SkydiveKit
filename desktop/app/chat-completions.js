@@ -1,3 +1,4 @@
+const { focusTarget } = require("./mac-activate");
 const { VoiceFrames, earlierFrames } = require("./voice-frames");
 const { Speech } = require("./speech");
 const { readMessage } = require("./chat-stream");
@@ -72,6 +73,13 @@ class ChatCompletions {
           if (turn.signal.aborted) return;
           this.shortcuts.completed(step);
           this.done(result || "Done · " + text);
+          return;
+        }
+        const focus =
+          !compare && this.focusRunning && focusTarget(text, this.language);
+        if (focus) {
+          const result = await this.focusRunning(focus);
+          if (!turn.signal.aborted) this.done(result);
           return;
         }
         if (!compare && this.point && (await this.point(text))) {
