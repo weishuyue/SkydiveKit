@@ -2,7 +2,11 @@
 
 [OpenAI describes Skydive](https://openai.com/index/meet-skydive/) as a continuous video and voice interface. SkydiveKit examines what can be validated at the boundary between seeing a target and acting on it. It uses a narrower observation model so that every decision can be inspected.
 
-## Two different experiments
+## Windows task lab
+
+The [v0.2 lab](mission.md) is a separate command-line entry point. It runs a Rust visual planner in a child process. A Python supervisor owns two verified Windows bindings, an input interlock, a local verifier and a bounded action history. A Playwright helper exposes a single private page and reports trusted input and page revisions. The model sees only the task, current crop, history, feedback and verified editor text. The policy rejects writes unless the result equals the code actually revealed for the requested parcel. No model output can extend the authorization.
+
+## Playground and single-step desktop preview
 
 The **playground** runs entirely in a browser. Its observer knows the simulated inbox state. A pending send binds the recipient, draft and view revision. Even switching from Maya to Noah and back invalidates that revision. Interruption cancels scheduled steps. Replay reads the trace without calling the action executor. JSON exports include the fictional inbox, drafts and commands.
 

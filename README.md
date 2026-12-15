@@ -18,6 +18,14 @@ Try `Search invoice`, `Reply to Maya: Looks great!` or `归档简报`. Interrupt
 
 The playground is a deterministic simulation with fictional mail and a small bilingual command grammar. Optional voice input uses the browser's speech recognizer, which may send audio to its provider. Review the transcript before running it. An exported trace includes anything you typed.
 
+## v0.2 Windows task lab
+
+> Find the collection code for parcel HX-739 and write only that code in Notepad.
+
+In two live trials, DeepSeek Flash chose five actions from a single English or Chinese instruction. It navigated a shuffled offline page in a private browser, switched to a new Notepad document and entered the code. A final model call checked completion. The two task loops took **5.27 s** and **5.10 s**, excluding setup. [See all attempts, including stops](docs/mission.md) · [Trial JSON](docs/results/mission.json).
+
+The lab is an opt-in command-line experiment for Windows x64 with Python, Node.js, Chrome and a rightmost 1920 × 1080 display. [Get the lab package](https://github.com/weishuyue/SkydiveKit/releases/tag/v0.2.0-lab.1) and follow the [setup guide](docs/mission.md#run-the-lab). Only synthetic parcel lookups and verified writes in the test editor are authorized. Physical input stops the run.
+
 ## Windows preview
 
 [**Download Windows x64**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-windows-x64.zip) · [SHA-256 checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [Offline playground](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-playground.zip)

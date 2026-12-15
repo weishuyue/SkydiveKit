@@ -19,6 +19,14 @@
 
 实验台使用虚构邮件和中英文规则解析，不会读取真实桌面或发送邮件。语音听写需要浏览器支持，音频可能交给浏览器的语音服务处理，识别后仍需手动运行。请勿在实验台或导出记录中填写隐私信息。
 
+## v0.2 跨窗口任务实验
+
+> 请在网页查找包裹 NP-279 的取件码，只把取件码写入空白记事本。
+
+两次真机实测分别用了一条中文或英文指令。DeepSeek Flash 自行决定五个动作，在独立无痕浏览器里操作随机布局的测试页，切换到新建记事本并写入取件码，最后再调用一次模型确认完成。两次任务阶段用时 **5.10 秒**和 **5.27 秒**，不含启动准备。[查看全部尝试和中止原因](docs/mission.zh-CN.md) · [实测数据](docs/results/mission.json)。
+
+这是独立的 Windows x64 命令行实验，需要 Python、Node.js、Chrome 和最右侧的 1920 × 1080 屏幕。可[下载实验包](https://github.com/weishuyue/SkydiveKit/releases/tag/v0.2.0-lab.1)，按[中文说明](docs/mission.zh-CN.md)启动。仅授权查询模拟包裹和向新测试文档写入已核验的结果，键鼠介入即停止。
+
 ## Windows 真机版
 
 [**下载 Windows x64 便携版**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-windows-x64.zip) · [SHA-256 校验值](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [离线实验台](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-playground.zip)
