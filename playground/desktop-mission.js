@@ -18,6 +18,14 @@
     type: ['Type code', '输入取件码'], done: ['Finish', '完成']
   };
   const fixes = {
+    voice_stop: ['Spoken stop detected. Check the test document.', '已识别「停止」，请核对测试文档。'],
+    voice_test_timeout: ['The stop drill timed out. No input was enabled.', '打断演练超时，未启用系统输入。'],
+    voice_unavailable: ['Check Windows Mandarin speech and microphone permissions.', '请检查 Windows 中文语音组件和麦克风权限。'],
+    overlay_present: ['A floating overlay covers a test window. Close it before retrying.', '悬浮层覆盖了测试窗口。关闭指针特效或录屏浮窗后重试。'],
+    no_isolated_editor: ['No fresh blank editor was found. Check Notepad startup and tab settings.', '未找到新的空白编辑区，请检查记事本启动和标签页设置。'],
+    setup_window_error: ['Windows could not prepare a task window. Check for dialogs and retry.', 'Windows 未能准备测试窗口，请检查弹窗。'],
+    setup_access_denied: ['Windows denied access. Keep both apps at normal privileges.', 'Windows 拒绝访问，请让两个应用以普通权限运行。'],
+    window_gone: ['A required window disappeared. Inspect it before starting again.', '窗口已消失，请核对后再发起任务。'],
     runtime_missing: ['Extract the full Windows task package and run the included app.', '请完整解压 Windows 任务包并启动其中的应用。'],
     chrome_missing: ['Install Chrome and recheck.', '请安装 Chrome 后重新检查。'],
     planner_mismatch: ['Planner verification failed. Reinstall the complete matching package.', '规划器校验失败，请重新安装同一版本的完整任务包。'],
@@ -52,17 +60,72 @@
   let info, checking = false, editing = false, saving = false, warning = '';
   let state = null, generation = 0, timer, disconnected = false;
   let approved = '', initialDisplay = params.get('display');
+  let voice = {event:'off', mode:''}, voiceGeneration = 0, voiceTimer;
+  const drill = () => voice.event === 'demo' && voice.mode === 'drill';
   const active = () => ['starting', 'running', 'stopping'].includes(state?.phase);
   const pending = () => pinned && (!state || state.phase === 'pending');
-  const scope = () => parcel.value + '/' + display.value;
+  const scope = () => parcel.value + '/' + display.value + '/' + voice.mode + '/' + (voice.epoch || 0);
   const valid = () => parcels.includes(parcel.value) && info?.displays.includes(Number(display.value)) &&
     (!pinned || (parcel.value === params.get('mission') && display.value === params.get('display')));
-  const ready = () => info?.ready && info.credential && valid() && $('missionPair').checked &&
+  const ready = () => info?.ready && voice.event !== 'loading' && (info.credential || drill()) && valid() && $('missionPair').checked &&
     !checking && !saving && !editing && !disconnected && (pinned ? state?.phase === 'pending' : !state);
 
   function revoke() {
     approved = '';
     consent.checked = false;
+  }
+
+  function voicePanel(setup) {
+    $('voiceBox').hidden = !invoke || !setup;
+    if (!invoke || !setup) return;
+    const on = !!voice.mode;
+    const hint = voice.event === 'loading' ? tr('Starting…', '启动中…') :
+      drill() ? tr('Drill armed', '演练就绪') : SkydiveVoice.hint(voice.event, zh ? 'zh' : 'en');
+    $('voiceHint').textContent = hint;
+    $('voiceBox').dataset.mode = voice.mode || 'off';
+    $('voiceMic').textContent = on ? tr('Turn off', '关闭语音') : tr('Enable mic', '开启麦克风');
+    $('voiceSample').disabled = $('voiceDrill').disabled = on || saving || checking;
+    $('voiceMic').disabled = saving || checking;
+    $('voiceHelp').textContent = voice.event === 'error' ? reason('voice_unavailable') :
+      drill() ? tr('Approve to test a synthetic stop before the first request.', '批准后在首次请求前，用合成语音测试打断。') :
+      voice.mode === 'mic' ? tr('Local mic on. Say 查询包裹 to prepare or 停止 to stop.', '正在本地聆听。说「查询包裹」准备，或「停止」打断。') :
+      voice.event === 'start' ? tr('Recognized 查询包裹. Review the selected task.', '已识别「查询包裹」，请核对当前任务。') :
+      tr('Mic off. Both tests use synthetic speech. Approval stays manual.', '麦克风已关闭。试音和演练仅用合成语音，任务需手动批准。');
+    $('missionTerms').hidden = drill();
+    $('drillTerms').hidden = !drill();
+    start.textContent = drill() ? tr('Approve stop drill','批准打断演练') : tr('Approve one run','批准本次任务');
+  }
+
+  async function changeVoice(mode) {
+    if (!invoke) return;
+    clearTimeout(voiceTimer);
+    const gen = ++voiceGeneration;
+    if (mode) {
+      revoke();
+      voice = {event:'loading', mode:mode === 'off' ? '' : mode};
+      paint();
+    }
+    try {
+      const value = await invoke(mode ? 'mission_voice' : 'mission_voice_state', mode ? {mode} : {});
+      if (gen !== voiceGeneration) return;
+      if (voice.event !== value.event || voice.epoch !== value.epoch) revoke();
+      voice = value;
+      if (drill() && editing) editKey(false);
+      if (voice.mode) voiceTimer = setTimeout(() => changeVoice(), 300);
+    } catch {
+      if (gen !== voiceGeneration) return;
+      revoke();
+      voice = {event:'error', mode:''};
+      if (mode !== 'off') invoke('mission_voice', {mode:'off'}).catch(() => {});
+    }
+    paint();
+  }
+
+  for (const [id, mode] of [['voiceMic','mic'],['voiceSample','sample'],['voiceDrill','drill']]) {
+    $(id).onclick = e => {
+      if (!e.isTrusted || active() || lab.hidden || $(id).disabled) return;
+      changeVoice(voice.mode ? 'off' : mode);
+    };
   }
 
   function editKey(open) {
@@ -111,6 +174,11 @@
     $('missionElapsed').textContent = (elapsed_ms / 1000).toFixed(1) + tr(' s', ' 秒');
     $('missionReason').textContent = disconnected ? reason('disconnected') :
       phase === 'stopped' ? reason(state.reason) : '';
+    const timings = [];
+    if (Number.isSafeInteger(state.setup_ms)) timings.push(tr('Setup ','准备 ') + (state.setup_ms/1000).toFixed(1) + ' s');
+    if (Number.isSafeInteger(state.voice_ms)) timings.push(tr('Synthetic recognition ','合成音频识别 ') + state.voice_ms + ' ms');
+    $('missionTiming').hidden = !timings.length;
+    $('missionTiming').textContent = timings.join(' · ');
     $('missionReset').hidden = active() || pinned;
     $('missionResult').hidden = !verified;
     $('missionReadback').textContent = verified ? state.readback : '';
@@ -125,6 +193,7 @@
   function paint() {
     if (lab.hidden) return;
     const setup = !state || pending();
+    voicePanel(setup);
     const locked = pinned || !setup || saving;
     lab.classList.toggle('active', active());
     $('singleTab').disabled = $('playground').hidden = pinned || active() || saving;
@@ -201,7 +270,7 @@
       }
     } catch (error) {
       if (token !== generation) return;
-      if (command === 'mission_start' && ['approval_required', 'cannot_minimize', 'task_expired'].includes(error)) {
+      if (command === 'mission_start' && ['approval_required', 'cannot_minimize', 'task_expired','voice_unavailable'].includes(error)) {
         state = { ...state, phase: 'stopped', reason: error };
       } else disconnected = true;
       revoke();
@@ -227,7 +296,10 @@
     $('singleStep').hidden = open;
     $('missionTab').setAttribute('aria-pressed', open);
     $('singleTab').setAttribute('aria-pressed', !open);
-    if (!open) return editKey(false);
+    if (!open) {
+      if (voice.mode) changeVoice('off');
+      return editKey(false);
+    }
     paint();
     if (pinned && invoke) sync('mission_status');
     refresh();
@@ -266,7 +338,12 @@
   };
   start.onclick = event => {
     if (!event.isTrusted || lab.hidden || !ready() || !consent.checked || approved !== scope()) return;
-    run('mission_start', { display: Number(display.value), parcel: parcel.value, consent: true });
+    ++voiceGeneration;
+    clearTimeout(voiceTimer);
+    const args = { display: Number(display.value), parcel: parcel.value, consent: true };
+    if (voice.mode) args.voiceTicket = voice.epoch;
+    voice = {event:'off', mode:''};
+    run('mission_start', args);
   };
   stop.onclick = () => {
     if (invoke && !lab.hidden && !stop.disabled && (active() || pending())) run('mission_stop');
@@ -284,6 +361,7 @@
     if (!lab.hidden && invoke && (active() || pending()) && timer) sync('mission_status');
   });
   window.addEventListener('pagehide', () => {
+    if (voice.mode && invoke) invoke('mission_voice', {mode:'off'}).catch(() => {});
     editKey(false);
     if (!lab.hidden && invoke && (active() || pending())) {
       ++generation;

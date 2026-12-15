@@ -10,6 +10,8 @@ const parcels = new Set([
 ]);
 const phases = new Set(['pending', 'starting', 'running', 'stopping', 'verified', 'stopped']);
 // Only fixed diagnostics may enter a session log. Unknown worker output stays local.
+const stages = new Set(['idle', 'preparing', 'editor', 'browser', 'observing', 'planning', 'verifying', 'closing']);
+const voiceStates = new Set(['off', 'loading', 'ready', 'start', 'stop', 'error', 'demo']);
 const stopReasons = new Set([
   'cancelled', 'task_expired', 'task_already_running', 'worker_stopped', 'bridge_unavailable',
   'input_interlock', 'input_busy', 'occluded', 'window_hidden', 'focus_lost', 'foreign_focus',
@@ -20,6 +22,9 @@ const stopReasons = new Set([
   'click_readback_timeout', 'text_readback_timeout', 'final_verification_failed', 'no_visual_change',
   'provider_error', 'runtime_missing', 'empty_credential', 'planner_changed', 'display_missing',
   'work_area_too_small', 'browser_not_ready', 'browser_not_foreground', 'editor_not_foreground',
+  'voice_stop', 'voice_unavailable', 'voice_test_timeout', 'no_isolated_editor', 'overlay_present',
+  'setup_window_error', 'setup_access_denied', 'setup_timeout', 'editor_launch_failed',
+  'browser_launch_failed', 'window_gone', 'guard_unresponsive',
 ]);
 const terminal = phase => phase === 'verified' || phase === 'stopped';
 const success = text => ({ kind: 'success', text });
@@ -27,6 +32,7 @@ const error = text => ({ kind: 'error', text });
 const help = [
   'SkydiveKit · /skydive-task start NP-279 6',
   '仅限独立测试页和空白记事本。请在本机应用确认，120 秒内未批准会过期。模型调用可能计费。',
+  '麦克风只能在本机应用中手动启用。语音无法批准操作。',
   '/skydive-task status | stop | readback | help',
 ].join('\n');
 
@@ -182,9 +188,11 @@ export function createBridge(env = process.env, launch = spawn) {
       }
       const metrics = data.step === undefined ? '' :
         ' · step=' + data.step + ' requests=' + data.requests + ' elapsed_ms=' + data.elapsed_ms;
+      const stage = stages.has(data.stage) ? ' stage=' + data.stage : '';
+      const voice = voiceStates.has(data.voice) ? ' voice=' + data.voice : '';
       const reason = data.phase === 'stopped'
         ? ' reason=' + (stopReasons.has(data.reason) ? data.reason : 'unknown') : '';
-      return success(job.parcel + ' · DISPLAY' + job.display + ' · ' + data.phase + metrics + reason);
+      return success(job.parcel + ' · DISPLAY' + job.display + ' · ' + data.phase + metrics + stage + voice + reason);
     } catch {
       return error('无法安全访问本地应用或任务状态。请检查应用配置，必要时在本机停止。');
     }

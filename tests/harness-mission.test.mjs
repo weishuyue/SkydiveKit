@@ -9,7 +9,7 @@ import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createBridge } from '../plugins/dsh-plugin-skydivekit/bridge.js';
 
-const base = fileURLToPath(new URL('../.tools/dsh-021/', import.meta.url));
+const base = fileURLToPath(new URL('../.tools/dsh-030/', import.meta.url));
 const start = 'start NP-279 6';
 function fixture(t) {
   mkdirSync(base, { recursive: true });
@@ -24,6 +24,7 @@ function fixture(t) {
     SKYDIVEKIT_EXE: exe, SKYDIVEKIT_SHA256: createHash('sha256').update('test-only').digest('hex'),
     SystemRoot: 'windows', LOCALAPPDATA: home, DEEPSEEK_API_KEY: 'sensitive', OTHER_SECRET: 'private',
     PATH: 'untrusted', ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: 'unsafe',
+    SKYDIVEKIT_VOICE: 'on', SKYDIVEKIT_VOICE_DEMO: '1', QIANWEN_TOKEN_PLAN_API_KEY: 'blocked',
   };
   const launches = [];
   const bridge = createBridge(env, (file, args, opts) => {
@@ -159,7 +160,10 @@ test('only fixed reason codes appear, and only after a stopped status', async t 
   for (const reason of ['cancelled', 'input_interlock', 'occluded', 'focus_lost', 'foreign_foreground',
     'foreground_changed', 'unexpected_edit', 'text_changed', 'document_changed', 'stale_page',
     'window_binding_changed', 'editor_changed', 'write_not_authorized', 'input_busy', 'task_expired',
-    'provider_error', 'worker_stopped', 'other_editor_open']) {
+    'provider_error', 'worker_stopped', 'other_editor_open', 'voice_stop', 'voice_unavailable',
+    'voice_test_timeout', 'no_isolated_editor', 'overlay_present', 'setup_window_error',
+    'setup_access_denied', 'setup_timeout', 'editor_launch_failed', 'browser_launch_failed',
+    'window_gone', 'guard_unresponsive']) {
     publish('stopped', { reason });
     assert.ok((await send('status')).text.endsWith(' reason=' + reason));
     publish('running', { reason });
@@ -168,5 +172,48 @@ test('only fixed reason codes appear, and only after a stopped status', async t 
   for (const reason of [null, ['cancelled'], 'cancelled\nprivate', 'secret', 'ABC123', 'toString']) {
     publish('stopped', { reason });
     assert.match((await send('status')).text, /^NP-279 · DISPLAY6 · stopped · step=4 requests=5 elapsed_ms=400 reason=unknown$/);
+  }
+});
+
+test('the command cannot activate voice, start a demo or grant consent', async t => {
+  const { send, launches } = fixture(t);
+  assert.match((await send('help')).text, /麦克风只能在本机应用中手动启用/);
+  for (const line of ['voice', 'voice start', 'microphone', 'approve', '查询包裹',
+    start + ' --voice', start + ' --voice-demo', start + ' --microphone', start + ' --approve']) {
+    assert.equal((await send(line)).kind, 'error');
+  }
+  assert.equal(launches.length, 0);
+});
+
+test('optional stage and voice diagnostics preserve metrics without granting readback', async t => {
+  const { send, publish } = fixture(t);
+  await send(start);
+  const metrics = 'NP-279 · DISPLAY6 · running · step=4 requests=5 elapsed_ms=400';
+  const stages = ['idle', 'preparing', 'editor', 'browser', 'observing', 'planning', 'verifying', 'closing'];
+  const voices = ['off', 'loading', 'ready', 'start', 'stop', 'error', 'demo'];
+  for (const stage of stages) {
+    for (const voice of voices) {
+      publish('running', { stage, voice, reason: 'voice_stop', transcript: 'private' });
+      assert.equal((await send('status')).text, metrics + ' stage=' + stage + ' voice=' + voice);
+      assert.equal((await send('readback')).kind, 'error');
+    }
+  }
+  publish('stopped', { stage: 'closing', voice: 'stop', reason: 'voice_stop' });
+  assert.match((await send('status')).text, /stage=closing voice=stop reason=voice_stop$/);
+  assert.equal((await send('readback')).kind, 'error');
+});
+
+test('missing or unrecognized optional fields stay out of logs', async t => {
+  const { send, publish } = fixture(t);
+  await send(start);
+  const metrics = 'NP-279 · DISPLAY6 · running · step=4 requests=5 elapsed_ms=400';
+  for (const value of [undefined, null, false, 1, 'toString', 'private', 'ready\nprivate',
+    ['ready'], ['planning'], { stage: 'planning' }]) {
+    publish('running', { stage: value, voice: value });
+    assert.equal((await send('status')).text, metrics);
+    publish('running', { stage: 'browser', voice: value });
+    assert.equal((await send('status')).text, metrics + ' stage=browser');
+    publish('running', { stage: value, voice: 'ready' });
+    assert.equal((await send('status')).text, metrics + ' voice=ready');
   }
 });

@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="desktop.css">
   <link rel="icon" href="mark.svg">
   <script defer src="desktop.js"></script>
+  <script defer src="voice-shared.js"></script>
   <script defer src="desktop-mission.js"></script>
 </head>
 <body>
@@ -105,7 +106,19 @@
           <b data-t="Notepad|记事本"></b><span data-t="New blank document|新建空白文档"></span>
         </span>
       </label>
-      <p id="missionPrepare" data-t="Close unrelated Notepad windows. Keep both test windows visible on the selected display. Release the mouse and keyboard after approval.|关闭无关记事本窗口，确保两个测试窗口在所选屏幕上完整可见。批准后请松开键鼠，保持静止。"></p>
+      <section id="voiceBox" hidden>
+        <div class="voice-line">
+          <strong data-t="Mandarin · on device|普通话 · 本地识别"></strong>
+          <span id="voiceHint" role="status"></span>
+        </div>
+        <div class="voice-buttons">
+          <button id="voiceMic"></button>
+          <button id="voiceSample" data-t="Test phrase|合成试音"></button>
+          <button id="voiceDrill" data-t="Stop drill|打断演练"></button>
+        </div>
+        <p id="voiceHelp"></p>
+      </section>
+      <p id="missionPrepare" data-t="Close unrelated Notepad windows. Keep both windows visible and release the mouse after approval.|关闭无关记事本，保持测试窗口可见，批准后松开键鼠。"></p>
       <div id="missionHistory" hidden>
         <h2 data-t="Activity|操作记录"></h2>
         <ol id="missionEvents"></ol>
@@ -138,7 +151,8 @@
       <p id="missionAlert" role="status"></p>
       <label class="lab-consent">
         <input id="missionConsent" type="checkbox" autocomplete="off" disabled>
-        <span data-t="For this run, allow automatic clicks, window switches and typing in these two test windows. DeepSeek receives the goal, action history and page or editor crops. Up to 8 billable requests.|仅本次允许在这两个测试窗口中自动点击、切换窗口和输入。任务、操作历史及测试页或编辑区截图将发送至 DeepSeek，最多 8 次计费请求。"></span>
+          <span id="missionTerms" data-t="For this run, allow automatic clicks, window switches and typing in these two test windows. DeepSeek receives the goal, action history and page or editor crops. Up to 8 billable requests.|仅本次允许在这两个测试窗口中自动点击、切换窗口和输入。任务、操作历史及测试页或编辑区截图将发送至 DeepSeek，最多 8 次计费请求。"></span>
+          <span id="drillTerms" hidden data-t="Open the two test windows, then recognize a synthesized stop command. No microphone, cloud requests or typing.|仅打开两个测试窗口，识别合成的「停止」。不开麦、不调用模型、不输入文字。"></span>
       </label>
       <button id="missionStart" class="blue" disabled data-t="Approve one run|批准本次任务"></button>
       <p data-t="SkydiveKit will minimize. Watch the progress strip on the selected display. Return to refresh details.|应用会最小化，所选屏幕显示进度条。返回时刷新详情。"></p>
@@ -151,6 +165,7 @@
         <div><dt data-t="Elapsed|用时"></dt><dd id="missionElapsed"></dd></div>
       </dl>
       <p id="missionReason" role="status"></p>
+      <p id="missionTiming" hidden></p>
       <div id="missionResult" hidden>
         <b data-t="Notepad readback|记事本回读"></b>
         <output id="missionReadback"></output>

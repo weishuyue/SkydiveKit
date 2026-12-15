@@ -22,7 +22,7 @@ if (!offline && (!isAbsolute(process.env.SKYDIVEKIT_EXE ?? '') ||
   process.exit(1);
 }
 
-const base = join(root, '.tools', 'dsh-021');
+const base = join(root, '.tools', 'dsh-030');
 mkdirSync(base, { recursive: true });
 const home = mkdtempSync(join(base, 'profile-'));
 const workspace = join(home, 'workspace');

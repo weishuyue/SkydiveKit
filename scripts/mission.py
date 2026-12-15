@@ -92,7 +92,7 @@ def credential(use_vault):
 
 def main(args, report):
     runner = None
-    if args.live:
+    if args.live and not args.voice_drill:
         require(args.planner and args.sha256 and args.approve_lab, "explicit_authorization_required")
         runner = args.planner.resolve()
         require(runner.name.lower() == "mission.exe" and
@@ -111,7 +111,8 @@ def main(args, report):
         time.sleep(4)
     with ExitStack() as stack:
         stack.enter_context(SessionLock())
-        host = Host() if args.hosted else None
+        require(not (args.voice_drill or args.voice_active) or args.hosted, "voice_unavailable")
+        host = Host(voice=args.voice_active, drill=args.voice_drill) if args.hosted else None
         guard = stack.enter_context(Guard(host.stop if host else None))
         if host:
             host.release_delay(guard)
@@ -124,9 +125,13 @@ def main(args, report):
             stack.callback(host.close)
             host.open(cfg[1])
         desk = Desktop(guard, args.display, cfg)
+        if host:
+            host.stage("editor")
         desk.editor(clean)
         print("New isolated editor bound.", flush=True)
         x, y, w, h = placements(cfg[1])[0]
+        if host:
+            host.stage("browser")
         browser = Child([node, str(root / "scripts/mission-browser.cjs"), str(x), str(y), seed, str(w), str(h)],
                         env, desk.check, "browser")
         stack.callback(browser.close)
@@ -145,6 +150,16 @@ def main(args, report):
             parcel = secrets.choice(ids)
             goal = f"Find the collection code for parcel {parcel} and write only that code in Notepad."
         report["parcel"] = parcel
+        if host:
+            host.stage("observing")
+            if args.voice_drill:
+                # Real bindings, synthetic local speech. Deliberately unreachable
+                # planner and dispatch even when the recognizer fails or hangs.
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline:
+                    desk.check()
+                    host.stop.wait(.02)
+                raise Stop("voice_test_timeout")
         if not runner:
             frame = desk.observe()
             require(frame.revision == 0 and frame.png, "invalid_first_frame")
@@ -173,12 +188,17 @@ def main(args, report):
         require(final.note == note == final.state["code"] and final.state["selected"] == parcel,
                 "final_verification_failed")
         report.update(outcome="verified", readback=note)
+        if host:
+            host.stage("closing")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--display", type=int, required=True, help="Display number with 1560 x 870 available pixels")
     parser.add_argument("--hosted", action="store_true", help="Require supervisor pipe and enable progress strip")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--voice-drill", action="store_true")
+    mode.add_argument("--voice-active", action="store_true")
     parser.add_argument("--seed", help="Use eight lowercase hex digits to reproduce a lab layout")
     parser.add_argument("--goal", help="One short instruction for a synthetic parcel, no personal data")
     parser.add_argument("--planner", type=Path)
@@ -200,6 +220,12 @@ if __name__ == "__main__":
         frames = traceback.extract_tb(exc.__traceback__)
         report["reason"] = ("input_interlock" if type(exc) is RuntimeError and
                             str(exc) == "Mission stopped by input guard" else type(exc).__name__)
+        # pywin32's exception class is just "error". Never expose exception
+        # strings or file names to the renderer or a requesting plugin.
+        number = getattr(exc, "winerror", None)
+        if type(exc).__name__ == "error" or number is not None:
+            report["reason"] = {5: "setup_access_denied", 1400: "window_gone",
+                                1460: "setup_timeout"}.get(number, "setup_window_error")
         report["location"] = [f"{f.name}:{f.lineno}" for f in frames if Path(f.filename).name.startswith("mission")]
     report["elapsed_ms"] = elapsed(start)
     print(json.dumps(report, ensure_ascii=True), flush=True)

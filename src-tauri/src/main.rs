@@ -176,6 +176,7 @@ fn main(){
             }
         })
         .invoke_handler(tauri::generate_handler![capture_window,suggest,approve,stop,desktop_ready,
+            lab::voice::mission_voice,lab::voice::mission_voice_state,
             lab::mission_info,lab::mission_start,lab::mission_save_key,lab::mission_status,lab::mission_stop])
         .run(context)
         .expect("Unable to start SkydiveKit");

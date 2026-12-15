@@ -14,8 +14,8 @@ import tarfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "dsh-plugin-skydivekit-0.2.1.tgz"
-FILES = ["LICENSE", "scripts/harness-web.ps1", "scripts/mission.py",
+NAME = "dsh-plugin-skydivekit-0.3.0.tgz"
+FILES = ["LICENSE", "scripts/voice-windows.ps1", "scripts/harness-web.ps1", "scripts/mission.py",
          "scripts/mission_loop.py", "scripts/mission_guard.py", "scripts/mission_host.py",
          "scripts/mission_windows.py", "scripts/mission-browser.cjs", "docs/lab/dispatch.html",
          "docs/quickstart.md", "docs/quickstart.zh-CN.md"]
@@ -111,7 +111,7 @@ def main():
             raise ValueError("Local path in " + filename)
     contents["SHA256SUMS.txt"] = "".join(f"{sha(b)}  {p}\n" for p,b in sorted(contents.items())).encode()
     opts.out.mkdir(parents=True, exist_ok=True)
-    package = opts.out / "SkydiveKit-0.2.1-windows-x64.zip"
+    package = opts.out / "SkydiveKit-0.3.0-windows-x64.zip"
     with zipfile.ZipFile(package, "w") as z:
         for p, data in sorted(contents.items()):
             z.writestr(zipfile.ZipInfo(p, (2026,12,16,0,0,0)), data, compress_type=zipfile.ZIP_DEFLATED)

@@ -13,6 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{State, WebviewWindow};
+pub mod voice;
 
 const PARCELS: [&str; 9] = [
     "RK-374", "RK-962", "RK-683", "NP-643", "NP-279", "NP-836", "HX-428", "HX-739", "HX-964",
@@ -22,6 +23,10 @@ const EXPIRES: Duration = Duration::from_secs(120);
 
 #[derive(Clone, Serialize, Default)]
 pub struct Status {
+    stage: String,
+    voice: String,
+    voice_ms: Option<u64>,
+    setup_ms: Option<u64>,
     phase: String,
     parcel: String,
     step: usize,
@@ -118,6 +123,7 @@ impl Request {
 }
 
 struct Run {
+    listener: voice::Listener,
     state: Status,
     approval: Option<Request>,
     since: Instant,
@@ -130,6 +136,7 @@ impl Run {
             .as_ref()
             .is_some_and(|r| r.publish(&self.state).is_err())
         {
+            self.release_voice();
             self.pipe.take();
             self.state.phase = "stopped".into();
             self.state.reason = "bridge_unavailable".into();
@@ -137,6 +144,7 @@ impl Run {
         }
     }
     fn stop(&mut self, reason: &str) {
+        self.release_voice();
         if !self.state.terminal() && self.state.phase != "idle" {
             self.state.phase = if self.state.live() {
                 "stopping"
@@ -150,6 +158,7 @@ impl Run {
         }
     }
     fn check(&mut self) {
+        self.voice_check();
         if self.state.terminal() || self.state.phase == "stopping" {
             return;
         }
@@ -177,11 +186,14 @@ impl Lab {
     }
     pub fn new(req: Option<Request>) -> Self {
         let initial = Status {
+            stage: "idle".into(),
+            voice: "off".into(),
             phase: if req.is_some() { "pending" } else { "idle" }.into(),
             parcel: req.as_ref().map(|v| v.parcel.clone()).unwrap_or_default(),
             ..Status::default()
         };
         let lab = Self(Arc::new(Mutex::new(Run {
+            listener: voice::Listener::default(),
             state: initial,
             approval: req,
             since: Instant::now(),
@@ -333,6 +345,9 @@ pub fn mission_save_key(lab: State<'_, Lab>, key: String) -> bool {
 pub fn mission_status(lab: State<'_, Lab>) -> Status {
     let mut r = lab.lock();
     r.check();
+    if r.state.live() {
+        r.state.elapsed_ms = r.since.elapsed().as_millis() as u64;
+    }
     r.state.clone()
 }
 #[tauri::command]
@@ -415,6 +430,11 @@ fn worker(run: &Lab, display: u32, parcel: &str) -> Result<String, String> {
         if r.state.phase != "starting" {
             return Err("cancelled".into());
         }
+        if r.state.voice == "demo" {
+            cmd.arg("--voice-drill");
+        } else if matches!(r.state.voice.as_str(), "ready" | "start") {
+            cmd.arg("--voice-active");
+        }
         let mut p = cmd.spawn().map_err(|_| "runtime_missing")?;
         r.pipe = p.stdin.take();
         p
@@ -433,7 +453,27 @@ fn worker(run: &Lab, display: u32, parcel: &str) -> Result<String, String> {
             continue;
         }
         r.state.elapsed_ms = r.since.elapsed().as_millis() as u64;
-        if v["progress"] == true {
+        if let Some(stage) = v["stage"].as_str().filter(|s| {
+            matches!(
+                *s,
+                "editor" | "browser" | "observing" | "verifying" | "closing"
+            )
+        }) {
+            r.state.stage = stage.into();
+            if stage == "observing" {
+                r.state.setup_ms = Some(r.state.elapsed_ms);
+            }
+            if v["voice_test"] == true {
+                r.voice_drill();
+            }
+            r.publish();
+        } else if v["progress"] == true {
+            r.state.stage = if v["event"] == "done" {
+                "verifying"
+            } else {
+                "planning"
+            }
+            .into();
             r.state.phase = "running".into();
             r.state.requests = v["requests"].as_u64().unwrap_or(0).min(8) as usize;
             if let Some(name) = v["event"]
@@ -484,11 +524,12 @@ pub fn mission_start(
     display: u32,
     parcel: String,
     consent: bool,
+    voice_ticket: Option<u64>,
 ) -> Result<Status, String> {
     let info = ready();
     if !consent
         || !info.ready
-        || !info.credential
+        || (!info.credential && lab.lock().state.voice != "demo")
         || !info.displays.contains(&display)
         || !PARCELS.contains(&parcel.as_str())
     {
@@ -509,6 +550,10 @@ pub fn mission_start(
         {
             return Err("task_expired".into());
         }
+        if !r.permitted(voice_ticket) {
+            r.stop("voice_unavailable");
+            return Err("voice_unavailable".into());
+        }
         control.cancel();
         if window.minimize().is_err() {
             if r.state.phase == "pending" {
@@ -517,7 +562,16 @@ pub fn mission_start(
             return Err("cannot_minimize".into());
         }
         r.since = Instant::now();
+        r.voice_begin();
         r.state = Status {
+            stage: "preparing".into(),
+            voice: if r.state.voice == "demo" {
+                "demo".into()
+            } else if voice_ticket.is_some() {
+                "ready".into()
+            } else {
+                "off".into()
+            },
             phase: "starting".into(),
             parcel: parcel.clone(),
             ..Status::default()
@@ -532,6 +586,7 @@ pub fn mission_start(
             let mut r = run.lock();
             r.check();
             r.pipe.take();
+            r.release_voice();
             r.state.elapsed_ms = r.since.elapsed().as_millis() as u64;
             if r.state.phase == "stopping" || r.state.terminal() {
                 r.state.phase = "stopped".into()

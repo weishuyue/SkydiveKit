@@ -10,7 +10,7 @@ $root = Split-Path -Parent $PSScriptRoot
 if (-not $HarnessDir) { throw 'Supply -HarnessDir with your DeepSeek Harness installation folder.' }
 $cli = Join-Path $HarnessDir 'resources\runtime\cli\bin\dsh.cmd'
 $exe = Join-Path $root 'skydivekit.exe'
-$bundle = Join-Path $root 'dsh-plugin-skydivekit-0.2.1.tgz'
+$bundle = Join-Path $root 'dsh-plugin-skydivekit-0.3.0.tgz'
 $manifest = Join-Path $root 'SHA256SUMS.txt'
 if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) { throw 'Harness Desktop CLI not found.' }
 function Confirm-SkydiveArtifact([string]$Path) {

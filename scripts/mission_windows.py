@@ -72,6 +72,11 @@ def visible(h, rect):
             continue
         cloaked = c.c_uint32()
         hr = c.windll.dwmapi.DwmGetWindowAttribute(c.c_void_p(other), 14, c.byref(cloaked), 4)
+        # A transparent pointer/status overlay may span every display. Still
+        # stop, but explain why without publishing its class, title or owner.
+        if (hr == 0 and not cloaked.value and inside((l, t, r, b), rect) and
+                gui.GetWindowLong(other, wc.GWL_EXSTYLE) & wc.WS_EX_LAYERED):
+            raise Stop("overlay_present")
         require(hr == 0 and cloaked.value, "occluded")
     raise Stop("z_order_limit")
 

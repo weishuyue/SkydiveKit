@@ -41,7 +41,8 @@ class SessionLock:
 
 
 class Host:
-    def __init__(self):
+    def __init__(self, *, voice=False, drill=False):
+        self.voice, self.drill = voice, drill
         self.stop = threading.Event()
         self.window = None
         self.requests = 0
@@ -67,13 +68,19 @@ class Host:
                                          *placements(work)[2], 0, 0, 0, None)
         require(self.window, "progress_unavailable")
         gui.ShowWindow(self.window, wc.SW_SHOWNOACTIVATE)
-        self.show("Preparing windows")
+        self.show("准备测试窗口  /  Preparing")
+
+    def stage(self, name):
+        self.show({"editor": "新建记事本  /  Notepad", "browser": "打开无痕页  /  Private Chrome",
+                   "observing": "核对窗口  /  Checking", "closing": "完成核验  /  Verified"}[name])
+        print(json.dumps(dict(stage=name, voice_test=self.drill and name == "observing")), flush=True)
 
     def show(self, label):
         import win32gui as gui
         require(not self.stop.is_set(), "cancelled")
         if self.window:
-            gui.SetWindowText(self.window, f"SkydiveKit    /    {label}    /    {self.step} actions verified    /    {self.requests} requests    /    Esc or any input to stop")
+            mode = "合成语音演练 · Mic off" if self.drill else "麦克风开启 · 说「停止」 / Mic on" if self.voice else "Mic off"
+            gui.SetWindowText(self.window, f"SkydiveKit    |    {label}    |    {self.step} 步 / steps    ·    {self.requests} 请求 / calls    |    {mode}    |    Esc 或键鼠接管 / Take over")
             gui.UpdateWindow(self.window)
             gui.PumpWaitingMessages()
 
@@ -90,8 +97,8 @@ class Host:
         else:
             if event != "done":
                 self.step += 1
-            self.show({"click": "Page change confirmed", "switch": "Window verified",
-                       "type": "Text verified", "done": "Checking final result"}[event])
+            self.show({"click": "页面更新 / Page updated", "switch": "窗口确认 / Window verified",
+                       "type": "文字核验 / Text verified", "done": "核对结果 / Checking result"}[event])
         print(json.dumps(dict(progress=True, event=event, requests=self.requests)), flush=True)
 
     def release_delay(self, guard):

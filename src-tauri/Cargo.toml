@@ -1,6 +1,6 @@
 [package]
 name = "skydivekit"
-version = "0.2.1"
+version = "0.3.0"
 description = "Supervised Windows input and isolated cross-window tasks"
 edition = "2021"
 license = "MIT"

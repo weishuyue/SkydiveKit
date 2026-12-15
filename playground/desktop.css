@@ -114,6 +114,24 @@ code{display:block;margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere;font
 #missionResult{padding:18px;border:1px solid #b4e2cf;background:#f1fbf6;color:#14543e;border-radius:12px}
 #missionReadback{display:block;margin:6px 0;font:600 30px/1.4 Consolas,monospace;letter-spacing:3px}
 #missionResult p{color:#3f6757}
+#voiceBox{margin-top:14px;padding:12px 14px;border:1px solid #cedef7;background:#f4f8ff;border-radius:12px}
+.voice-line,.voice-buttons{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.voice-line{justify-content:space-between;color:#143465;font-size:13px}
+#voiceHint{color:#475578;font-size:12px}
+#voiceBox[data-mode=mic]{background:#e5f7f3;border-color:#71bdb1}
+#voiceBox[data-mode=mic] #voiceHint{color:#095746;font-weight:700}
+#voiceBox[data-mode=drill]{background:#fff7e9;border-color:#eec784}
+.voice-buttons{margin:8px 0}
+.voice-buttons button{flex:1 0 auto;padding:6px 8px;font-size:13px;color:#17489d;border-color:#c6d8f6}
+#voiceHelp,#missionTiming{font-size:12px;line-height:1.5;color:#354d71}
+#missionLab:has(#voiceBox:not([hidden])) .lab-scene{padding-block:14px}
+#missionLab:has(#voiceBox:not([hidden])) .lab-card{padding-block:18px}
+@media(max-height:710px){
+  #voiceBox{padding:8px 10px;margin-top:9px}
+  .voice-buttons{margin:5px 0}
+  #missionLab:has(#voiceBox:not([hidden])) .lab-heading svg{height:30px;width:30px}
+  #missionLab:has(#voiceBox:not([hidden])) .lab-pair-title{margin-top:10px}
+}
 @media(max-height:680px),(max-width:900px){
   .lab-scene{padding:14px}.lab-card{padding:20px}
   #missionGoal{margin:8px 0 14px;font-size:16px}
