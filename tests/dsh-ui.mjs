@@ -95,7 +95,8 @@ export async function exercisePanel(url, live, fixture) {
             if (!result) await page.waitForTimeout(200);
           }
           assert.equal(result, 'pass');
-          console.log(process.argv.includes('--cross-app') ? 'DSH voice scrolled Chrome, launched Calculator, answered a follow-up and stopped.'
+          console.log(process.argv.includes('--replay') ? 'DSH replay passed with local speech, real Chrome and Calculator, and scripted model responses.'
+            : process.argv.includes('--cross-app') ? 'DSH voice scrolled Chrome, launched Calculator, answered a follow-up and stopped.'
             : process.argv.includes('--calculator')
             ? 'DSH DeepSeek opened Calculator by voice, verified focus and cancelled the approval on spoken stop.'
             : 'DSH DeepSeek returned a validated click and confirmed the second fixture.');

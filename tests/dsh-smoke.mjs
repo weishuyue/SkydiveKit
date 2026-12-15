@@ -19,8 +19,10 @@ const ui = process.argv.includes('--ui');
 const dense = process.argv.includes('--live-dense');
 const scenarios = ['--desktop', '--mac', '--control', '--public', '--explore', '--tour', '--dialogue', '--voice', '--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
 const cross = process.argv.includes('--cross-app');
+const replay = process.argv.includes('--replay');
+if (replay && (!cross || dense || journey || process.argv.includes('--live'))) throw Error('Use --replay only with --ui --desktop --cross-app, without --live.');
 const calculator = cross || process.argv.includes('--calculator');
-if (calculator && !(scenarios.includes('--desktop') && process.argv.includes('--live') && ui)) throw Error('--calculator requires --ui --desktop --live.');
+if (calculator && !(scenarios.includes('--desktop') && (replay || process.argv.includes('--live')) && ui)) throw Error('--calculator requires --ui --desktop --live.');
 if (scenarios.length > 1 || (scenarios.length && !ui)) {
   throw new Error('Select one --ui scenario: --desktop, --mac, --control, --public, --explore, --tour, --dialogue, --voice, --read, --lab, --watch, --tab, --archive, --browser, --options or --form.');
 }
@@ -91,13 +93,13 @@ try {
     env.SKYDIVEKIT_MAC_BUNDLE = fixture.bundle;
     env.SKYDIVEKIT_MAC_TITLE = fixture.title;
   }
-  if (live && scenarios.includes('--desktop')) {
+  if ((live || replay) && scenarios.includes('--desktop')) {
     const dir = env.SKYDIVEKIT_DESKTOP_DIR = join(home, 'test-runtime');
     await mkdir(dir);
     await symlink(join(root, 'desktop/node_modules'), join(dir, 'node_modules'));
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
     const entry = calculator ? 'desktop/scripts/check-mac-app.js' : 'tests/dsh-desktop-live.cjs';
-    const prepare = cross ? 'process.argv.push("--cross-app");Object.assign(process.env,' + JSON.stringify({
+    const prepare = cross ? (replay ? 'process.argv.push("--replay");' : '') + 'process.argv.push("--cross-app");Object.assign(process.env,' + JSON.stringify({
       SKYDIVEKIT_TEST_PLAYWRIGHT: createRequire(import.meta.url).resolve('playwright'),
       CHROME_PATH: process.env.CHROME_PATH,
     }) + ');' : '';
@@ -118,7 +120,7 @@ try {
       const address = line.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/)?.[0];
       if (!address) continue;
       const { exercisePanel } = await import('./dsh-ui.mjs');
-      await exercisePanel(address, live, fixture);
+      await exercisePanel(address, live || replay, fixture);
       report = { results: [] };
       break;
     }
