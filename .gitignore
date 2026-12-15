@@ -1,0 +1,13 @@
+/.tools/
+/.local/
+/target/
+/src-tauri/target/
+/src-tauri/gen/
+/node_modules/
+/test-results/
+/playwright-report/
+/.env
+/.env.*
+*.log
+.DS_Store
+Thumbs.db
