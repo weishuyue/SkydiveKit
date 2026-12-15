@@ -44,13 +44,15 @@ function nativeScroll(lib) {
     const deadline = performance.now() + 230;
     try {
       const desktop = own(root());
-      timeout(desktop, 0.06);
       const atPointer = () => {
         const out = [null];
         return hit(desktop, point.x, point.y, out) === 0 ? own(out[0]) : null;
       };
-      const focused = () =>
-        read(read(desktop, "AXFocusedApplication"), "AXFocusedWindow");
+      const focused = () => {
+        const app = read(desktop, "AXFocusedApplication");
+        if (!app || timeout(app, 0.05)) return null;
+        return read(app, "AXFocusedWindow");
+      };
       const start = atPointer();
       if (!start) return false;
       timeout(start, 0.05);
@@ -63,13 +65,20 @@ function nativeScroll(lib) {
         node && depth < 12 && performance.now() < deadline;
         depth++
       ) {
+        if (timeout(node, 0.05)) return false;
         const role = read(node, "AXRole");
         if (!role || equal(role, key("AXWindow"))) return false;
         if (equal(role, key("AXScrollArea"))) {
           const bar = read(node, "AXVerticalScrollBar");
           const can = [false],
             attr = key("AXValue");
-          if (!bar || writable(bar, attr, can) !== 0 || !can[0]) return false;
+          if (
+            !bar ||
+            timeout(bar, 0.05) ||
+            writable(bar, attr, can) !== 0 ||
+            !can[0]
+          )
+            return false;
           const prior = value(bar);
           if (!(prior >= 0 && prior <= 1)) return false;
           const next = Math.max(0, Math.min(1, prior + dy / 2400));

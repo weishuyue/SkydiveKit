@@ -157,6 +157,7 @@ const apiKey = () =>
   hosted() ? null : readKey(provider(), config, safeStorage);
 const guard = new Guard({
   access: platformAccess(),
+  checkWindow: () => mac && provider() === "deepseek",
   bounds: () => {
     if (
       driver.hypr ||

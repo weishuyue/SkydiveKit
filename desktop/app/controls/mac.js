@@ -282,6 +282,10 @@ function createAdapter(lib) {
 
       if (!reading) {
         if (!current || saved.used || target?.window !== saved.id) return false;
+        if (!press && target.windowOnly)
+          return Object.keys(rect).every(
+            (key) => rect[key] === saved.rect[key],
+          );
         const item = saved.items.find(({ control }) =>
           same(control, target.control),
         );
@@ -339,7 +343,7 @@ function createAdapter(lib) {
       check();
       const id = current ? saved.id : randomUUID();
       dispose();
-      saved = { owner, id, win: retain(win), items };
+      saved = { owner, id, win: retain(win), rect, items };
       for (const item of items) retain(item.el);
       return {
         window: id,
@@ -354,6 +358,8 @@ function createAdapter(lib) {
   }
   return {
     snapshot: ({ signal } = {}) => run(null, false, signal),
+    focused: ({ window, signal }) =>
+      run({ window, windowOnly: true }, false, signal),
     matches: (target) => run(target ?? {}, false, target?.signal),
     press: (target) => run(target ?? {}, true, target?.signal),
     dispose,

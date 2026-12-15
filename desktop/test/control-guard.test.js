@@ -24,13 +24,16 @@ function setup({
   allow = true,
   press = () => true,
   matches = () => true,
+  focused,
 } = {}) {
   const events = [];
   const guard = new Guard({
     bounds: () => bounds,
+    checkWindow: () => !!focused,
     access: new Access(
       {
         snapshot,
+        focused,
         press: (arg) => {
           events.push("press");
           return press(arg);
@@ -344,4 +347,47 @@ test("open aliases resolve to listed programs and still run without review", () 
     const [step] = validate([{ action: "open", text }]);
     assert.equal(needsReview(step), false, text);
   }
+});
+
+test("a foreground window change rejects stale navigation and text even when the pixels match", async () => {
+  for (const step of [
+    click,
+    { action: "scroll", dy: 600 },
+    { action: "press", text: "tab" },
+    { action: "type", text: "test" },
+  ]) {
+    const { guard, events } = setup({
+      focused: ({ window }) => window === "other-window",
+    });
+    assert.equal(await guard.observe("before"), "");
+    await assert.rejects(guard.before(step, noop), /target changed/);
+    assert.deepEqual(events, []);
+  }
+});
+
+test("a switch while approving is caught before any native input", async () => {
+  let same = true;
+  const { guard, events } = setup({
+    focused: () => same,
+    allow: () => {
+      same = false;
+      return true;
+    },
+  });
+  await guard.observe("before", true);
+  await assert.rejects(guard.before(click, noop), /target changed/);
+  assert.deepEqual(events, ["ask"]);
+});
+
+test("without AX identity a stale shortcut is stopped by the frame check", async () => {
+  const { guard } = setup({
+    snapshot: () => null,
+    focused: assert.fail,
+    screen: ["changed"],
+  });
+  await guard.observe("before");
+  await assert.rejects(
+    guard.before({ action: "press", text: "tab" }, noop),
+    /target changed/,
+  );
 });

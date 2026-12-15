@@ -50,6 +50,7 @@ class Guard {
     approve,
     patchMatches,
     showLabel,
+    checkWindow,
     delay = wait,
   }) {
     Object.assign(this, {
@@ -59,6 +60,7 @@ class Guard {
       approve,
       patchMatches,
       showLabel,
+      checkWindow,
       delay,
     });
     this.reset();
@@ -73,10 +75,13 @@ class Guard {
   get signal() {
     return this.controller.signal;
   }
-  map() {
+  map(observation) {
     const bounds = this.bounds();
     if (!bounds) return Promise.resolve([]);
-    return this.access.run("snapshot").then((s) => controlMap(s, bounds));
+    return this.access.run("snapshot").then((s) => {
+      if (observation) observation.window = s?.window;
+      return controlMap(s, bounds);
+    });
   }
   async point(text, language) {
     const target = pointTarget(text, language);
@@ -106,7 +111,8 @@ class Guard {
       this.access.close();
       return "";
     }
-    const current = (this.observation = { frame, map: this.map() });
+    const current = (this.observation = { frame });
+    current.map = this.map(current);
     if (!share) return "";
     const controls = await current.map;
     return this.observation === current ? hints(controls) : "";
@@ -116,6 +122,22 @@ class Guard {
     this.cached = null;
     return cached && performance.now() - cached.at < 180 ? cached.frame : null;
   }
+  async verifyWindow(observation, signal) {
+    await observation.map;
+    signal.throwIfAborted();
+    // Never export window identities in model hints. Use a local frame
+    // comparison if the app supplies no accessibility identity.
+    if (observation.window) {
+      if (!(await this.access.run("focused", { window: observation.window })))
+        stale();
+    } else if (
+      !this.patchMatches(observation.frame, await this.read(), {
+        action: "press",
+      })
+    )
+      stale();
+    signal.throwIfAborted();
+  }
   async before(step, check) {
     const { signal, observation } = this;
     this.cached = null;
@@ -123,6 +145,14 @@ class Guard {
     if (this.unverified && !observation?.map && mutates(step))
       throw Error("Paused · Waiting for a new screen.");
     const click = step.action.includes("click");
+    const verify =
+      observation &&
+      this.checkWindow?.() &&
+      (click || ["type", "scroll", "press"].includes(step.action));
+    if (verify) {
+      await this.verifyWindow(observation, signal);
+      await check();
+    }
     const item =
       click && step.x != null && observation
         ? hit(await (observation.map ??= this.map()), step.x, step.y)
@@ -147,6 +177,7 @@ class Guard {
       await this.delay(85);
       signal.throwIfAborted();
       await check(true);
+      if (verify) await this.verifyWindow(observation, signal);
     }
     // A target must still look as it did in the proposal after confirmation.
     // This also protects unlabelled controls and apps with no accessibility API.
@@ -219,7 +250,9 @@ class Guard {
     this.cached = { frame, at: performance.now() };
     // Another complete call can arrive in this same model response.
     // Keep its baseline, but never reuse the previous control identities.
-    this.observation = { frame, map: null };
+    const observed = (this.observation = { frame, map: null });
+    if (more && !this.unverified && this.checkWindow?.())
+      observed.map = this.map(observed);
     return this.unverified
       ? uncertain + (more ? " Remaining actions were skipped." : "")
       : changed;

@@ -59,6 +59,17 @@ async function run() {
     }
     throw Error("Target covered or lost focus");
   }
+  const access = require("../app/controls/platform").platformAccess();
+  const { Guard } = require("../app/controls/guard");
+  const guard = new Guard({
+    access,
+    bounds: () => screen.getPrimaryDisplay().bounds,
+    checkWindow: () => true,
+    read: () => assert.fail("Window identity required for this test"),
+    approve: assert.fail,
+  });
+  const checkOldStep = () =>
+    guard.before({ action: "scroll", dy: 600 }, async () => {});
   const user = screen.getCursorScreenPoint();
   const { width, height } = screen.getPrimaryDisplay().bounds;
   const center = { x: Math.round(width / 2), y: Math.round(height / 2) };
@@ -104,6 +115,14 @@ async function run() {
       if (name === "B") target.stdin.write("next\n");
       await wait(500);
       const before = await checkFront();
+      if (name === "A") {
+        await guard.observe("A");
+        await checkOldStep();
+      } else if (name === "B") {
+        await assert.rejects(checkOldStep(), /target changed/);
+        console.log("Stale scroll from A blocked before dispatch to B.");
+        guard.reset();
+      }
       result = Promise.withResolvers();
       const start = performance.now();
       const play = async () => {
@@ -137,6 +156,7 @@ async function run() {
     const now = screen.getCursorScreenPoint();
     if (now.x === center.x && now.y === center.y) driver.move(user);
     client.close();
+    access.close();
     target.stdin.end();
     await exit;
   }
