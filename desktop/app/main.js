@@ -1132,6 +1132,11 @@ else
     );
     overlay = windowFor("overlay", {
       focusable: false,
+      // macOS otherwise constrains the origin to the desktop work area.
+      // Pointing coordinates refer to the entire captured display.
+      ...(mac && provider() === "deepseek"
+        ? { enableLargerThanScreen: true }
+        : {}),
       ...targetDisplay().bounds,
     });
     overlay.setIgnoreMouseEvents(true);

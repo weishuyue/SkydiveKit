@@ -70,7 +70,7 @@ async function verify() {
       assert.ok(matches, "Wrong display captured");
       await run('sky.send("command","label Display test")');
       await until(() => overlay.isVisible());
-      assert.equal(screen.getDisplayMatching(overlay.getBounds()).id, d.id);
+      assert.deepEqual(overlay.getContentBounds(), d.bounds);
       console.log(
         "Verified display",
         i + 1,
