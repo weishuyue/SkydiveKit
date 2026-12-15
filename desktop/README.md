@@ -23,7 +23,21 @@ npm run smoke
 
 在 DSH 右侧栏打开 **SkydiveKit → 打开桌面语音**。也可以在会话输入 `/skydive 桌面 启动`、`/skydive 桌面 状态` 或 `/skydive 桌面 停止`。启动时不自动监听。默认直接使用独立的 DeepSeek 密钥。勾选「使用 DSH 的 DeepSeek 配置」后，DSH 代为调用 DeepSeek Flash，浮动栏无需密钥。此模式把每次发送的截图写入 DSH 本机附件库，结束会话不会自动删除。两种模式都可能计费，切换前请退出浮动栏。检查连接设置、麦克风、屏幕录制和辅助功能权限，再点击麦克风。说“向下滚动”测试本地操作。Esc 可中断当前任务，点击 **退出浮动栏** 会关闭由该 DSH 实例启动的进程。
 
-语音识别使用本地 faster-whisper。用 `SKYDIVEKIT_VOICE_PYTHON` 指向安装好 faster-whisper 和 numpy 的 Python，默认也会查找项目的本地环境及 /opt/anaconda3。提前缓存 tiny 模型或用 `SKYDIVEKIT_WHISPER_MODEL` 指定本机模型目录。识别进程离线运行，不会上传音频。也可在独立启动时设置 `OPENSKY_WHISPER_PORT` 使用已有的 Whisper 服务。
+### 本地流式普通话识别
+
+在 Mac 上用 Python 3.11 或 3.12 运行以下命令。只需安装一次。脚本下载并校验约 128 MiB 的 [X-ASR 中英双语模型](https://k2-fsa.github.io/sherpa/onnx/x-asr/index.html)，在 `~/.dsh/local-plugins/skydivekit-asr-v1` 安装单独的 Python 环境和模型。已有相同文件时可以用 `--archive 文件路径` 指定本机模型压缩包。启动浮动栏不会自动下载。
+
+```sh
+python3 -I scripts/install-streaming-asr.py
+python3 -I scripts/check-streaming-asr.py
+node scripts/check-mandarin.js
+```
+
+重新打开浮动栏，选择 DeepSeek 和简体中文。连接页显示“已安装 X-ASR”后点麦克风。语音分块在本机处理，只有断句后的完整文本会进入指令流程。测试命令使用 macOS 的 Tingting 合成语音，不打开麦克风。加上 `--compare --realtime` 可以和已安装的 Whisper 对比。
+
+### 其他语言及 Whisper
+
+没有安装 X-ASR、使用自动语言检测、选择其他语言或设置 `SKYDIVEKIT_ASR=whisper` 时，沿用本地 Whisper。用 `SKYDIVEKIT_VOICE_PYTHON` 指向安装好 faster-whisper 和 numpy 的 Python，默认也会查找项目的本地环境及 /opt/anaconda3。提前缓存 tiny 模型或用 `SKYDIVEKIT_WHISPER_MODEL` 指定本机模型目录。识别进程离线运行，不会上传音频。也可在独立启动时设置 `OPENSKY_WHISPER_PORT` 使用已有的 Whisper 服务。
 
 在空闲 Mac 上运行 `node scripts/start.js scripts/check-mac-voice.js` 会移动指针，在两个临时窗口依次输入合成语音指令“向下滚动”“再滚动一点”“向下滚动”，检查追问、前台滚动与后台位置。标准滚动条已实测。没有可写滚动条的控件仍依赖系统滚轮事件，部分控件可能不响应。
 

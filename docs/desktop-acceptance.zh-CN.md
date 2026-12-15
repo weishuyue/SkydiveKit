@@ -1,6 +1,6 @@
 # Mac 桌面语音验收记录
 
-2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.23.0 · DeepSeek Flash · 本地 faster-whisper tiny
+2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.24.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
 
 本轮以 [OpenSky 桌面版](https://github.com/saadkamal/opensky/tree/a838a07d1c24d1f1a445f79e7a1f7fa44fb6ddb8) 和 [Skydive 公开介绍](https://openai.com/index/meet-skydive/) 为对照。运行步骤见[桌面说明](../desktop/README.md)。实际控制操作限定在本次创建的窗口和系统计算器。语音来自 macOS 合成的普通话音频。
 
@@ -16,12 +16,24 @@
 | 原生滚动 | 通过 | 窗口 A 从 0 滚到 715，追问“再滚动一点”后到 953。切到窗口 B 滚到 715，窗口 A 仍在 953 |
 | 浏览器滚动和读屏 | 通过 | 原生手势滚动独立 Chrome，模型从新视口读到“海棠”。仅提交测试页面，未提交私人桌面 |
 | 两台显示器 | 通过 | 1512 × 982 和 2560 × 1440。实测采集色块、旧流停止和浮层定位，一次共享一块屏幕 |
-| 语音识别 | 部分通过 | 300 毫秒的句中停顿不再切开指令。tiny 仍会产生同音字，未测真人口音、远场和环境噪声 |
+| 语音识别 | 合成语音部分通过 | 300 毫秒的句中停顿不再切开指令。X-ASR 在本机实时解码，未测真人口音、远场和环境噪声 |
+| 0.24 流式普通话跨应用 | 通过 | 打包的 DSH 侧栏与真实 DeepSeek 完成五次请求。滚动独立 Chrome、读到“海棠”、启动计算器、复查、追问，最后语音撤回真实确认框。另在本机已安装的 desktop 配置中验证启动、权限状态和退出 |
 | 原生点击、键入、快捷键 | 驱动通过 | 独立 Chrome 收到系统点击，输入“北京 Sky”，按 ⌘A 并替换为“海棠”成功。独立测试未代替用户点击批准按钮 |
 | 系统文本编辑 | 驱动通过 | 验证临时文档 URL 和选区，输入“北京 · 海棠”，按 ⌘S 保存，读回磁盘内容一致，文档及测试进程已关闭 |
 | 同一会话切换应用与追问 | 首次超时，之后连续通过两次 | 在 DSH 中先滚动真实 Chrome，再经 DeepSeek 打开计算器，撤去示意图后追问应用名。模型回答正确，确认框中说“停止”结束会话。首次超时原因待查 |
 | 五轮模型请求 | 0.23 打包验收通过 | DeepSeek 指示 Chrome 滚动，从真实测试页新画面回答“海棠”，打开计算器、复查、回答追问。说“停止”撤回提议，退出临时应用。之前的测试曾被暂停、返回不支持的动作或在关闭浏览器时超时 |
 | 跨应用长任务 | 尚未全面验收 | 需要在真实应用中逐项检查批准后的结果、窗口切换和用户接管 |
+
+## 本机语音对比
+
+在 `desktop` 目录运行 `node scripts/check-mandarin.js --compare --realtime`。将同一批 macOS Tingting 音频按 20 毫秒分块送入实际断句流程，去掉空格、标点及英文字母大小写差异后比较。计时从检测到句尾到文本返回，不含 440 毫秒静音等待、模型推理或桌面执行。
+
+| 本机识别器 | 24 句转写完全匹配 | 额外 8 句否定和暂停匹配 | 断句后中位耗时 |
+| --- | --- | --- | --- |
+| faster-whisper tiny | 13 | 5 | 210 毫秒 |
+| X-ASR int8 | 23 | 8 | 110 毫秒 |
+
+X-ASR 将“请在 Chrome 里面查找 OpenAI”的最后一个词听成了“OPEN I”。短语词表根据这批样本调过，结果仅用于回归，不代表实际使用准确率。否定句检查只覆盖语音转写和本地快捷操作，未测模型对每种否定句的反应。
 
 ## 复测 DSH
 
@@ -30,12 +42,13 @@
 ```sh
 node --test tests/dsh-*.test.mjs
 node tests/dsh-smoke.mjs --packed --ui --desktop
+node tests/dsh-smoke.mjs --packed --ui --desktop --cross-app --replay
 node tests/dsh-smoke.mjs --packed --ui --desktop --live
 node tests/dsh-smoke.mjs --packed --ui --desktop --live --calculator
 node tests/dsh-smoke.mjs --packed --ui --desktop --live --cross-app
 ```
 
-最后两项需要先退出计算器。跨应用检查还会移动鼠标，打开临时 Chrome，并将测试页视口放在空白背景上供模型选择滚动位置和读取新内容。使用 `--cross-app` 时最多发起五次请求。测试向独立 Electron 测试入口注入合成麦克风和隔离的测试画面，使用正式 DSH 插件、模型管道、音频处理、动作执行器和确认框。仅允许启动一次计算器，不允许派发文字。
+带有 `--cross-app` 或 `--calculator` 的用例需要先退出计算器。`--replay` 使用固定模型回复，仍会操作真实测试窗口。跨应用检查还会移动鼠标，打开临时 Chrome，并将测试页视口放在空白背景上供模型选择滚动位置和读取新内容。使用 `--cross-app` 时最多发起五次请求。测试向独立 Electron 测试入口注入合成麦克风和隔离的测试画面，使用正式 DSH 插件、模型管道、音频处理、动作执行器和确认框。仅允许启动一次计算器，不允许派发文字。
 
 ## 仍有差距
 
