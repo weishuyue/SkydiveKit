@@ -1,6 +1,16 @@
-# SkydiveKit · DeepSeek Harness 截图定位
+# SkydiveKit · DSH Web 窗口定位
 
-在 DSH 的聊天输入框附上一张截图，输入一条命令，得到一个待人工核对的位置，或收到停止提示。适合定位文件列表中的小图标。插件不采集屏幕、不调用鼠标或键盘，也不会把结果交给执行器。
+在 DeepSeek Harness 右侧栏预览一个窗口或浏览器标签页，截取一帧后核对要发送的内容。确认发送后，插件在截图上标出建议位置，或说明停止原因。插件不录音、不控制鼠标键盘、不连续上传。
+
+## 从右侧栏使用
+
+1. 打开 DSH Web 右侧栏，在新标签页中选择 **SkydiveKit**。如果已打开其他工具，先点右侧栏的加号。
+2. 点 **选择窗口**，在浏览器的共享面板中选择单个窗口或标签页。仅本机预览。整屏共享或无法识别类型的来源会被拒绝。
+3. 点 **截取一帧并停止共享**。确认截图内没有敏感信息。可随时丢弃，换图需重新选择。
+4. 输入要找的控件，例如“设计规范.pdf 左侧的复选框”。点 **发送这一帧并定位**，DSH 会接收图片附件和任务，调用配置的 DeepSeek 服务，最多两次模型调用，可能计费。返回的标记只对应这张静态截图。
+5. 切换侧栏标签或收起侧栏会停止预览并丢弃面板状态。已发送的请求无法撤回。编辑目标会清除旧标记，清除截图会忽略迟到的结果。
+
+需要浏览器允许窗口共享，建议用桌面 Chrome 打开本机 DSH Web。对无法提供窗口共享的环境，可在聊天输入框手动附一张截图并执行以下命令。
 
 ```text
 /skydive 定位 “设计规范.pdf”这一行左侧的复选框
@@ -24,6 +34,8 @@ dsh web
 export PATH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin:$PATH"
 ```
 
+以下步骤用于聊天命令模式。
+
 1. 输入 `/skydive 帮助` 检查命令，无需模型调用。
 2. 在同一条命令中附上一张已遮挡敏感信息的截图，输入 `/skydive 定位 <目标>`。建议写明具体行和控件。提交“定位”即请求通过 DSH 将图片和目标发给 DeepSeek，每条命令最多发起两次模型调用，可能计费。
 3. 按截图左上角为原点的像素坐标核对建议。图片缩放、显示器缩放和窗口移动都会影响位置。请勿将坐标直接传给系统点击工具。
@@ -46,10 +58,14 @@ node tests/dsh-smoke.mjs
 mkdir -p .local
 npm pack ./plugins/dsh-skydivekit --ignore-scripts --pack-destination .local
 node tests/dsh-smoke.mjs --packed
+node tests/dsh-smoke.mjs --packed --ui
+node tests/dsh-smoke.mjs --packed --ui --tab
 ```
 
-若已在本地安全配置 DEEPSEEK_API_KEY，运行 `node tests/dsh-smoke.mjs --live` 可另行验证两个合成图用例，最多四次模型调用，可能计费。改用 `--live-dense` 可运行 24 像素组的六个用例，最多十二次模型调用。不要把真实密钥写入仓库。测试不自动打开浏览器，不会操作用户桌面。发布前另行确认包名、目标市场的收录要求和兼容版本。
+界面测试需要 Playwright 和 Chromium，支持通过 CHROME_PATH 指定 Chrome。`--ui` 在隔离的无头浏览器里使用合成视频源检查面板。`--ui --tab` 使用 Chrome 原生共享，限定为同一隔离浏览器内新建的随机命名测试标签页，不调用模型。请勿传入个人浏览器配置。
+
+若已在本地安全配置 DEEPSEEK_API_KEY，运行 `node tests/dsh-smoke.mjs --live` 可另行验证两个合成图用例，最多四次模型调用，可能计费。改用 `--live-dense` 可运行 24 像素组的六个用例，最多十二次模型调用。用 `--ui --live` 单独测试侧栏的六项真实定位，最多十二次模型调用。不要把真实密钥写入仓库。发布前另行确认包名、目标市场的收录要求和兼容版本。
 
 ## English
 
-A read-only screenshot locator for DeepSeek Harness. Install the local bundle as shown above, then attach one redacted screenshot to `/skydive 定位 the checkbox beside the file name`. Use `/skydive help` to check registration. The command sends the image and target to the configured DeepSeek route up to twice. Charges may apply. DSH manages storage, credentials, and uploads. The same model proposes a point and separately estimates a bounding box. Agreement does not establish correctness. Verify manually. No desktop input is dispatched.
+A read-only screenshot locator for DeepSeek Harness. In the DSH Web right sidebar, open SkydiveKit, share one window or tab, freeze a frame to end sharing, and review it before sending. The marker refers only to the frozen image. Install the local bundle as shown above, then attach one redacted screenshot to `/skydive 定位 the checkbox beside the file name`. Use `/skydive help` to check registration. The command sends the image and target to the configured DeepSeek route up to twice. Charges may apply. DSH manages storage, credentials, and uploads. The same model proposes a point and separately estimates a bounding box. Agreement does not establish correctness. Verify manually. No desktop input is dispatched.

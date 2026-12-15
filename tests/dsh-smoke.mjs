@@ -1,5 +1,5 @@
 // Launch a disposable local DSH web profile. Never echo its browser token.
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,9 @@ import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import assert from 'node:assert/strict';
 
+const ui = process.argv.includes('--ui');
 const dense = process.argv.includes('--live-dense');
+if (ui && dense) throw new Error('Use --ui with --live or by itself.');
 const live = dense || process.argv.includes('--live');
 if (live && !process.env.DEEPSEEK_API_KEY) throw new Error('Set DEEPSEEK_API_KEY for --live.');
 const home = await mkdtemp(join(tmpdir(), 'skydive-dsh-'));
@@ -21,16 +23,17 @@ let host;
 try {
   console.log('Testing DSH', dsh('--version').trim());
   dsh('web', '--dump-config');
+  const pkg = JSON.parse(await readFile(new URL('../plugins/dsh-skydivekit/package.json', import.meta.url)));
   const bundle = process.argv.includes('--packed')
-    ? './.local/dsh-skydivekit-0.1.0.tgz' : './plugins/dsh-skydivekit';
+    ? `./.local/${pkg.name}-${pkg.version}.tgz` : './plugins/dsh-skydivekit';
   dsh('plugin', '--profile', 'web', 'add', bundle);
   assert.match(dsh('web', '--dump-config'), /name: ['"]?dsh-skydivekit/);
   const probe = fileURLToPath(new URL('./dsh-probe.mjs', import.meta.url));
   const patch = join(home, 'test.yml');
   await writeFile(patch, '- insert:\n    - id: skydivekit-probe\n      name: ' + JSON.stringify(probe) + '\n');
   if (live) env.DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
-  host = spawn('dsh', ['web', '--patch', patch, '--no-open', '--host', '127.0.0.1', '--port', '0'], options);
-  const timer = setTimeout(() => host.kill(), dense ? 205000 : live ? 85000 : 12000);
+  host = spawn('dsh', ['web', ...ui ? [] : ['--patch', patch], '--no-open', '--host', '127.0.0.1', '--port', '0'], options);
+  const timer = setTimeout(() => host.kill(), dense || (live && ui) ? 245000 : live || ui ? 85000 : 12000);
   host.once('exit', () => clearTimeout(timer));
   const out = createInterface({ input: host.stdout });
   host.stderr.on('data', data => {
@@ -38,6 +41,14 @@ try {
   });
   let report;
   for await (const line of out) {
+    if (ui) {
+      const address = line.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/)?.[0];
+      if (!address) continue;
+      const { exercisePanel } = await import('./dsh-ui.mjs');
+      await exercisePanel(address, live);
+      report = { results: [] };
+      break;
+    }
     if (line.startsWith('SKYDIVE_TEST ')) {
       report = JSON.parse(line.slice('SKYDIVE_TEST '.length));
       break;
@@ -45,9 +56,9 @@ try {
   }
   assert.ok(report, 'DSH exited without a test report');
   assert.ok(!report.error, JSON.stringify(report));
-  console.log('Passed bundle installation, command registration, help and image admission checks.');
+  if (!ui) console.log('Passed bundle installation, command registration, help and image admission checks.');
   for (const result of report.results) console.log(JSON.stringify(result));
-  assert.equal(report.results.length, dense ? 6 : live ? 2 : 0);
+  assert.equal(report.results.length, dense ? 6 : live && !ui ? 2 : 0);
   assert.ok(report.results.every(item => item.hit), 'Live result missed a target');
 } finally {
   if (host && host.exitCode === null && !host.signalCode) {

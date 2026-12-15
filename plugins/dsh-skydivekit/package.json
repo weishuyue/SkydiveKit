@@ -1,17 +1,46 @@
 {
   "name": "dsh-skydivekit",
-  "version": "0.1.0",
-  "description": "用 DeepSeek 两次核对截图中的可见控件，返回定位建议。Read-only screenshot grounding for DeepSeek Harness.",
+  "version": "0.2.0",
+  "description": "在 DSH 右侧栏预览共享窗口，确认单帧后用 DeepSeek 定位控件。Read-only window grounding for DeepSeek Harness.",
   "type": "module",
   "main": "index.js",
-  "files": ["index.js", "grounding.js", "cordis.patch.yml", "icon.svg"],
+  "files": [
+    "index.js",
+    "grounding.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "client.js"
+  ],
   "icon": "icon.svg",
   "license": "MIT",
-  "keywords": ["dsh-plugin", "dsh", "deepseek", "skydivekit", "computer-use"],
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek",
+    "skydivekit",
+    "computer-use"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/weishuyue/SkydiveKit.git",
     "directory": "plugins/dsh-skydivekit"
   },
-  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
+    }
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  }
 }
