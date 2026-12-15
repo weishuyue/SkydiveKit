@@ -12,13 +12,17 @@ const journey = process.argv.includes('--journey');
 const quick = process.argv.includes('--quick');
 const ui = process.argv.includes('--ui');
 const dense = process.argv.includes('--live-dense');
-const scenarios = ['--dialogue', '--voice', '--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
+const scenarios = ['--tour', '--dialogue', '--voice', '--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
 if (scenarios.length > 1 || (scenarios.length && !ui)) {
-  throw new Error('Select one --ui scenario: --dialogue, --voice, --read, --lab, --watch, --tab, --archive, --browser, --options or --form.');
+  throw new Error('Select one --ui scenario: --tour, --dialogue, --voice, --read, --lab, --watch, --tab, --archive, --browser, --options or --form.');
 }
 if (process.argv.includes('--divert') && !scenarios.includes('--browser')) throw Error('--divert requires --ui --browser.');
 if (ui && dense) throw new Error('Use --ui with --live or by itself.');
 const live = dense || process.argv.includes('--live');
+if (live && scenarios.includes('--tour')) throw Error('The tour is offline only.');
+if (process.argv.includes('--follow') && !(live && scenarios.includes('--dialogue') && !process.argv.includes('--point'))) {
+  throw Error('Use --follow with --ui --dialogue --live.');
+}
 if (process.argv.includes('--point') && !(live && scenarios.includes('--dialogue'))) {
   throw Error('Use --point with --ui --dialogue --live.');
 }
@@ -29,7 +33,7 @@ const home = await mkdtemp(join(tmpdir(), 'skydive-dsh-'));
 const env = { ...process.env, DSH_HOME: home, SKYDIVE_TEST_LIVE: dense ? 'dense' : live ? '1' : '0' };
 delete env.DEEPSEEK_API_KEY;
 env.SKYDIVE_QUICK = quick ? '1' : '0';
-env.SKYDIVEKIT_BROWSER = scenarios.some(s => ['--browser', '--options', '--form'].includes(s)) ? '1' : '0';
+env.SKYDIVEKIT_BROWSER = scenarios.some(s => ['--tour', '--browser', '--options', '--form'].includes(s)) ? '1' : '0';
 delete env.SKYDIVEKIT_PAGE;
 if (scenarios.includes('--form')) {
   env.SKYDIVEKIT_PAGE = await readFile(new URL('./fixtures/form.html', import.meta.url), 'utf8');

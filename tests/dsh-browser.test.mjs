@@ -230,3 +230,26 @@ test('same pixels with different semantic state invalidate approval', async () =
   assert.equal((await send('go-' + ticket.token)).kind, 'error');
   assert.equal(events.length, 0);
 });
+
+test('the tour never opens a browser for a save, a live model or an unsupported goal', async () => {
+  let opened = 0;
+  const lab = createWebLab({ open: async () => { opened++; throw Error('unexpected browser'); } });
+  for (const task of ['local tour 收藏《星空漫游》', 'live tour 搜索星空', 'local tour 查看网页',
+    'local tour 搜索星空并收藏', 'local tour 打开网址']) {
+    const reply = await lab.execute(null, { rawInput: '浏览器 ' + randomUUID() + ' ' + task,
+      attachments: [], signal });
+    assert.equal(reply.kind, 'error');
+  }
+  assert.equal(opened, 0);
+});
+
+test('tour reports the verified browser order rather than catalog order', async () => {
+  const { success } = rig(null, normal);
+  await success('local tour 搜索潮汐');
+  const first = await success('plan-0');
+  await success('go-' + first.token);
+  const second = await success('plan-1');
+  const result = await success('go-' + second.token);
+  assert.equal(result.done, true);
+  assert.deepEqual(result.tour.titles, ['潮汐图谱', '潮汐观测手册']);
+});

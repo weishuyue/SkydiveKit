@@ -18,14 +18,20 @@ def local_origin(value):
     return value
 
 
-def recognize(model, body):
+PROMPTS = {
+    "/library": "星空、潮汐。",
+    "/dialogue": "普通话，简体中文。",
+}
+
+
+def recognize(model, body, prompt=None):
     import numpy as np
     samples = np.frombuffer(body, dtype="<i2").astype(np.float32) / 32768
     # Ignore short clicks and silence before invoking the recognizer.
     frames = samples[:len(samples) // 320 * 320].reshape(-1, 320)
     if np.count_nonzero(np.mean(frames ** 2, axis=1) > 0.008 ** 2) < 8:
         return ""
-    segments, _ = model.transcribe(samples, language="zh", beam_size=3,
+    segments, _ = model.transcribe(samples, language="zh", beam_size=3, initial_prompt=prompt,
                                    condition_on_previous_text=False)
     return "".join(s.text for s in segments if s.no_speech_prob < 0.65).strip()
 
@@ -39,7 +45,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def allowed(self):
-        return (self.path in ("/ready", "/transcribe")
+        return (self.path in ("/ready", "/transcribe", *PROMPTS)
                 and self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
                 and self.headers.get_all("Origin") == [self.server.origin])
 
@@ -77,7 +83,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(body) != int(size):
                 return self.reply(400)
             try:
-                text = recognize(self.server.model, body)
+                text = recognize(self.server.model, body, PROMPTS.get(self.path))
             except Exception:
                 return self.reply(500)
             self.reply(200, {"text": text})

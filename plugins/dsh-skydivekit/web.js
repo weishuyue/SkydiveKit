@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { openLibrary, viewport } from './library.js';
-import { decide, localGoal, transition } from './goals.js';
+import { books, decide, localGoal, transition } from './goals.js';
 import { describeControls, openOptions, optionDecision, verifyOption } from './accessibility.js';
 import { FormError, formEntries, formSchema, bindForm, formDecision, verifyForm } from './form.js';
 import { openForm } from './form-page.js';
@@ -61,13 +61,16 @@ export function createWebLab({ open = openLibrary, options = openOptions, choose
     await run.app?.close();
   }
   async function execute(llm, { rawInput, attachments, signal }) {
-    const match = /^浏览器 ([a-f0-9-]{36}) (local|live|stop|plan-(?:[0-9]|1[01])|go-[a-f0-9-]{36})(?: (normal|divert|example|sheet|(?:table|cards|custom)-(?:on|off)) (.{1,320}))?$/u.exec(rawInput.trim());
+    const match = /^浏览器 ([a-f0-9-]{36}) (local|live|stop|plan-(?:[0-9]|1[01])|go-[a-f0-9-]{36})(?: (normal|divert|tour|example|sheet|(?:table|cards|custom)-(?:on|off)) (.{1,320}))?$/u.exec(rawInput.trim());
     if (!match) return fail('未知的网页任务。');
     const [, id, cmd, mode, text] = match;
     const start = cmd === 'live' || cmd === 'local';
     if (!start && mode) return expired();
     if (start) {
       const isForm = mode === 'example' || mode === 'sheet';
+      if (mode === 'tour' && (cmd !== 'local' || !['search', 'detail'].includes(localGoal(text ?? '')?.intent))) {
+        return fail('语音逛馆只允许本地搜索和查看详情。');
+      }
       if (!isForm && text?.length > 100) return fail('任务限 100 字。');
       if (mode?.includes('-') && (!text?.trim() || /^(?:请)?(?:不要|取消勾选|勾选|别选)/u.test(text))) {
         return fail('请只填写目标行或选项，用下方开关选择勾选或取消。');
@@ -76,7 +79,7 @@ export function createWebLab({ open = openLibrary, options = openOptions, choose
         return fail('请明确输入一项查询、查看详情或加入书架的任务。');
       }
       if (active || attachments.length) return fail('已有网页任务，请先停止或等待三分钟后重试。');
-      active = { id, form: isForm, options: mode.includes('-'), live: cmd === 'live', step: 0, corrections: 0, stop: new AbortController(), end: now() + duration };
+      active = { id, tour: mode === 'tour', form: isForm, options: mode.includes('-'), live: cmd === 'live', step: 0, corrections: 0, stop: new AbortController(), end: now() + duration };
       const started = active;
       started.timer = setTimeout(() => { void dispose(started); }, duration);
       started.timer.unref();
@@ -174,6 +177,10 @@ export function createWebLab({ open = openLibrary, options = openOptions, choose
       else if (run.step >= (run.form ? 12 : maxActions)) throw Error('action limit');
       return ok({ step: run.step, png, done, correction, corrections: run.corrections,
         goal: run.goal.label, review: run.decision.review, last: run.last?.label, unchanged: run.decision.unchanged,
+        tour: run.tour && done ? {
+          titles: view.results?.map(id => books.find(book => book.id === id).title),
+          title: view.title,
+        } : undefined,
         controls: run.options ? describeControls(view.controls) : undefined });
     } catch (error) {
       await dispose(run);

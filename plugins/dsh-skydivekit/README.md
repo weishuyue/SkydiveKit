@@ -2,6 +2,22 @@
 
 在 DSH Web 右侧栏选择窗口，找到目标控件。默认只在本机预览，不录音、不操作鼠标键盘。选择单帧定位，或另行授权自动发送关键帧。两种模式都会调用已配置的 DeepSeek 服务，可能计费。
 
+## 语音追问、播报与查书 · v0.13
+
+升级时请一并替换并重启 [voice.py](voice.py)。v0.13 为共享窗口和资料库分别配置了本机识别词表。单帧听写仍可独立使用。
+
+**追问同一个目标**　按下方步骤开启语音对话。说“请问第一行的文件名是什么”，等看到文件名后再说“请问刚才那个文件的负责人是谁”。你也可以先说“帮我找新建按钮”，再问“请问刚才那个按钮是什么颜色”。只支持上一条已完成的定位目标或格式明确的文件名。插件会在新问题中补上目标名称，并按本轮授权发送问题和最新截图。侧栏显示实际使用的目标。页面变化、无法确认目标或重新开始共享后，请重新说出名称。
+
+**本机播报**　开始对话前可选“本机中文播报回答”。播报默认关闭，只使用浏览器提供的本机普通话音色。没有可用音色时请查看文字。说“再说一遍”可重现本轮上一次有效回答，无需重新截图或调用模型。新语音、页面变化或退出会打断播报。建议戴耳机，外放可能触发误识别。敏感内容可能被周围的人听到。
+
+**语音逛馆**　先按[网页任务](#网页任务--v07)配置 Playwright 和 Chrome，以 `SKYDIVEKIT_BROWSER=1` 启动 DSH，并运行[本机语音服务](#本机语音服务)。在侧栏直接选择 **语音逛馆**，按需勾选本机播报，点 **开启麦克风并自动查书**。无需共享桌面。
+
+1. 说“搜索星空”或“搜索潮汐”。搜索结果按浏览器里实际显示的顺序记录。仅在本模式下，“搜索新空”会按“搜索星空”处理并显示纠正提示。
+2. 等结果出现后，说“打开第一本”，再说“打开下一本”。也可以说“打开第二本”“打开上一本”或“打开刚才那本书”。
+3. 说“停止逛馆”、按 Esc 或点停止按钮。每轮最多 60 秒、六段语音。
+
+仅在内置离线资料库自动检索和查看详情，每条指令在独立浏览器中执行并核对最多三步。每次任务结束即关闭该浏览器。侧栏保留核对过的书目、顺序和本次查看位置，退出后清除。不收藏、不提交、不打开任意网址、不调用云端模型。DSH 仍可能保存任务及截图。其他网页任务继续逐步确认。
+
 ## 语音对话 · v0.12
 
 先按下方[本机语音服务](#本机语音服务)的说明启动 voice.py。打开本机 Chrome 中的 DSH Web，选择 **SkydiveKit → 选择窗口**。在预览下方展开 **语音对话 · 边看边问**，确认你愿意持续录音并自动发送截图和文字，再点 **开始语音对话**。每轮需要重新同意。窗口和标签页保持只读。
@@ -13,7 +29,7 @@
 
 麦克风音频仅交给本机服务。识别到提问或定位口令后，会自动将当前稳定画面和问题或目标文字交给 DSH 保存并发送给 DeepSeek。每次提问调用一次模型，定位最多两次，每轮最多发送六帧、调用十二次，可能计费。识别错误也可能触发发送，请在安静环境使用，避免共享敏感窗口。已发送的请求无法撤回。需要先核对文字时请使用下方单帧模式。
 
-画面变化时，插件会尝试清除旧答案或标记。变化检测采用缩略图采样，细微变化可能漏检，持续动画可能导致本轮不发送。每条问题都基于当时的单张截图，请直接说出目标，避免依赖上轮回答。
+画面变化时，插件会尝试清除旧答案或标记。变化检测采用缩略图采样，细微变化可能漏检，持续动画可能导致本轮不发送。每条新问题都基于当时的单张截图，只有同一画面中的有限追问可沿用上一条目标。
 
 ## 本地中文语音 · v0.11
 
@@ -212,6 +228,8 @@ node tests/dsh-smoke.mjs --packed --ui --form
 若已在本地安全配置 DEEPSEEK_API_KEY，运行 `node tests/dsh-smoke.mjs --live` 可另行验证两个合成图用例，最多四次模型调用，可能计费。改用 `--live-dense` 可运行 24 像素组的六个用例，最多十二次模型调用。用 `--ui --live` 单独测试侧栏的六项真实定位，最多十二次模型调用。用 `--ui --watch --live` 运行连续观察，合成按钮先移动再消失，正常发送三帧，每轮最多十二次模型调用。`--ui --lab --live` 使用 DeepSeek 对两张合成收件箱图片分别定位，自动测试会点击确认，最多四次模型调用。`--ui --archive --live` 运行多步归档，脚本代替用户逐步确认，正常两次规划、最多四次计费调用，不会自动重试。不要把真实密钥写入仓库。发布前另行确认包名、目标市场的收录要求和兼容版本。
 
 ## English
+
+Version 0.13 adds opt-in local Mandarin playback and same-screen follow-ups. Restart the bundled voice.py after upgrading. Say 再说一遍 to repeat the last answer locally. The separate 语音逛馆 mode uses voice commands to search the built-in offline catalog and open book details. It never saves books or uses a cloud model. Enable SKYDIVEKIT_BROWSER and install Playwright for this mode.
 
 Optional Mandarin dictation uses the bundled voice.py helper and a locally cached faster-whisper model. Start it with your exact local DSH origin as shown above. After freezing a frame, choose 语音输入. Review the transcript before sending. Esc cancels dictation or dismisses an in-flight answer. For hands-free questions during a share, open 语音对话, opt in to automatic uploads and start listening. Prefix a Mandarin question with 请问 or a target with 帮我找. Up to six utterances in 60 seconds. Recognized commands send the current frame and text to DeepSeek via DSH. Esc stops both sharing and listening.
 

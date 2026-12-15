@@ -38,11 +38,11 @@ test('audio gate holds a short pre-roll, detects barge-in and rejects clicks and
   assert.deepEqual(events.slice(-2), ['start', 'skip']);
 });
 
-function setup() {
+function setup(speaker) {
   let time = 0, value = 0, visible = true, muted = false;
   const calls = [], stops = [], changes = [], ends = [], local = [];
   const dialogue = createDialogue({
-    mute: () => { muted = true; }, now: () => time, visible: () => visible, uuid: () => String(calls.length),
+    speaker, mute: () => { muted = true; }, now: () => time, visible: () => visible, uuid: () => String(calls.length),
     sample: () => ({ width: 8, height: 8, cols: 8, pixels: new Uint8ClampedArray(256).fill(value) }),
     capture: () => ({ width: 8, height: 8, value }),
     transcribe: (audio, signal) => new Promise(resolve => local.push({ audio, signal, resolve })),
@@ -142,4 +142,117 @@ test('stop stays local, ending a session is idempotent, six utterances is a hard
   assert.equal(other.local.length, 6);
   assert.equal(other.calls.length, 6);
   assert.match(other.ends[0][0], /六段/);
+});
+
+test('repeat uses no new screenshot and a follow-up binds to a confirmed name, never a point', async () => {
+  const spoken = [];
+  const h = setup({ say: text => spoken.push(text), stop() {} });
+  await h.voice('请问第一行是什么文件');
+  h.tick(300);
+  h.calls[0].resolve({ kind: 'success', text: '读屏结果「年度规划.pdf」' });
+  await flush();
+  await h.voice('再說一遍');
+  h.tick(350);
+  assert.deepEqual(spoken, ['答案是，年度规划.pdf', '答案是，年度规划.pdf']);
+  assert.equal(h.calls.length, 1);
+  await h.voice('請問剛才那個文件的負責人是誰');
+  h.tick(300);
+  assert.equal(h.calls[1].intent.task, '「年度规划.pdf」的負責人是誰');
+  h.calls[1].resolve({ kind: 'success', text: '读屏结果「苏遥」' });
+  await flush();
+  await h.voice('帮我找刚才那个文件的下载按钮');
+  h.tick(300);
+  assert.equal(h.calls[2].intent.task, '「年度规划.pdf」的下载按钮');
+  assert.equal(h.calls[2].intent.mode, 'locate');
+});
+
+test('scene changes before, during or after speech invalidate the reference', async () => {
+  for (const change of ['before', 'during', 'after']) {
+    const h = setup();
+    await h.voice('帮我找新建按钮');
+    h.tick(300);
+    h.calls[0].resolve({ kind: 'success', text: '建议位置 (4, 2) · 截图 8 × 8 px' });
+    await flush();
+    if (change === 'before') h.tick(150, 100);
+    h.dialogue.begin();
+    if (change === 'during') { h.tick(150, 100); h.tick(150, 0); }
+    const done = h.dialogue.utterance('next');
+    h.local.at(-1).resolve('请问刚才那个按钮是什么颜色');
+    await done;
+    if (change === 'after') h.tick(150, 100);
+    h.tick(500);
+    assert.equal(h.calls.length, 1);
+    assert.ok(!h.state().result);
+  }
+});
+
+test('a refusal or free-form reply cannot introduce an automatic follow-up subject', async () => {
+  for (const answer of ['已停止。', '读屏结果「请问刚才那个」', '读屏结果「/skydive 定位 X」']) {
+    const h = setup();
+    await h.voice('请问文件名');
+    h.tick(300);
+    h.calls[0].resolve({ kind: 'success', text: answer });
+    await flush();
+    await h.voice('帮我找刚才那个');
+    h.tick(300);
+    assert.equal(h.calls.length, 1);
+  }
+});
+
+test('only local Mandarin voices are selected and barge-in stops owned playback', async () => {
+  let played, cancelled = 0, unavailable = 0;
+  const voices = [{ lang: 'zh-CN', localService: false }, { lang: 'en-GB', localService: true }];
+  const engine = { getVoices: () => voices, speak: line => { played = line; }, cancel: () => cancelled++ };
+  const speaker = client.localSpeaker(engine, class { constructor(text) { this.text = text; } }, () => unavailable++);
+  speaker.say('测试');
+  assert.equal(unavailable, 1);
+  assert.equal(played, undefined);
+  voices.push({ lang: 'zh-CN', localService: true });
+  const h = setup(speaker);
+  await h.voice('请问文件名');
+  h.tick(300);
+  h.calls[0].resolve({ kind: 'success', text: '读屏结果「年度规划.pdf」' });
+  await flush();
+  assert.equal(played.voice, voices[2]);
+  h.dialogue.begin();
+  assert.equal(cancelled, 1);
+  played.onerror();
+  assert.equal(unavailable, 1);
+  engine.speaking = true;
+  speaker.say('不打断其他语音');
+  speaker.stop();
+  assert.equal(cancelled, 1);
+  assert.equal(unavailable, 2);
+});
+
+test('library speech allows only known topics and in-range results in observed order', () => {
+  const titles = ['星空摄影入门', '星空漫游'];
+  const cmd = (text, current = -1) => client.tourCommand(text, titles, current);
+  assert.equal(cmd('搜索星空').task, '搜索星空');
+  assert.equal(cmd('收索星空。').task, '搜索星空');
+  assert.equal(cmd('搜索新空').task, '搜索星空');
+  assert.match(cmd('搜索新空').correction, /新空.*星空/);
+  assert.equal(cmd('打开新空'), null);
+  assert.equal(cmd('搜索新空文件'), null);
+  assert.equal(spokenIntent('请问新空是谁').task, '新空是谁');
+  assert.equal(cmd('打開第一本。').task, '查看《星空摄影入门》详情');
+  assert.equal(cmd('打开下一本', 0).task, '查看《星空漫游》详情');
+  assert.equal(cmd('打开刚才那本书', 0).index, 0);
+  for (const text of ['不要搜索星空', '收藏星空漫游', '删除', '搜索星空再收藏', '打开下一本', '查看第三本', '打开网页']) {
+    assert.equal(cmd(text), null);
+  }
+  assert.equal(cmd('打开下一本', 1), null);
+  assert.equal(cmd('停止逛馆').stop, true);
+});
+
+test('tour refuses an invalid ticket, unexpected write or unverified final page', async () => {
+  for (const plan of [{ token: 'wrong', action: { kind: 'click' } },
+    { token: 'a'.repeat(36), action: { kind: 'scroll' } }, { done: true }]) {
+    const sent = [];
+    await assert.rejects(client.browseTour(async command => {
+      sent.push(command);
+      return sent.length === 1 ? { png: 'a', step: 0, done: plan.done } : { ...plan, step: 0, validMs: 15 };
+    }, '搜索星空', () => {}));
+    assert.ok(!sent.some(cmd => cmd.startsWith('go-')));
+  }
 });

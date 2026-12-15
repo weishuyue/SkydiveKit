@@ -6,7 +6,7 @@
 
 你刚看完发给 Maya 的回复，点下批准前，窗口已经切到了 Noah。电脑助手还应该执行刚才的操作吗？SkydiveKit 把这个容易忽略的问题做成了一个可以亲手验证的实验。
 
-**[DeepSeek Harness 插件 v0.12](plugins/dsh-skydivekit/)** · 授权语音对话后，说“请问”读屏或“帮我找”定位，插件会自动把当前截图和文字发给 DeepSeek。可以插话打断，按 Esc 结束共享。窗口只读，模型调用可能计费。[语音问答和连续任务实测](docs/dsh-skydivekit.md)
+**[DeepSeek Harness 插件 v0.13](plugins/dsh-skydivekit/)** · 在共享窗口里追问刚才的目标、听取本机中文播报，或用语音浏览独立离线资料库。共享窗口只读，授权后新问题和截图会发给 DeepSeek，可能计费。[追问和自动查书实测](docs/dsh-skydivekit.md)
 
 [![SkydiveKit 模拟收件箱、动作轨迹与发送前确认](docs/playground.png)](https://weishuyue.github.io/SkydiveKit/)
 

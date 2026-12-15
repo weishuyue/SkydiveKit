@@ -1,5 +1,57 @@
 # DSH 插件验证记录
 
+## v0.13 语音追问、本机播报与离线查书 · 2026 年 12 月 16 日
+
+[操作说明](../plugins/dsh-skydivekit/README.md#语音追问播报与查书--v013) · [追问结果](results/dsh-follow13.png) · [搜索结果](results/dsh-search13.png) · [第一本](results/dsh-open13.png) · [下一本](results/dsh-next13.png)
+
+在 macOS 临时 DSH Web 0.2.2-rc.5 安装 v0.13.0。语音输入使用 Tingting 合成音频、Chrome 虚拟麦克风和本机 faster-whisper tiny。播报选用浏览器返回的本机普通话音色。测试将单条播报音量设为零，通过浏览器语音事件验证，不改变系统音量。没有测试真实麦克风、声音听感或外放回声。
+
+### 共享窗口追问
+
+| 语音输入 | 观察结果 | DeepSeek 调用 |
+| --- | --- | ---: |
+| 请问，第一行的文件名是什么 | 年度规划.pdf | 1 |
+| 再说一遍 | 本机重复上次回答，发送帧数保持为 1 | 0 |
+| 请问，刚才那个文件的负责人是谁 | 侧栏显示目标为“年度规划.pdf”的负责人，返回“苏遥” | 1 |
+
+三次播报均启动。前两次播放因下一句话开始而收到 interrupted 事件。新问题使用当时的单张截图。会话只保留上一条有效结果及有限的文件名或用户定位目标，不回传旧图、坐标或整段历史。[对话测试](../tests/dsh-dialogue.test.mjs)分别在说话前、说话中和等待画面稳定时切换画面，确认过期追问未发出。
+
+### 语音逛馆
+
+三条离线指令共执行五个浏览器动作。每条指令使用新的独立 Chrome 实例。插件通过 DSH 的本地执行路径逐步核对页面、控件与一次性操作凭据。界面保留实际搜索顺序和刚才打开的书目。本轮没有请求屏幕共享，也没有调用云端模型。
+
+| 语音输入 | 结果 | 从播放到显示 |
+| --- | --- | ---: |
+| 搜索星空 | 找到《星空漫游》和《星空摄影入门》 | 3.314 秒 |
+| 打开第一本 | 查看《星空漫游》 | 3.815 秒 |
+| 打开下一本 | 查看《星空摄影入门》 | 3.818 秒 |
+
+前两条播报被插话打断，最后一条正常播放到结束，浏览器返回 end 事件。
+
+短语音识别曾把“搜索星空”写成“收索星空”或“搜索新空”。仅在离线馆藏的完整搜索指令中允许这两个变体。“新空”按“星空”搜索时会提示用户。其他主题和自由文本不做替换。样本只有两类任务，不能由此推算真实环境的成功率。
+
+[浏览器测试](../tests/dsh-voice-ui.mjs)检查当前书目、播报文本、本机音色以及退出时的音轨状态。[宿主测试](../tests/dsh-browser.test.mjs)检查搜索结果顺序和拒绝收藏、未知目标及云端执行。语音逛馆的自动执行仅限内置离线资料库。
+
+### 复现
+
+先按下方 v0.11 和 v0.12 的步骤准备本机依赖、当前版本安装包、question11.wav、dialog12.wav 和 stop12.wav。升级后要使用新版 voice.py。测试自行启动和关闭语音服务，需空闲端口 17653 和可用的浏览器本地中文音色。
+
+```sh
+say -v Tingting -r 160 -o .local/search13.aiff '搜索星空。'
+say -v Tingting -r 160 -o .local/open13.aiff '打开第一本。'
+say -v Tingting -r 160 -o .local/next13.aiff '打开下一本。'
+say -v Tingting -r 160 -o .local/follow13.aiff '请问，刚才那个文件的负责人是谁？'
+say -v Tingting -r 160 -o .local/repeat13.aiff '再说一遍。'
+for sample in search13 open13 next13 follow13 repeat13; do
+  ffmpeg -v error -i ".local/$sample.aiff" -ar 16000 -ac 1 -c:a pcm_s16le ".local/$sample.wav"
+done
+node --test tests/dsh-*.test.mjs
+"$SKYDIVEKIT_VOICE_PYTHON" -B tests/dsh-voice-service.py -v
+node tests/dsh-smoke.mjs --packed --ui --tour --preview
+```
+
+仅在已通过环境配置 DEEPSEEK_API_KEY 且接受计费时运行 `node tests/dsh-smoke.mjs --packed --ui --dialogue --live --follow --preview`，验证真实追问。正常流程触发两次读屏调用。
+
 ## v0.12 共享窗口里的语音问答与定位 · 2026 年 12 月 16 日
 
 [使用说明](../plugins/dsh-skydivekit/README.md#语音对话--v012) · [第一次回答](results/dsh-dialogue-0.png) · [恢复行序后的回答](results/dsh-dialogue-1.png) · [定位标记](results/dsh-dialogue-point.png)

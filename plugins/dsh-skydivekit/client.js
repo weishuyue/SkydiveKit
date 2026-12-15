@@ -677,6 +677,177 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         h('strong', null, row.value))));
   }
 
+  function tourCommand(raw, titles, current) {
+    if (typeof raw !== 'string' || raw.length > 80 || /[\p{Cc}\p{Cf}]/u.test(raw)) return null;
+    const text = raw.replace(/[\s《》。，,！!]/gu, '').replace(/^请|^請/u, '');
+    if (/^(停止|结束|結束)(对话|對話|逛馆|逛館)?$/u.test(text)) return { stop: true };
+    // This correction is scoped to a complete search in the two-topic
+    // offline catalog. It never changes a filename, book title or free text.
+    const search = /^(?:搜索|收索|搜尋|搜一下|查找)(星空|新空|潮汐)$/u.exec(text);
+    if (search) {
+      const topic = search[1] === '新空' ? '星空' : search[1];
+      return { task: '搜索' + topic, correction: topic === search[1] ? '' : '听到“新空”，按馆藏主题“星空”搜索' };
+    }
+    const open = /^(?:打开|打開|查看|看看)(.+?)(?:的?详情|的?詳情)?$/u.exec(text);
+    if (!open) return null;
+    const ordinal = { 第一本: 0, 第1本: 0, 第二本: 1, 第2本: 1 };
+    let index = Object.hasOwn(ordinal, open[1]) ? ordinal[open[1]] : titles.indexOf(open[1]);
+    if (current >= 0) {
+      if (open[1] === '下一本') index = current + 1;
+      if (open[1] === '上一本') index = current - 1;
+      if (/^(刚才|剛才)那本(?:书|書)?$/u.test(open[1])) index = current;
+    }
+    if (!titles[index]) return null;
+    return { task: '查看《' + titles[index] + '》详情', index };
+  }
+
+  // Existing host-side tickets and fresh-page checks still run on every
+  // step. The tour cannot enter the save, custom page or live model paths.
+  async function browseTour(call, task, preview) {
+    let frame = await call('local tour ' + task);
+    const history = [];
+    for (let step = 0; step <= 3; step++) {
+      if (frame.step !== step || !frame.png) throw Error('stale frame');
+      preview(frame.png, history.slice());
+      if (frame.done && frame.tour) return frame.tour;
+      if (step === 3 || frame.correction) break;
+      const plan = await call('plan-' + step);
+      if (plan.step !== step || !/^[a-f0-9-]{36}$/.test(plan.token) || !(plan.validMs > 0) ||
+          !['type', 'click'].includes(plan.action?.kind)) throw Error('invalid ticket');
+      frame = await call('go-' + plan.token);
+      history.push(frame.last);
+    }
+    throw Error('unverified tour');
+  }
+
+  function VoiceLibrary({ web, back }) {
+    const session = useRef(null);
+    const [state, setState] = useState({ phase: '准备就绪' });
+    const [aloud, setAloud] = useState(false);
+    const [unavailable, setUnavailable] = useState(false);
+    useLayoutEffect(() => {
+      window.speechSynthesis?.getVoices();
+      const stop = () => session.current?.finish('语音逛馆已停止');
+      const escape = e => { if (e.key === 'Escape') stop(); };
+      const hide = () => { if (document.hidden) stop(); };
+      document.addEventListener('keydown', escape);
+      document.addEventListener('visibilitychange', hide);
+      window.addEventListener('pagehide', stop);
+      return () => {
+        session.current?.finish();
+        document.removeEventListener('keydown', escape);
+        document.removeEventListener('visibilitychange', hide);
+        window.removeEventListener('pagehide', stop);
+      };
+    }, []);
+
+    function start() {
+      if (session.current || document.hidden) return;
+      let turns = 0, titles = [], current = -1, pending, closed = false;
+      const speaker = aloud ? localSpeaker(window.speechSynthesis, window.SpeechSynthesisUtterance,
+        () => setUnavailable(true)) : null;
+      setUnavailable(false);
+      setState({ running: true, phase: '正在连接本机语音', turns });
+      const update = patch => { if (!closed) setState(old => ({ ...old, ...patch })); };
+      function cancel() {
+        speaker?.stop();
+        const old = pending;
+        pending = null;
+        if (!old) return;
+        old.controller.abort();
+        if (old.sent) void web(old.id, 'stop').catch(() => {});
+      }
+      function finish(phase) {
+        if (closed) return;
+        closed = true;
+        session.current = null;
+        clearTimeout(timer);
+        cancel();
+        close();
+        if (phase) setState({ phase });
+      }
+      function begin() {
+        if (closed) return;
+        cancel();
+        update({ phase: '正在听' });
+      }
+      async function utterance(audio) {
+        if (closed || turns >= 6) return;
+        const run = pending = { id: crypto.randomUUID(), controller: new AbortController() };
+        turns++;
+        if (turns === 6) close();
+        update({ phase: '正在本机识别', turns, correction: '' });
+        const valid = () => !closed && !document.hidden && pending === run;
+        async function call(command) {
+          if (!valid()) throw Error('stopped');
+          run.sent = true;
+          const reply = await web(run.id, command);
+          if (!valid() || reply.kind !== 'success') throw Error('failed');
+          return JSON.parse(reply.text);
+        }
+        try {
+          const signal = AbortSignal.any([run.controller.signal, AbortSignal.timeout(12000)]);
+          const { text } = await voiceCall('library', signal, audio);
+          if (!valid()) return;
+          const intent = tourCommand(text, titles, current);
+          if (intent?.stop) return finish('已收到停止指令');
+          if (!intent) {
+            pending = null;
+            const heard = typeof text === 'string' && text.trim() ? '听到「' + text.trim().slice(0, 80) + '」，' : '';
+            return update({ phase: heard + '未找到对应书目或口令，未执行' });
+          }
+          const target = titles[intent.index];
+          if (!target) { titles = []; current = -1; }
+          update({ phase: '正在浏览 · ' + intent.task, history: [], png: null, correction: intent.correction });
+          const info = await browseTour(call, intent.task, (png, history) => {
+            if (valid()) update({ png, history });
+          });
+          if (!valid()) return;
+          if (target) {
+            if (info.title !== target) throw Error('wrong detail');
+            current = intent.index;
+          } else {
+            if (info.titles?.length !== 2 || new Set(info.titles).size !== 2 ||
+                !info.titles.every(t => typeof t === 'string' && /^[\p{L}]{1,32}$/u.test(t))) throw Error('bad results');
+            titles = info.titles;
+          }
+          pending = null;
+          const phase = target ? '正在查看《' + target + '》' : '找到两本书 · ' + titles.join('、');
+          update({ phase });
+          speaker?.say(phase);
+        } catch {
+          if (pending === run) finish('任务未通过核对，请检查本机语音服务和独立浏览器配置。');
+        }
+      }
+      const timer = setTimeout(() => finish('已到 60 秒上限'), 60000);
+      const close = connectMic({ begin, utterance, publish: phase => update({ phase }), finish });
+      session.current = { finish };
+    }
+
+    return h('div', { className: 'sdk-content' },
+      h('header', null, h(Icon, { size: 30 }), h('strong', null, '语音逛馆'),
+        h('small', null, '独立浏览器 · 本地执行')),
+      h('div', { className: 'sdk-watch' },
+        h('strong', null, '说“搜索星空”或“搜索潮汐”'),
+        h('div', null, '找到书目后，可以说“打开第一本”“打开下一本”或“打开上一本”。'),
+        h('small', null, '只自动搜索和打开内置资料库详情。不开启屏幕共享，不收藏，不调用云端模型。DSH 可能保存任务和页面截图。'),
+        state.running ? h('small', null, state.turns === 6 ? '麦克风已关闭，已到六段上限。' :
+          '已识别 ' + state.turns + ' / 6 段 · 说“停止逛馆”或按 Esc 结束') :
+          h('label', { className: 'sdk-consent' }, h('input', { type: 'checkbox', checked: aloud,
+            onChange: e => setAloud(e.target.checked) }), '本机中文播报书名')),
+      state.png && h('div', { className: 'sdk-media' }, h('img', { src: 'data:image/png;base64,' + state.png,
+        alt: '语音逛馆当前页面' })),
+      h('div', { role: 'status', className: 'sdk-message' }, state.phase),
+      state.correction && h('small', null, state.correction),
+      state.history?.length > 0 && h('small', null, state.history.join(' → ')),
+      unavailable && h('small', null, '本机播报不可用，请查看文字。'),
+      h('div', { className: 'sdk-row' },
+        state.running ? button('停止逛馆', () => session.current?.finish('语音逛馆已停止')) :
+          button('开启麦克风并自动查书', start, true),
+        button('返回窗口定位', back)),
+      h('small', null, '需启用 SKYDIVEKIT_BROWSER 和本机 voice.py。每次最多监听 60 秒，音频只在本机转写。'));
+  }
+
   function BrowserLab({ web, back, options = false, form = false }) {
     const active = useRef(null);
     const [view, show] = useState({ step: 0 });
@@ -898,10 +1069,68 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     };
   }
 
+  // Only use installed Mandarin voices. Never send answers to a network
+  // synthesizer or cancel another caller's existing speech queue.
+  function localSpeaker(engine, Utterance, unavailable) {
+    let active;
+    const stop = () => {
+      if (!active) return;
+      active = null;
+      try { engine.cancel(); } catch { /* The page may be closing. */ }
+    };
+    function say(text) {
+      stop();
+      try {
+        const voice = engine?.getVoices().find(v => v.localService &&
+          /^zh[-_](?:CN|Hans(?:[-_]CN)?)$/i.test(v.lang));
+        if (!voice || !Utterance || engine.speaking || engine.pending) return unavailable();
+        const line = new Utterance(text);
+        active = line;
+        line.voice = voice;
+        line.lang = voice.lang;
+        line.onend = () => { if (active === line) active = null; };
+        line.onerror = () => {
+          if (active !== line) return;
+          active = null;
+          unavailable();
+        };
+        engine.speak(line);
+      } catch {
+        active = null;
+        unavailable();
+      }
+    }
+    return { say, stop };
+  }
+
+  // References stay bound to the verified screen. Only a literal filename
+  // or a user-supplied target can become the subject of a new question.
+  function conversationItem(intent, result, anchor) {
+    if (result.error) return null;
+    if (result.point) return { anchor, result, subject: intent.subject || intent.task, speech: '已经标出位置。' };
+    const value = /^读屏结果「(.{1,120})」$/u.exec(result.text)?.[1];
+    if (!value) return null;
+    const filename = /^[\p{L}\p{N}_ -]{1,64}\.[a-zA-Z0-9]{1,8}$/u.test(value);
+    const subject = filename ? value : intent.subject;
+    // Avoid reading back a wake phrase as a new command.
+    const speech = /请问|請問|读屏|讀屏|定位|帮我找|幫我找|停止|再[说說]一遍/u.test(value)
+      ? '请查看文字回答。' : '答案是，' + value;
+    return { anchor, result, subject, speech };
+  }
+
+  function followUp(intent, prior) {
+    const ref = /(?:刚才|剛才|上次)(?:的)?那[个個](?:文件|按钮|按鈕)?/u;
+    if (!ref.test(intent.task)) return intent;
+    if (!prior?.subject || prior.subject.length > 100) return null;
+    const task = intent.task.replace(ref, () => '「' + prior.subject + '」');
+    return task.length <= 500 ? { ...intent, task, subject: prior.subject, follow: true } : null;
+  }
+
   function spokenIntent(raw) {
     if (typeof raw !== 'string' || raw.length > 500 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw)) return null;
     const text = raw.trim().replace(/[！!。.?？]+$/u, '').trim();
     if (/^(?:停止|结束|結束)(?:对话|對話|共享|监听|監聽)?$/u.test(text)) return { mode: 'stop' };
+    if (/^(?:请问|請問)?[\s，,]*再[说說]一遍$/u.test(text)) return { mode: 'repeat' };
     const match = /^(请问|請問|读屏|讀屏|定位|帮我找|幫我找)[\s，,：:、]*(.+)$/u.exec(text);
     if (!match || !/[\p{L}\p{N}]/u.test(match[2])) return null;
     const mode = /^(定位|帮我找|幫我找)$/u.test(match[1]) ? 'locate' : 'read';
@@ -910,13 +1139,19 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
 
   // A speech onset invalidates all older work before ASR finishes. There is
   // never a queue of questions or images to replay after the page changes.
-  function createDialogue({ sample, capture, transcribe, send, interrupt, update, end,
+  function createDialogue({ sample, capture, transcribe, send, interrupt, update, end, speaker,
     mute = () => {}, now = () => performance.now(), visible = () => !document.hidden, uuid = () => crypto.randomUUID() }) {
     const deadline = now() + 60000;
     let epoch = 0, closed = false, sent = 0, turns = 0, stale = 0;
-    let local, remote, anchor, waiting, result, task = '', phase = '正在连接本机语音', last;
-    function invalidate() {
+    let local, remote, anchor, waiting, result, memory, task = '', phase = '正在连接本机语音', last;
+    function currentItem() {
+      if (memory && changed(memory.anchor, sample())) memory = null;
+      return memory;
+    }
+    function invalidate(keepItem = false) {
       epoch++;
+      speaker?.stop();
+      if (!keepItem) memory = null;
       local?.abort();
       local = null;
       if (remote) void interrupt(remote).catch(() => {});
@@ -965,7 +1200,9 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         if (changed(anchor, sample())) return discard();
         result = intent.mode === 'read'
           ? { text: answer.text, error: answer.kind !== 'success' } : suggestion(answer, shot);
+        memory = conversationItem(intent, result, anchor);
         publish(turns < 6 ? '可以继续说话' : '本轮已结束');
+        if (memory) speaker?.say(memory.speech);
       } catch {
         if (!closed && ticket === epoch) finish('请求失败或画面不可用');
       }
@@ -973,6 +1210,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     function tick() {
       if (!allowed()) return;
       try {
+        if (memory && !anchor) currentItem();
         if (anchor) {
           const current = sample();
           if (waiting) {
@@ -982,6 +1220,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
               return publish('画面未稳定，未发送');
             }
             if (changed(anchor, current)) {
+              if (waiting.intent.follow) return discard();
               anchor = current;
               waiting.since = time;
             } else if (time - waiting.since >= 300) {
@@ -1003,7 +1242,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       if (!allowed()) return;
       if (turns >= 6) return finish('已到六段语音上限');
       const pending = remote || local || waiting;
-      invalidate();
+      invalidate(!pending);
       task = '';
       publish(pending ? '已打断，正在听' : '正在听');
     }
@@ -1019,11 +1258,23 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         const text = await transcribe(audio, controller.signal);
         if (!allowed() || ticket !== epoch) return;
         local = null;
-        const intent = spokenIntent(text);
-        if (intent?.mode === 'stop') return finish('已收到停止指令');
-        if (!intent) return publish('未识别到口令，未发送');
+        const heard = spokenIntent(text);
+        if (heard?.mode === 'stop') return finish('已收到停止指令');
+        if (!heard) return publish('未识别到口令，未发送');
+        const prior = currentItem();
+        if (heard.mode === 'repeat') {
+          if (!prior) return publish('当前画面没有可重复的回答');
+          anchor = prior.anchor;
+          result = prior.result;
+          publish('已重复上次回答，未发送新截图');
+          speaker?.say(prior.speech);
+          return;
+        }
+        const intent = followUp(heard, prior);
+        if (!intent) return publish('请重新说出目标，未发送');
         task = intent.task;
-        anchor = sample();
+        anchor = intent.follow ? prior.anchor : sample();
+        memory = null;
         waiting = { intent, since: now(), until: now() + 2200 };
         publish('正在核对当前画面');
       } catch {
@@ -1244,6 +1495,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     const conversation = useRef(null);
     const [talk, setTalk] = useState(null);
     const [voiceConsent, setVoiceConsent] = useState(false);
+    const [aloud, setAloud] = useState(false);
+    const [speechError, setSpeechError] = useState(false);
     const [watch, setWatch] = useState(null);
     const [consent, setConsent] = useState(false);
     const [stage, setStage] = useState('idle');
@@ -1301,6 +1554,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       setConsent(false);
       setTalk(null);
       setVoiceConsent(false);
+      setAloud(false);
+      setSpeechError(false);
       setWatch(null);
       setFrame(null);
       setStage('idle');
@@ -1383,13 +1638,16 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     function converse() {
       if (stage !== 'preview' || !voiceConsent || conversation.current || document.hidden) return;
       const source = video.current;
+      const speaker = aloud ? localSpeaker(window.speechSynthesis, window.SpeechSynthesisUtterance,
+        () => setSpeechError(true)) : null;
       const dialogue = createDialogue({
+        speaker,
         mute: () => close(),
         sample: sampler(source),
         capture: () => capture(source),
         transcribe: async (audio, signal) => {
           const cancel = AbortSignal.any([signal, AbortSignal.timeout(12000)]);
-          return (await voiceCall('transcribe', cancel, audio)).text;
+          return (await voiceCall('dialogue', cancel, audio)).text;
         },
         send: ({ mode, task }, shot, id) => submit(task, shot.url.split(',')[1], mode === 'read' ? 'read' : undefined, id),
         interrupt,
@@ -1466,6 +1724,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }
     }
 
+    if (stage === 'tour') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 语音逛馆' },
+      h('style', null, styles), h(VoiceLibrary, { web, back: () => reset() }));
     if (stage === 'form') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 表单填写' },
       h('style', null, styles), h(BrowserLab, { web, form: true, back: () => reset() }));
     if (stage === 'options') return h('section', { className: 'sdk-pane', 'aria-label': 'SkydiveKit 控件识别' },
@@ -1497,6 +1757,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           button('模拟点击', () => { reset(); setStage('lab'); }),
           button('多步归档', () => { reset(); setStage('batch'); }),
           button('网页任务', () => { reset(); setStage('browser'); }),
+          button('语音逛馆', () => { reset(); setStage('tour'); }),
           button('控件识别', () => { reset(); setStage('options'); }),
           button('表单填写', () => { reset(); setStage('form'); })),
         watch && h('div', { className: 'sdk-watch' },
@@ -1510,7 +1771,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
             h('small', null, '剩余 ' + talk.seconds + ' 秒')),
           h('small', null, talk.turns < 6 ? '以“请问”或“帮我找”开头，可以直接插话。说“停止对话”或按 Esc 结束。'
             : '已到六段上限，麦克风已关闭。按 Esc 结束共享。'),
-          talk.task && h('div', null, '听到「' + talk.task + '」'),
+          talk.task && h('div', null, '本轮目标 · ' + talk.task),
+          aloud && h('small', null, speechError ? '本机播报不可用，请查看文字。' : '本机播报已开启 · 说“再说一遍”可重听'),
           h('div', { className: 'sdk-row' },
             h('small', null, '语音 ' + talk.turns + ' / 6 段 · 已发送 ' + talk.sent + ' 帧 · 已清除 ' + talk.stale + ' 次过时画面'),
             button('停止对话并结束共享', () => conversation.current?.finish('已手动停止')))),
@@ -1519,13 +1781,17 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           button(active ? '停止观察并结束共享' : '停止共享', () => reset())),
         frame && h('small', null, frame.width + ' × ' + frame.height + ' px · 仅分析上图'),
         stage === 'preview' && h('details', { className: 'sdk-watch',
-          onToggle: e => { if (!e.currentTarget.open) setVoiceConsent(false); } },
+          onToggle: e => { if (e.currentTarget.open) window.speechSynthesis?.getVoices();
+            else { setVoiceConsent(false); setAloud(false); } } },
           h('summary', { style: { cursor: 'pointer', fontWeight: 600 } }, '语音对话 · 边看边问'),
           h('p', null, '说“请问第一行的文件名是什么”或“帮我找下载按钮”。无需逐次确认，只读，不点击。'),
           h('small', null, '最多 60 秒、6 段语音。音频由本机 voice.py 转写。口令触发后，DSH 保存并发送当前截图和文字给 DeepSeek，最多 12 次模型调用，可能计费。请避开私密内容和背景人声。'),
           h('label', { className: 'sdk-consent', style: { marginBlock: 12 } },
             h('input', { type: 'checkbox', checked: voiceConsent, onChange: e => setVoiceConsent(e.target.checked) }),
             '同意持续录音和按口令自动发送截图与文字'),
+          h('label', { className: 'sdk-consent', style: { marginBottom: 12 } },
+            h('input', { type: 'checkbox', checked: aloud, onChange: e => setAloud(e.target.checked) }),
+            '本机中文播报回答（建议戴耳机）'),
           button('开始语音对话', converse, true, !voiceConsent)),
         !chatting && h('label', null, frame ? '查找目标或输入读屏问题' : '查找目标', h('input', { value: task, maxLength: 500, disabled: pending || active || !!listening,
           placeholder: '例如，设计规范.pdf 左侧的复选框',
@@ -1596,5 +1862,5 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }),
     }, Body)));
   }
-  return { speechGate, spokenIntent, createDialogue, dictate, pcm16, createArchiveRun, readChoice, createReview, readLabPoint, verified, createObserver, changed, inject: ['slots', 'sidebarRightTabs', 'remote', 'remote.commands'], apply };
+  return { tourCommand, browseTour, localSpeaker, speechGate, spokenIntent, createDialogue, dictate, pcm16, createArchiveRun, readChoice, createReview, readLabPoint, verified, createObserver, changed, inject: ['slots', 'sidebarRightTabs', 'remote', 'remote.commands'], apply };
 } });

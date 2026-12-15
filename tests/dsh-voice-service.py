@@ -37,6 +37,7 @@ class VoiceTest(unittest.TestCase):
     @classmethod
     def transcribe(cls, samples, **opts):
         cls.calls += 1
+        cls.prompt = opts.get('initial_prompt')
         return [SimpleNamespace(text="早上", no_speech_prob=0.1),
                 SimpleNamespace(text="噪音", no_speech_prob=0.99)], {}
 
@@ -79,6 +80,13 @@ class VoiceTest(unittest.TestCase):
         for body in [bytes(32000), b"\x00\x10" * 200 + bytes(31800)]:
             self.assertEqual(json.loads(self.request(body)[2]), {"text": ""})
         self.assertEqual(self.calls, 0)
+
+    def test_prompts_are_scoped_to_the_current_mode(self):
+        for path, expected in [("/library", "星空、潮汐。"), ("/dialogue", "普通话，简体中文。"),
+                               ("/transcribe", None)]:
+            self.assertEqual(self.request(path=path)[0], 200)
+            self.assertEqual(self.prompt, expected)
+        self.assertEqual(self.request(path="/extra")[0], 403)
 
     def test_only_voiced_segments(self):
         status, allowed, body = self.request()

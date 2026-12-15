@@ -5,7 +5,7 @@
 
 **Would you still approve a click if the window changed while you were reading the prompt?** SkydiveKit lets you break an approval on purpose, inspect what happened, and try the same idea on a Windows app with Rust and Tauri.
 
-**[DeepSeek Harness plugin v0.12](plugins/dsh-skydivekit/)** · Ask about a shared window in Mandarin. With your permission, a spoken command sends the current frame and text to DeepSeek. Start speaking to interrupt, or press Esc to stop sharing. [Test results](docs/dsh-skydivekit.md)
+**[DeepSeek Harness plugin v0.13](plugins/dsh-skydivekit/)** · Ask follow-up questions about a shared window and hear answers in Mandarin. With permission, new questions send the current frame and text to DeepSeek. Try voice navigation in a separate offline catalog. [Test results](docs/dsh-skydivekit.md)
 
 [![SkydiveKit playground showing an unsent reply to Maya, an action trace and the option to switch recipients before approval](docs/playground.png)](https://weishuyue.github.io/SkydiveKit/?demo=review)
 

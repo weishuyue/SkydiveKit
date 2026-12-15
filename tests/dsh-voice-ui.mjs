@@ -24,9 +24,20 @@ export async function exerciseVoice(page, panel, button, live) {
       await ctx.resume();
       const buffer = await ctx.decodeAudioData(Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer);
       const test = window.testVoice = { tracks: [], mode: 'hold', requests: 0 };
+      // Exercise installed browser voices without sound on the user's machine.
+      test.spoken = [];
+      const synth = window.speechSynthesis;
+      const speak = synth.speak.bind(synth);
+      synth.speak = line => {
+        const entry = { text: line.text, local: line.voice?.localService, events: [] };
+        test.spoken.push(entry);
+        for (const name of ['start', 'end', 'error']) line.addEventListener(name, event => entry.events.push(event.error || name));
+        line.volume = 0;
+        speak(line);
+      };
       const original = window.fetch.bind(window);
       window.fetch = (url, options) => {
-        if (String(url).endsWith('/transcribe')) {
+        if (/\/(?:transcribe|dialogue|library)$/.test(String(url))) {
           if (test.mode === 'late') {
             test.pending = options.signal;
             return new Promise(resolve => { test.respond = () => resolve(Response.json({ text: '过期问题' })); });
@@ -57,6 +68,7 @@ export async function exerciseVoice(page, panel, button, live) {
         return dest.stream;
       } });
     }, audio.toString('base64'));
+    if (process.argv.includes('--tour')) return await exerciseTour(page, button);
     if (process.argv.includes('--dialogue')) return await exerciseDialogue(page, panel, button, live);
     await button('选择窗口').click();
     await button('截取一帧并停止共享').click();
@@ -129,7 +141,50 @@ export async function exerciseVoice(page, panel, button, live) {
   }
 }
 
+async function exerciseTour(page, button) {
+  await button('语音逛馆').click();
+  const lab = page.getByRole('region', { name: 'SkydiveKit 语音逛馆' });
+  const status = lab.getByRole('status');
+  await lab.getByRole('checkbox', { name: '本机中文播报书名' }).check();
+  await button('开启麦克风并自动查书').click();
+  await lab.getByText('正在聆听', { exact: true }).waitFor();
+  const cases = [
+    ['search13', '找到两本书 · 星空漫游、星空摄影入门'],
+    ['open13', '正在查看《星空漫游》'],
+    ['next13', '正在查看《星空摄影入门》'],
+  ];
+  for (const [file, expected] of cases) {
+    const t = performance.now();
+    await playClip(page, file);
+    await lab.getByText(expected, { exact: true }).waitFor({ timeout: 15000 }).catch(async () => {
+      throw Error('Tour stage ' + file + ' failed: ' + await status.innerText());
+    });
+    assert.equal(await lab.getByRole('img').count(), 1);
+    assert.equal(await button('确认本步').count(), 0);
+    console.log(file, expected, Math.round(performance.now() - t), 'ms');
+    if (process.argv.includes('--preview')) await lab.screenshot({ path: '.local/dsh-' + file + '.png' });
+  }
+  assert.equal(await page.evaluate(() => window.testCapture.requests.length), 0);
+  await page.waitForFunction(() => window.testVoice.spoken[2]?.events.includes('end'), null, { timeout: 14000 });
+  const audio = await page.evaluate(() => window.testVoice.spoken);
+  assert.deepEqual(audio.map(t => t.text), cases.map(c => c[1]));
+  assert.ok(audio.every(t => t.local));
+  console.log('Local speech events', audio.map(t => t.events));
+  assert.ok(audio.every(t => t.events.includes('start')));
+  assert.ok(audio.every(t => t.events.some(e => ['interrupted', 'canceled', 'end'].includes(e))));
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.testVoice.tracks.every(t => t.readyState === 'ended'));
+  await button('开启麦克风并自动查书').waitFor();
+  assert.equal(await lab.getByRole('img').count(), 0);
+}
+
+async function playClip(page, file) {
+  const wav = file ? await readFile('.local/' + file + '.wav', 'base64') : null;
+  await page.evaluate(audio => window.testVoice.play(audio), wav);
+}
+
 async function exerciseDialogue(page, panel, button, live) {
+  const follow = process.argv.includes('--follow');
   const start = async () => {
     await button('选择窗口').click();
     await panel.getByText('语音对话 · 边看边问', { exact: true }).click();
@@ -137,6 +192,7 @@ async function exerciseDialogue(page, panel, button, live) {
     assert.ok(!await consent.isChecked());
     assert.ok(await button('开始语音对话').isDisabled());
     await consent.check();
+    if (follow) await panel.getByRole('checkbox', { name: /本机中文播报回答/ }).check();
     await button('开始语音对话').click();
     await panel.getByText('正在聆听', { exact: true }).waitFor();
   };
@@ -145,10 +201,7 @@ async function exerciseDialogue(page, panel, button, live) {
       window.testVoice.tracks.every(track => track.readyState === 'ended'));
     await button('选择窗口').waitFor();
   };
-  const play = async file => {
-    const wav = file ? await readFile('.local/' + file + '.wav', 'base64') : null;
-    await page.evaluate(audio => window.testVoice.play(audio), wav);
-  };
+  const play = file => playClip(page, file);
   const status = panel.getByRole('status');
   await start();
   await page.keyboard.press('Escape');
@@ -176,7 +229,23 @@ async function exerciseDialogue(page, panel, button, live) {
   assert.equal(await status.count(), 0);
   console.log('Fresh consent required. Unprefixed question kept local.');
   const point = process.argv.includes('--point');
-  if (point) {
+  if (follow) {
+    await play('dialog12');
+    await panel.getByText('读屏结果「年度规划.pdf」', { exact: true }).waitFor({ timeout: 30000 });
+    await play('repeat13');
+    await panel.getByText('已重复上次回答，未发送新截图', { exact: true }).waitFor({ timeout: 12000 });
+    assert.match(await panel.innerText(), /已发送 1 帧/);
+    await play('follow13');
+    await panel.getByText('读屏结果「苏遥」', { exact: true }).waitFor({ timeout: 30000 }).catch(async () => {
+      throw Error('Follow-up did not resolve. ' + await panel.innerText());
+    });
+    assert.match(await panel.innerText(), /本轮目标 · 「年度规划.pdf」/);
+    const spoken = await page.evaluate(() => window.testVoice.spoken);
+    assert.deepEqual(spoken.map(t => t.text), ['答案是，年度规划.pdf', '答案是，年度规划.pdf', '答案是，苏遥']);
+    assert.ok(spoken.every(t => t.local));
+    console.log('Answered filename, repeated locally and resolved its owner. Local speech events', spoken.map(t => t.events));
+    if (process.argv.includes('--preview')) await panel.screenshot({ path: '.local/dsh-follow13.png' });
+  } else if (point) {
     // Measure the blue New button directly on the original fixture. Ignore
     // the white glyphs within it and compare against the rendered marker.
     const bounds = await page.evaluate(() => {
@@ -237,7 +306,7 @@ async function exerciseDialogue(page, panel, button, live) {
   assert.match(await status.innerText(), /已收到停止指令/);
   const expected = point ? 1 : live ? 2 : 0;
   assert.ok((await status.innerText()).includes('共发送 ' + expected + ' 帧'));
-  assert.equal(await page.evaluate(() => window.testVoice.requests), expected + 2);
+  assert.equal(await page.evaluate(() => window.testVoice.requests), expected + (follow ? 3 : 2));
   await start();
   await button('收起右侧边栏').click();
   await page.waitForFunction(() => window.testCapture.track.readyState === 'ended' &&
