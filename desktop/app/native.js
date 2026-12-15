@@ -89,9 +89,15 @@ function quartz() {
     // vertical delta on Apple Silicon, even when CGEventPost succeeds.
     scroll(dy, position) {
       if (scrollArea(dy, position)) return;
-      const e = wheel(null, 0, 1, -dy, 0, 0);
-      if (position) locate(e, position);
-      emit(e);
+      // Chrome can discard a pixel delta without a complete trackpad gesture.
+      // Only the changed phase carries motion, so it is applied once.
+      for (const phase of [1, 2, 4]) {
+        const e = wheel(null, 0, 1, phase === 2 ? -dy : 0, 0, 0);
+        if (position) locate(e, position);
+        field(e, 88, 1);
+        field(e, 99, phase);
+        emit(e);
+      }
     },
     key(code, down, mask) {
       const e = keyboard(null, code, down);

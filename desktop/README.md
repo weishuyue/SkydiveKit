@@ -34,3 +34,9 @@ npm run smoke
 使用 DeepSeek 时，先把浮动栏拖到要操作的屏幕，再说话或输入指令。截图、控件坐标、标记和确认框使用同一块屏幕。跨屏拖动会停止当前任务与共享，需重新启动。每次仅共享一块屏幕。
 
 运行 `node scripts/start.js scripts/check-mac-displays.js` 在各屏放置临时色块并检查实际采集结果、旧流释放和标记位置。图像留在本机，测试不调用模型。
+
+## Chrome 实测
+
+确保独立 Node.js 能加载 `playwright`、`koffi`，并将 `CHROME_PATH` 指向本机 Chrome 可执行文件。运行 `node scripts/check-mac-chrome.js` 将打开一次性配置的 Chrome，先校验前台窗口和指针下的进程，再通过本机语音路径派发一次原生滚动。测试会移动鼠标，检测到用户移动后会停止。
+
+加上 `--live` 并提供 `DEEPSEEK_API_KEY` 将使用合成语音提出复合请求，最多两次调用模型，可能计费。仅发送临时测试页的视口截图，核对滚动后新出现的第二页花名。浏览器仅用于准备、抓取和读取结果，不通过 Playwright 滚动。
