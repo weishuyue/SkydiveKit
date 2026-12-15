@@ -21,7 +21,7 @@ npm run smoke
 
 安装依赖后在本目录运行 `node scripts/install-dsh.js`。脚本将运行时独立复制到 `~/.dsh/local-plugins/`，更新 `skydivekit-desktop` 符号链接，保留旧版本。使用 `dsh plugin --profile desktop add ../plugins/dsh-skydivekit` 安装插件。看不到入口时保存工作并重启 DSH。
 
-在 DSH 右侧栏打开 **SkydiveKit → 打开桌面语音**。也可以在会话输入 `/skydive 桌面 启动`、`/skydive 桌面 状态` 或 `/skydive 桌面 停止`。启动时不自动监听。浮动栏单独使用 DeepSeek 密钥，不读取 DSH 账户凭据。检查连接设置、麦克风、屏幕录制和辅助功能权限，再点击麦克风。说“向下滚动”测试本地操作。Esc 可中断当前任务，点击 **退出浮动栏** 会关闭由该 DSH 实例启动的进程。
+在 DSH 右侧栏打开 **SkydiveKit → 打开桌面语音**。也可以在会话输入 `/skydive 桌面 启动`、`/skydive 桌面 状态` 或 `/skydive 桌面 停止`。启动时不自动监听。默认直接使用独立的 DeepSeek 密钥。勾选「使用 DSH 的 DeepSeek 配置」后，DSH 代为调用 DeepSeek Flash，浮动栏无需密钥。此模式把每次发送的截图写入 DSH 本机附件库，结束会话不会自动删除。两种模式都可能计费，切换前请退出浮动栏。检查连接设置、麦克风、屏幕录制和辅助功能权限，再点击麦克风。说“向下滚动”测试本地操作。Esc 可中断当前任务，点击 **退出浮动栏** 会关闭由该 DSH 实例启动的进程。
 
 语音识别使用本地 faster-whisper。用 `SKYDIVEKIT_VOICE_PYTHON` 指向安装好 faster-whisper 和 numpy 的 Python，默认也会查找项目的本地环境及 /opt/anaconda3。提前缓存 tiny 模型或用 `SKYDIVEKIT_WHISPER_MODEL` 指定本机模型目录。识别进程离线运行，不会上传音频。也可在独立启动时设置 `OPENSKY_WHISPER_PORT` 使用已有的 Whisper 服务。
 

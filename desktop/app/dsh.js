@@ -1,21 +1,107 @@
-// This private parent pipe only manages the bar, never input or permission grants.
+// Private parent pipe. Only model input, never credentials, crosses the pipe.
 const { Socket } = require("node:net");
 const { createInterface } = require("node:readline");
-
+const managed =
+  process.env.SKYDIVEKIT_DSH === "1" &&
+  process.env.SKYDIVEKIT_DSH_MODEL === "1";
+let request;
+function transport(pipe) {
+  let serial = 0,
+    current;
+  const fail = () => current?.fail();
+  pipe.on("error", fail);
+  pipe.on("close", fail);
+  function receive(line) {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return fail();
+    }
+    if (!current || message.id !== current.id) return;
+    if (!message.choice) return fail();
+    current.push(message.choice);
+  }
+  async function post(url, { body, signal }) {
+    signal.throwIfAborted();
+    if (
+      url !== "https://api.deepseek.com/chat/completions" ||
+      !pipe.writable ||
+      current
+    )
+      throw Error("DSH connection unavailable.");
+    const id = ++serial;
+    const error = () =>
+      Error("DSH DeepSeek request failed. Check your model connection.");
+    function clear() {
+      signal.removeEventListener("abort", abort);
+      if (current?.id === id) current = null;
+    }
+    function abort() {
+      if (current?.id !== id) return;
+      if (pipe.writable)
+        pipe.write(JSON.stringify({ id, cancel: true }) + "\n");
+      current.fail();
+    }
+    const stream = new ReadableStream({
+      start(controller) {
+        current = {
+          id,
+          fail() {
+            clear();
+            controller.error(signal.reason ?? error());
+          },
+          push(choice) {
+            controller.enqueue(
+              Buffer.from(
+                "data: " + JSON.stringify({ choices: [choice] }) + "\n\n",
+              ),
+            );
+            if (choice.finish_reason) {
+              clear();
+              controller.close();
+            }
+          },
+        };
+        signal.addEventListener("abort", abort, { once: true });
+        pipe.write(JSON.stringify({ id, body: JSON.parse(body) }) + "\n");
+      },
+      cancel: abort,
+    });
+    return new Response(stream, {
+      headers: { "content-type": "text/event-stream" },
+    });
+  }
+  return { receive, post };
+}
 function attach({ quit, show, permissions, configured }) {
   const pipe = new Socket({ fd: 3, readable: true, writable: true });
   pipe.once("error", quit);
   pipe.once("close", quit);
+  const adapter = managed && transport(pipe);
+  if (adapter) request = adapter.post;
   createInterface({ input: pipe })
     .on("line", (line) => {
-      if (line === "quit") quit();
-      if (line === "show") show();
+      if (line === "quit") return quit();
+      if (line === "show") return show();
+      if (adapter) adapter.receive(line);
     })
     .on("error", quit);
   const state = permissions();
   const ready = ["input", "screen", "mic"]
     .map((key) => Number(state[key] === "ready"))
     .join("");
-  pipe.write("ready " + ready + " " + Number(configured) + "\n");
+  pipe.write(
+    "ready " +
+      ready +
+      " " +
+      Number(configured || managed) +
+      (managed ? " dsh\n" : "\n"),
+  );
 }
-module.exports = { attach };
+module.exports = {
+  attach,
+  transport,
+  managed,
+  post: (...args) => request(...args),
+};

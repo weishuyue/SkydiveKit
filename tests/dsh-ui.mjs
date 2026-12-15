@@ -79,9 +79,20 @@ export async function exercisePanel(url, live, fixture) {
     if (process.argv.includes('--desktop')) {
       const state = panel.getByRole('status');
       try {
+        if (live) await panel.getByRole('checkbox', { name: /使用 DSH 的 DeepSeek 配置/ }).check();
         await button('打开桌面语音').click();
         await state.filter({ hasText: '桌面浮动栏已打开。' }).waitFor({ timeout: 18000 });
         console.log(await state.innerText());
+        if (live) {
+          assert.match(await state.innerText(), /已连接 DSH/);
+          let result;
+          for (let i = 0; i < 300 && !result; i++) {
+            result = await readFile(fixture.result, 'utf8').catch(() => '');
+            if (!result) await page.waitForTimeout(200);
+          }
+          assert.equal(result, 'pass');
+          console.log('DSH DeepSeek returned a validated click and confirmed the second fixture.');
+        }
       } finally {
         await button('退出浮动栏').click();
         await state.filter({ hasText: '桌面浮动栏已关闭。' }).waitFor();

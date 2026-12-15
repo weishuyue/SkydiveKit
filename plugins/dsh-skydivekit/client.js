@@ -1961,12 +1961,13 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
 
   function Desktop({ desktop }) {
     const [message, update] = useState('');
+    const [managed, select] = useState(false);
     const sequence = useRef(0);
     async function send(action) {
       const id = ++sequence.current;
       update(action === '启动' ? '正在启动…' : '正在停止…');
       try {
-        const result = await desktop(action);
+        const result = await desktop(action === '启动' && managed ? '使用DSH并保存截图' : action);
         if (id === sequence.current) update(result.text);
       } catch {
         if (id === sequence.current) update('无法连接桌面插件。');
@@ -1976,6 +1977,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       h('div', { className: 'sdk-row' },
         button('打开桌面语音', () => send('启动'), true, message === '正在启动…'),
         button('退出浮动栏', () => send('停止'))),
+      h('label', null, h('input', { type: 'checkbox', checked: managed, onChange: e => select(e.target.checked) }),
+        ' 使用 DSH 的 DeepSeek 配置，并将发送的截图保存到本机 DSH 附件库'),
       h('small', null, '在浮动栏开启麦克风后可操作 Mac。非本地指令会向 DeepSeek 发送文字和屏幕画面。'),
       message && h('small', { role: 'status' }, message));
   }

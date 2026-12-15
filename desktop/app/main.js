@@ -151,7 +151,10 @@ function targetDisplay() {
   }
   return screen.getPrimaryDisplay();
 }
-const apiKey = () => readKey(provider(), config, safeStorage);
+const dsh = require("./dsh");
+const hosted = () => dsh.managed && provider() === "deepseek";
+const apiKey = () =>
+  hosted() ? null : readKey(provider(), config, safeStorage);
 const guard = new Guard({
   access: platformAccess(),
   bounds: () => {
@@ -212,7 +215,10 @@ function settings() {
     defaults,
     models: modelSettings(config),
     liveModels,
-    credentials: credentials(config),
+    credentials: {
+      ...credentials(config),
+      ...(dsh.managed ? { deepseek: { env: "DSH", saved: false } } : {}),
+    },
     customBaseUrl: config.customBaseUrl || "",
     language: languageCode(config.language),
     languages: languageCatalog(),
@@ -696,7 +702,7 @@ function connect() {
   if (live) return live;
   const mode = provider();
   const key = apiKey();
-  if (mode === "deepseek" && !key)
+  if (mode === "deepseek" && !key && !hosted())
     throw Error(tr("Enter your DeepSeek API key."));
   if (mode === "vercel" && !key)
     throw Error(tr("Add your Vercel AI Gateway API key in Settings."));
@@ -726,59 +732,63 @@ function connect() {
       settled = delay(55);
     }
   }
-  return (live = new Client(key, {
-    prepare,
-    provider: mode,
-    model: modelSettings(config)[mode],
-    ...(mode === "custom" ? { baseUrl: config.customBaseUrl } : {}),
-    speed: config.speed,
-    selected: (model) => ui("model", model),
-    audioEnabled: !!config.routerAudio,
-    localVoice: mode === "chatgpt" && !!config.localVoice,
-    language: languageCode(config.language),
-    preferences: [languageInstructions(config.language), config.preferences]
-      .filter(Boolean)
-      .join("\n"),
-    cancel,
-    shortcuts,
-    observe: (frame, share = true) =>
-      guard.observe(frame, share && config.shareControls === true),
-    point: (text) => guard.point(text, config.language),
-    act: (steps, localOnly) =>
-      act(steps, !!localOnly && !steps.some((s) => needsReview(s))),
-    done: finish,
-    preview: () => visibility?.restore(),
-    error: (message) => {
-      stop(message);
-      if (
-        mode === "chatgpt" &&
-        /Sign in with ChatGPT|available ChatGPT vision model|Codex CLI/.test(
-          message,
+  return (live = new Client(
+    key,
+    {
+      prepare,
+      provider: mode,
+      model: modelSettings(config)[mode],
+      ...(mode === "custom" ? { baseUrl: config.customBaseUrl } : {}),
+      speed: config.speed,
+      selected: (model) => ui("model", model),
+      audioEnabled: !!config.routerAudio,
+      localVoice: mode === "chatgpt" && !!config.localVoice,
+      language: languageCode(config.language),
+      preferences: [languageInstructions(config.language), config.preferences]
+        .filter(Boolean)
+        .join("\n"),
+      cancel,
+      shortcuts,
+      observe: (frame, share = true) =>
+        guard.observe(frame, share && config.shareControls === true),
+      point: (text) => guard.point(text, config.language),
+      act: (steps, localOnly) =>
+        act(steps, !!localOnly && !steps.some((s) => needsReview(s))),
+      done: finish,
+      preview: () => visibility?.restore(),
+      error: (message) => {
+        stop(message);
+        if (
+          mode === "chatgpt" &&
+          /Sign in with ChatGPT|available ChatGPT vision model|Codex CLI/.test(
+            message,
+          )
         )
-      )
-        ui("reconnect");
+          ui("reconnect");
+      },
+      status: (text) => {
+        busy = true;
+        ui("busy", true);
+        watchEscape();
+        status(text);
+      },
+      frame: async (background = false) => {
+        const token = epoch;
+        // Keep the sharing indicator and Stop button visible between commands.
+        if (background !== true) prepare();
+        await settled;
+        if (token !== epoch || reviewing()) return "";
+        const count = reviewCount();
+        const frame =
+          (background !== true && guard.takeFrame()) || (await media("frame"));
+        return token === epoch && count === reviewCount() && !reviewing()
+          ? frame
+          : "";
+      },
+      arm,
     },
-    status: (text) => {
-      busy = true;
-      ui("busy", true);
-      watchEscape();
-      status(text);
-    },
-    frame: async (background = false) => {
-      const token = epoch;
-      // Keep the sharing indicator and Stop button visible between commands.
-      if (background !== true) prepare();
-      await settled;
-      if (token !== epoch || reviewing()) return "";
-      const count = reviewCount();
-      const frame =
-        (background !== true && guard.takeFrame()) || (await media("frame"));
-      return token === epoch && count === reviewCount() && !reviewing()
-        ? frame
-        : "";
-    },
-    arm,
-  }));
+    ...(hosted() ? [dsh.post] : []),
+  ));
 }
 ipcMain.handle("settings", settings);
 ipcMain.handle("localModels", (_, id) => discover(id));
@@ -803,7 +813,18 @@ ipcMain.handle("getKey", (_, id) => {
     return shell.openExternal("https://platform.openai.com/api-keys");
 });
 ipcMain.handle("save", (_, prefs) => {
-  const next = saveConfig(config, prefs, safeStorage);
+  if (
+    dsh.managed &&
+    prefs.provider === "deepseek" &&
+    (prefs.key || prefs.remove)
+  )
+    throw Error("DeepSeek is managed by DSH.");
+  const next = saveConfig(
+    config,
+    prefs,
+    safeStorage,
+    dsh.managed ? { ...process.env, DEEPSEEK_API_KEY: "DSH" } : process.env,
+  );
   if (prefs.provider === "openrouter") {
     const entry = routerList?.find((m) => m.id === prefs.model);
     next.routerAudio = entry?.audio ?? prefs.model === defaults.openrouter;
@@ -1127,7 +1148,7 @@ else
     bar.once("ready-to-show", () => {
       show();
       if (fromDsh)
-        require("./dsh").attach({
+        dsh.attach({
           quit: () => app.quit(),
           show,
           permissions: permissionState,

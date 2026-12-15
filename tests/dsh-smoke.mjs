@@ -1,5 +1,5 @@
 // Launch a disposable local DSH web profile. Never echo its browser token.
-import { mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
+import { symlink, mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -87,6 +87,14 @@ try {
     env.SKYDIVEKIT_MAC_BUNDLE = fixture.bundle;
     env.SKYDIVEKIT_MAC_TITLE = fixture.title;
   }
+  if (live && scenarios.includes('--desktop')) {
+    const dir = env.SKYDIVEKIT_DESKTOP_DIR = join(home, 'test-runtime');
+    await mkdir(dir);
+    await symlink(join(root, 'desktop/node_modules'), join(dir, 'node_modules'));
+    await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
+    await writeFile(join(dir, 'index.cjs'), 'require(' + JSON.stringify(join(root, 'tests/dsh-desktop-live.cjs')) + ');');
+    fixture = { result: join(dir, 'result') };
+  }
   if (live) env.DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
   host = spawn('dsh', ['web', ...ui ? [] : ['--patch', patch], '--no-open', '--host', '127.0.0.1', '--port', '0'], options);
   const timer = setTimeout(() => host.kill(), journey ? 115000 : dense || (live && ui) ? 245000 : live || ui ? 85000 : 12000);
@@ -131,7 +139,7 @@ try {
     const force = setTimeout(() => host.kill('SIGKILL'), 6000);
     try { await exit; } finally { clearTimeout(force); }
   }
-  await fixture?.close();
+  await fixture?.close?.();
   await rm(home, { recursive: true, force: true });
 }
 

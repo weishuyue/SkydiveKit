@@ -4,7 +4,7 @@ import { createWebLab } from './web.js';
 import { locate, planArchive, readScreen } from './grounding.js';
 
 export const name = 'skydivekit';
-export const inject = ['commands', 'llm'];
+export const inject = ['commands', 'llm', 'attachments'];
 
 const help = [
   '输入 /skydive 桌面 启动 打开语音浮动栏，使用 /skydive 桌面 停止 退出。',
@@ -85,7 +85,7 @@ export async function handle(llm, { rawInput, attachments, signal }) {
 
 export function apply(ctx) {
   const web = process.env.SKYDIVEKIT_BROWSER === '1' ? createWebLab() : null;
-  const desktop = createDesktop();
+  const desktop = createDesktop(undefined, ctx);
   const harness = createHarness({ browser: !!web });
   ctx.effect(() => () => Promise.all([desktop.dispose(), web?.dispose(), harness.dispose()]));
   // The sidebar can cancel one in-flight request by its random handle.

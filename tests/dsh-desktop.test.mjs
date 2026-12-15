@@ -59,3 +59,77 @@ test('a failed spawn never includes private paths or raw errors in DSH', async (
   assert.equal(result.kind, 'error');
   assert.doesNotMatch(result.text, /private-path/);
 });
+
+import { modelPipe, relay } from '../plugins/dsh-skydivekit/desktop-model.js';
+import { transport } from '../desktop/app/dsh.js';
+import { readMessage } from '../desktop/app/chat-stream.js';
+
+const jpeg = { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,/9j/2Q==' } };
+const body = { model: 'deepseek-flash', tools: [{ function: { name: 'desktop' } }],
+  messages: [{ role: 'system', content: 'test' }, { role: 'user', content: [{ type: 'text', text: 'test' }, jpeg] }] };
+const api = 'https://api.deepseek.com/chat/completions';
+const attachments = { saveImages: async ([image]) => {
+  assert.equal(image.mediaType, 'image/jpeg');
+  return [{ attachmentId: 'example' }];
+} };
+function pair(stream) {
+  const child = new EventEmitter();
+  const host = new EventEmitter();
+  host.writable = child.writable = true;
+  const server = modelPipe({ llm: { stream }, attachments }, host);
+  const client = transport(child);
+  host.write = line => queueMicrotask(() => client.receive(line));
+  child.write = line => queueMicrotask(() => server.receive(line));
+  return async (request, signal) => readMessage(await client.post(api, {
+    body: JSON.stringify(request), signal, headers: { Authorization: 'not-forwarded' },
+  }), signal, () => {});
+}
+
+test('DSH translates a complete desktop tool call and keeps source metadata on the next frame', async () => {
+  const ask = pair(async function* (request) {
+    assert.equal(request.model, 'deepseek-flash');
+    assert.equal(request.provider, 'deepseek-official');
+    assert.ok(!JSON.stringify(request).includes('not-forwarded'));
+    if (request.messages.length === 1) {
+      yield { type: 'block-end', block: { type: 'tool-call', name: 'desktop', id: 'xyz', arguments: '{"steps":[]}' } };
+      yield { type: 'finish', reason: { kind: 'tool-calls' } };
+    } else {
+      assert.equal(request.messages[1].source.kind, 'model');
+      assert.equal(request.messages[2].toolCallId, 'xyz');
+      yield { type: 'text-delta', text: '完成' };
+      yield { type: 'finish', reason: { kind: 'stop' } };
+    }
+  });
+  const signal = AbortSignal.timeout(2000);
+  const call = await ask(body, signal);
+  assert.equal(call.tool_calls[0].id, 'xyz');
+  const next = await ask({ ...body, messages: [body.messages[0], { role: 'user', content: 'test' }, call,
+    { role: 'tool', tool_call_id: 'xyz', content: 'ok' }, body.messages[1]] }, signal);
+  assert.equal(next.content, '完成');
+});
+
+test('incomplete tools, non-DeepSeek models and historical images fail closed', async () => {
+  const signal = AbortSignal.timeout(2000);
+  const ask = pair(async function* () {
+    yield { type: 'block-end', block: { type: 'tool-call', id: 'bad', name: 'desktop', arguments: '{}' } };
+  });
+  await assert.rejects(ask(body, signal));
+  const ctx = { attachments: { saveImages: assert.fail } };
+  await assert.rejects(relay(ctx, { ...body, model: 'other' }, signal), /Invalid/);
+  await assert.rejects(relay(ctx, { ...body, messages: [...body.messages, body.messages.at(-1)] }, signal), /Invalid/);
+});
+
+test('cancelling voice aborts the DSH request and discards late tool output', async () => {
+  const started = Promise.withResolvers();
+  const controller = new AbortController();
+  const ask = pair(async function* ({ signal }) {
+    started.resolve(signal);
+    await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+    yield { type: 'finish', reason: { kind: 'stop' } };
+  });
+  const result = ask(body, controller.signal);
+  const remote = await started.promise;
+  controller.abort();
+  await assert.rejects(result);
+  assert.ok(remote.aborted);
+});
