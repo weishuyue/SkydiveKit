@@ -5,7 +5,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { tmpdir } = require("node:os");
 const { setTimeout: wait } = require("node:timers/promises");
-const dir = fs.mkdtempSync(path.join(tmpdir(), "sky-displays-"));
+const dir =
+  process.env.SKYDIVEKIT_CHECK_TMP ||
+  fs.mkdtempSync(path.join(tmpdir(), "sky-displays-"));
 app.setPath("userData", dir);
 fs.writeFileSync(
   path.join(dir, "preferences.json"),
@@ -105,9 +107,5 @@ app
     },
   );
 function finish(code) {
-  app.once("will-quit", () => {
-    fs.rmSync(dir, { recursive: true, force: true });
-    app.exit(code);
-  });
-  app.quit();
+  app.exit(code);
 }

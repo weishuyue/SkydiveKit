@@ -30,7 +30,13 @@ const front = () =>
   )
     .toString()
     .trim() === "true";
-const dir = fs.mkdtempSync(path.join(tmpdir(), "sky-mac-"));
+const dir =
+  process.env.SKYDIVEKIT_CHECK_TMP ||
+  fs.mkdtempSync(path.join(tmpdir(), "sky-mac-"));
+process.on("uncaughtException", (error) => {
+  console.error(error.name, error.code, error.stack?.split("\n")[1]);
+  app.exit(1);
+});
 app.setPath("userData", dir);
 fs.writeFileSync(
   path.join(dir, "preferences.json"),
@@ -44,9 +50,12 @@ fs.writeFileSync(
 process.env.DEEPSEEK_API_KEY = key || "offline-fixture";
 const provider = require("../app/vercel");
 const finished = Promise.withResolvers();
+let propose;
+const { reviewing } = require("../app/controls/review");
 let count = 0,
   calls = 0,
   blocks = 0,
+  stops = 0,
   opened,
   bar;
 const run = (code) => bar.webContents.executeJavaScript(code);
@@ -59,10 +68,15 @@ const until = async (test) => {
 };
 provider.DeepSeek = class extends DeepSeek {
   constructor(secret, callbacks) {
+    propose = callbacks.act;
     super(
       secret,
       {
         ...callbacks,
+        endVoice() {
+          stops++;
+          callbacks.endVoice();
+        },
         async act(steps, local) {
           assert.equal(!!local, !live);
           assert.equal(count++, 0);
@@ -150,8 +164,38 @@ async function runCheck() {
   assert.equal(count, 1);
   assert.equal(calls, live ? 2 : 0);
   assert.ok(front());
-  await run('$("stop").click()');
+  // No native text may be sent, even if someone manually clicks Allow during the test.
+  let writes = 0;
+  require("../app/native").type = () => {
+    writes++;
+    throw Error("Unexpected approval");
+  };
+  const review = propose(
+    [{ action: "type", text: "SkydiveKit · cancel test" }],
+    false,
+  ).then(
+    () => false,
+    () => true,
+  );
+  await until(
+    () =>
+      reviewing() &&
+      BrowserWindow.getAllWindows().some(
+        (w) => w.isVisible() && w.webContents.getURL().endsWith("review.html"),
+      ),
+  );
+  const stopSpeech = speech(16000, "停止。", "Tingting");
+  await run(
+    'window.sourceAudio="' + stopSpeech.toString("base64") + '"; playTest()',
+  );
   await until(() => run("!voice && !stream && !context && !display"));
+  assert.equal(count, 1);
+  assert.equal(calls, live ? 2 : 0);
+  assert.equal(stops, 1);
+  assert.ok(await review);
+  assert.equal(writes, 0);
+  assert.ok(!reviewing());
+  console.log("Spoken stop dismissed the real approval without typing.");
   console.log("Voice bar stopped.", blocks, "PCM blocks,", calls, "API calls.");
 }
 function setup() {
@@ -227,9 +271,5 @@ function finish(code) {
       system,
     );
   }
-  app.once("will-quit", () => {
-    fs.rmSync(dir, { recursive: true, force: true });
-    app.exit(code);
-  });
-  app.quit();
+  app.exit(code);
 }

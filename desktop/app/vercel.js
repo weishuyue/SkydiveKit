@@ -46,6 +46,12 @@ class DeepSeek extends WhisperGateway {
   static pauseBlocks = 22;
   static endpoint = "https://api.deepseek.com/chat/completions";
 
+  stopPhrase(text) {
+    return /^(?:停止|停止操作|停止监听|停止監聽|停下|停下来|停下來|取消|取消操作|stop|stop listening|cancel)[。.!！,，]*$/iu.test(
+      text?.trim(),
+    );
+  }
+
   async voiceReady() {
     const { python, startWorker } = require("./local-whisper");
     if (!python() || process.env.OPENSKY_WHISPER_PORT)

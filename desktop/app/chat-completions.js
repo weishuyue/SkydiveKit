@@ -13,6 +13,8 @@ class ChatCompletions {
     this.rate = this.constructor.rate;
     this.speech = new Speech(
       () => {
+        // Speaking over an approval can veto it, never grant permission.
+        this.reviewOnly = !!this.reviewing?.();
         this.interrupt();
         this.status("Listening…");
       },
@@ -37,7 +39,8 @@ class ChatCompletions {
         this.status("Transcribing locally…");
         text = await this.speech.transcript(audio, turn.signal, pending);
         if (turn.signal.aborted) return;
-        if (!text) return this.done("Listening…");
+        if (this.stopPhrase?.(text) && this.endVoice) return this.endVoice();
+        if (!text || this.reviewOnly) return this.done("Listening…");
         const step = this.shortcuts.match(text, this.language);
         if (step) {
           const result = await this.act(validate([step]), true);

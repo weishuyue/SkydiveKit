@@ -748,6 +748,7 @@ function connect() {
         .filter(Boolean)
         .join("\n"),
       cancel,
+      ...(mode === "deepseek" ? { reviewing, endVoice: () => stop() } : {}),
       shortcuts,
       observe: (frame, share = true) =>
         guard.observe(frame, share && config.shareControls === true),
@@ -857,7 +858,7 @@ ipcMain.on("hide", () => {
   if (!bar.isDestroyed()) bar.hide();
 });
 ipcMain.on("audio", (_, bytes) => {
-  if (voice && !reviewing()) live?.audio(bytes);
+  if (voice && (!reviewing() || live instanceof DeepSeek)) live?.audio(bytes);
 });
 ipcMain.handle("voice", async (_, automatic = false) => {
   const requested = epoch;

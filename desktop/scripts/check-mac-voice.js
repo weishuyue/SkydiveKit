@@ -12,7 +12,9 @@ const { tmpdir } = require("node:os");
 const { DeepSeek } = require("../app/vercel");
 const speech = require("./synthetic-speech");
 const driver = require("../app/native");
-const dir = fs.mkdtempSync(join(tmpdir(), "sky-voice-"));
+const dir =
+  process.env.SKYDIVEKIT_CHECK_TMP ||
+  fs.mkdtempSync(join(tmpdir(), "sky-voice-"));
 app.setPath("userData", dir);
 app.on("window-all-closed", () => {});
 async function run() {
@@ -134,7 +136,6 @@ async function run() {
 app
   .whenReady()
   .then(run)
-  .finally(() => fs.rmSync(dir, { recursive: true, force: true }))
   .then(
     () => app.exit(0),
     (e) => {

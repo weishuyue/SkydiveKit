@@ -98,3 +98,118 @@ test("DeepSeek keeps a 300 ms clause pause inside one speech request", () => {
   assert.equal(submitted, 1);
   client.close();
 });
+
+test("voice during a review cancels it and cannot approve or dispatch a replacement", async () => {
+  let reviewing = true,
+    stops = 0,
+    actions = 0,
+    frames = 0;
+  const client = new DeepSeek(
+    "",
+    {
+      language: "zh-Hans",
+      arm() {},
+      status() {},
+      done() {},
+      error: assert.fail,
+      reviewing: () => reviewing,
+      cancel() {
+        reviewing = false;
+      },
+      endVoice() {
+        stops++;
+      },
+      act() {
+        actions++;
+      },
+      frame() {
+        frames++;
+      },
+    },
+    async () => {
+      throw Error("No network expected");
+    },
+  );
+  const say = async (text) => {
+    client.speech.recognize = async () => text;
+    for (let i = 0; i < 36; i++)
+      client.audio(Buffer.alloc(640, i < 12 ? 64 : 0));
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  await say("向下滚动");
+  assert.equal(reviewing, false);
+  assert.equal(actions, 0);
+  await say("向下滚动");
+  assert.equal(actions, 1);
+  reviewing = true;
+  await say("确认");
+  assert.equal(reviewing, false);
+  assert.equal(actions, 1);
+  assert.equal(stops, 0);
+  await say("停止。");
+  assert.equal(stops, 1);
+  assert.equal(frames, 0);
+  assert.equal(client.stopPhrase("不要停止"), false);
+  client.close();
+});
+
+test("interruption aborts an in-flight model turn before a late desktop action", async () => {
+  const pending = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  let stops = 0;
+  const actions = [];
+  const client = new DeepSeek(
+    "test",
+    {
+      arm() {},
+      status() {},
+      cancel() {},
+      error: assert.fail,
+      done: assert.fail,
+      endVoice() {
+        stops++;
+      },
+      frame() {
+        return "test";
+      },
+      act(s) {
+        actions.push(s);
+      },
+    },
+    async (_, req) => {
+      started.resolve(req.signal);
+      return pending.promise;
+    },
+  );
+  const prior = client.ask("first");
+  const signal = await started.promise;
+  client.speech.recognize = async () => "停止";
+  for (let i = 0; i < 4; i++) client.audio(Buffer.alloc(640, 64));
+  assert.ok(signal.aborted);
+  pending.resolve(
+    Response.json({
+      choices: [
+        {
+          message: {
+            tool_calls: [
+              {
+                id: "late",
+                type: "function",
+                function: {
+                  name: "desktop",
+                  arguments: '{"steps":[{"action":"click","x":1,"y":1}]}',
+                },
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  for (let i = 0; i < 22; i++) client.audio(Buffer.alloc(640));
+  await prior;
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(stops, 1);
+  assert.deepEqual(actions, []);
+  client.close();
+});
