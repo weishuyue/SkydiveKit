@@ -168,7 +168,7 @@ class Guard {
     const verify =
       observation &&
       this.checkWindow?.() &&
-      (click || ["type", "scroll", "press"].includes(step.action));
+      (click || ["type", "scroll", "press", "label"].includes(step.action));
     if (verify) {
       await this.verifyWindow(observation, signal);
       await check();

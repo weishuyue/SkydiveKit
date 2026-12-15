@@ -89,8 +89,17 @@ class ChatCompletions {
         if (turn.signal.aborted) return;
         audio = null;
       }
+      const pointing = !audio && !compare && this.pointing?.(text);
+      const available = pointing?.tool ?? tool;
       const messages = [
-        { role: "system", content: instructions + "\n" + this.preferences },
+        {
+          role: "system",
+          content:
+            instructions +
+            "\n" +
+            this.preferences +
+            (pointing ? "\n" + pointing.instructions : ""),
+        },
         ...this.history,
       ];
       const prompt = audio
@@ -108,14 +117,18 @@ class ChatCompletions {
         const sequence = compare && preview.comparison(url);
         if (compare && (!sequence || sequence.length < 2))
           return this.done(this.comparisonStatus(!!sequence));
-        const hint = !compare && this.observe && (await this.observe(url));
+        // General control hints suggest clicks, which conflict with pointing.
+        const hint =
+          !compare &&
+          this.observe &&
+          (pointing ? await this.observe(url, false) : await this.observe(url));
         if (turn.signal.aborted) return;
         const content = [
           i
             ? { type: "text", text: "Updated screen after your actions." }
             : prompt,
           ...(compare ? earlierFrames(sequence) : []),
-          ...(hint ? [{ type: "text", text: hint }] : []),
+          ...(hint && !pointing ? [{ type: "text", text: hint }] : []),
           { type: "image_url", image_url: { url } },
         ];
         messages.push({ role: "user", content });
@@ -143,9 +156,9 @@ class ChatCompletions {
                   {
                     type: "function",
                     function: {
-                      name: tool.name,
-                      description: tool.description,
-                      parameters: tool.parameters,
+                      name: available.name,
+                      description: available.description,
+                      parameters: available.parameters,
                     },
                   },
                 ],
@@ -172,6 +185,7 @@ class ChatCompletions {
         if (turn.signal.aborted) return;
         if (!message) throw Error("No response from " + label + ".");
         if (!message.tool_calls?.length) {
+          if (pointing) return this.done(pointing.missing);
           if (typeof message.content !== "string" || !message.content.trim())
             throw Error("No answer from this model.");
           this.history = [
@@ -198,6 +212,21 @@ class ChatCompletions {
           parsed = JSON.parse(call.function.arguments);
         } catch {
           throw Error("Invalid tool arguments from " + label + ".");
+        }
+        if (pointing) {
+          const steps = parsed?.steps;
+          if (
+            !Array.isArray(steps) ||
+            steps.length !== 1 ||
+            steps[0]?.action !== "label"
+          )
+            throw Error("Unsupported pointing action.");
+          const { x, y } = steps[0];
+          await this.act(
+            validate([{ action: "label", x, y, text: pointing.text }]),
+          );
+          if (!turn.signal.aborted) this.done("Marked");
+          return;
         }
         const steps = this.normalizeSteps
           ? this.normalizeSteps(parsed?.steps)

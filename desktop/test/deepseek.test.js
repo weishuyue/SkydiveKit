@@ -240,3 +240,93 @@ test("DeepSeek maps localized application names only inside an open action", () 
   }
   client.close();
 });
+
+async function visualPoint(steps, voice = false) {
+  const result = { calls: 0, actions: [] };
+  const client = new DeepSeek(
+    "",
+    {
+      language: "zh-Hans",
+      model: defaults.deepseek,
+      arm() {},
+      status() {},
+      cancel() {},
+      frame: () => "data:image/jpeg;base64,YWE=",
+      point: async () => false,
+      observe: async (_, share) => {
+        result.share = share;
+        return "untrusted hint";
+      },
+      act: async (steps) => result.actions.push(...steps),
+      error: (message) => (result.error = message),
+      done: (text) => (result.text = text),
+    },
+    async (_, init) => {
+      result.calls++;
+      result.body = JSON.parse(init.body);
+      const message = steps
+        ? {
+            tool_calls: [
+              {
+                id: "mark",
+                type: "function",
+                function: {
+                  name: "desktop",
+                  arguments: JSON.stringify({ steps }),
+                },
+              },
+            ],
+          }
+        : { content: "已标记" };
+      return Response.json({ choices: [{ message }] });
+    },
+  );
+  const text = "请指出静音按钮。";
+  client.speech.transcript = async () => text;
+  if (voice) await client.ask(null, "synthetic");
+  else await client.ask(text);
+  client.close();
+  return result;
+}
+
+test("DeepSeek voice and typed pointing use a single image and only dispatch a local caption", async () => {
+  for (const voice of [false, true]) {
+    const result = await visualPoint(
+      [{ action: "label", text: "not from the user", x: 370, y: 680, w: 999 }],
+      voice,
+    );
+    assert.equal(result.error, undefined);
+    assert.equal(result.text, "Marked");
+    assert.equal(result.calls, 1);
+    assert.equal(result.share, false);
+    assert.equal(result.body.tools.length, 1);
+    const steps = result.body.tools[0].function.parameters.properties.steps;
+    assert.deepEqual(steps.items.properties.action.enum, ["label"]);
+    assert.equal(steps.maxItems, 1);
+    assert.deepEqual(
+      result.body.messages.at(-1).content.map((c) => c.type),
+      ["text", "image_url"],
+    );
+    assert.deepEqual(result.actions, [
+      { action: "label", x: 370, y: 680, text: "静音按钮" },
+    ]);
+  }
+});
+test("DeepSeek cannot change a point into input or declare an unrendered mark", async () => {
+  const mark = { action: "label", x: 20, y: 60 };
+  for (const steps of [
+    [{ ...mark, action: "click" }],
+    [mark, mark],
+    [{ ...mark, x: 1200 }],
+    [{ action: "label", y: 90 }],
+    [],
+  ]) {
+    const result = await visualPoint(steps);
+    assert.match(result.error, /Unsupported pointing|Invalid position/);
+    assert.deepEqual(result.actions, []);
+    assert.equal(result.calls, 1);
+  }
+  const missing = await visualPoint(null);
+  assert.deepEqual(missing.actions, []);
+  assert.match(missing.text, /未能定位/);
+});

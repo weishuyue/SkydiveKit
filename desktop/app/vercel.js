@@ -1,4 +1,5 @@
 const ChatCompletions = require("./chat-completions");
+const { pointTarget } = require("./controls/map");
 const { normalizeWindowChord } = require("./mac-windows");
 const { ready, transcribe } = require("./local-services");
 const { normalizeBaseUrl } = require("./gateway-url");
@@ -66,6 +67,35 @@ const macApps = new Map(
     谷歌浏览器: "chrome",
   }),
 );
+// A pointing request can only return one arrow. The caption is supplied
+// locally, so a web page cannot replace it with model-generated text.
+const coordinate = { type: "number", minimum: 0, maximum: 1000 };
+const pointTool = {
+  name: "desktop",
+  description:
+    "Point to the center of one visible target. Normalize each screen axis independently to 0–1000 from the top left.",
+  parameters: {
+    type: "object",
+    required: ["steps"],
+    properties: {
+      steps: {
+        type: "array",
+        minItems: 1,
+        maxItems: 1,
+        items: {
+          type: "object",
+          required: ["action", "x", "y"],
+          properties: {
+            action: { type: "string", enum: ["label"] },
+            x: coordinate,
+            y: coordinate,
+          },
+        },
+      },
+    },
+  },
+};
+
 class DeepSeek extends WhisperGateway {
   static macWindows = process.platform === "darwin";
   static stream = true;
@@ -85,6 +115,20 @@ class DeepSeek extends WhisperGateway {
     ]
       .filter(Boolean)
       .join("\n");
+  }
+
+  pointing(text) {
+    const target = pointTarget(text, this.language);
+    if (!target) return;
+    return {
+      text: target.label,
+      tool: pointTool,
+      instructions:
+        "For this request only, call desktop exactly once with a single label at the center of the requested control in the screenshot. If missing or ambiguous, respond in text without calling a tool. No other action is permitted.",
+      missing: this.language?.startsWith("zh")
+        ? "未能定位唯一的控件。"
+        : "Could not locate a unique control.",
+    };
   }
 
   normalizeSteps(steps) {

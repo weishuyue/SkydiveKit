@@ -431,3 +431,13 @@ test("cancelling while web controls load prevents a second observation", async (
   assert.equal(n, 1);
   assert.deepEqual(events, []);
 });
+
+test("model arrows are discarded if the original Mac window lost focus", async () => {
+  const { guard, events } = setup({ focused: () => false });
+  await guard.observe("before", false);
+  await assert.rejects(
+    guard.before({ action: "label", x: 20, y: 30, text: "静音按钮" }, noop),
+    /target changed/,
+  );
+  assert.deepEqual(events, []);
+});
