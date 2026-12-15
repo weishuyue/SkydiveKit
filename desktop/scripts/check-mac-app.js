@@ -180,7 +180,7 @@ provider.DeepSeek = class extends DeepSeek {
         },
         async act(steps, local) {
           attempted++;
-          if (changes || stage === "focus")
+          if (changes || stage === "focus" || stage === "point")
             throw Error("Unexpected desktop action");
           if (stage === "previous" || stage === "next") {
             assert.ok(windows && replay && local && scrolled);
@@ -258,8 +258,8 @@ provider.DeepSeek = class extends DeepSeek {
         },
       },
       async (url, options) => {
-        if (stage === "previous" || stage === "next" || stage === "focus")
-          throw Error("Unexpected model request for local window switching");
+        if (["previous", "next", "focus", "point"].includes(stage))
+          throw Error("Unexpected model request for local command");
         if (!calls)
           console.log(
             "Speech",
@@ -495,7 +495,11 @@ async function runCheck() {
     return;
   }
   if (cross) {
-    browser = await require("./voice-browser").browserFixture(tabs, windows);
+    browser = await require("./voice-browser").browserFixture(
+      tabs,
+      windows,
+      nativeScreen,
+    );
     stage = windows ? "windows" : tabs ? "tabs" : "scroll";
     if (live) {
       await paintBrowser();
@@ -521,6 +525,25 @@ async function runCheck() {
       assert.equal(attempted, 3);
       assert.equal(calls, 2);
       progress("local-roundtrip");
+      if (nativeScreen) {
+        stage = "point";
+        await browser.addMute();
+        assert.equal(await ask("请指出静音按钮。"), "Marked");
+        const overlay = BrowserWindow.getAllWindows().find(
+          (w) =>
+            w.isVisible() && w.webContents.getURL().endsWith("overlay.html"),
+        );
+        assert.ok(overlay);
+        await until(() =>
+          overlay.webContents.executeJavaScript(
+            '!!document.querySelector(".label span")',
+          ),
+        );
+        await browser.verifyMute(overlay);
+        assert.equal(calls, 2);
+        assert.equal(attempted, 3);
+        progress("verified-mute");
+      }
     }
     stage = "launch";
   }

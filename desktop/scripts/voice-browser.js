@@ -10,7 +10,11 @@ const {
 const { setTimeout: wait } = require("node:timers/promises");
 const assert = require("node:assert/strict");
 const driver = require("../app/native");
-async function browserFixture(tabs = false, windows = false) {
+async function browserFixture(
+  tabs = false,
+  windows = false,
+  accessible = false,
+) {
   const second = windows ? "Window 2" : "Tab 2";
   assert.ok(trusted());
   const { chromium } = require(
@@ -23,7 +27,11 @@ async function browserFixture(tabs = false, windows = false) {
     headless: false,
     env,
     executablePath: process.env.CHROME_PATH,
-    args: ["--window-position=90,90", "--window-size=880,680"],
+    args: [
+      "--window-position=90,90",
+      "--window-size=880,680",
+      ...(accessible ? ["--force-renderer-accessibility"] : []),
+    ],
   });
   let point, owner;
   function running() {
@@ -110,6 +118,39 @@ async function browserFixture(tabs = false, windows = false) {
       }));
     const bounds = await area(page);
     return {
+      async addMute() {
+        await this.before(null, true);
+        await active.evaluate(() => {
+          const button = document.createElement("button");
+          button.textContent = "静音";
+          button.style.cssText =
+            "position:absolute;left:28%;top:70%;width:140px;height:56px;font:24px system-ui";
+          window.testClicks = 0;
+          button.onclick = () => window.testClicks++;
+          document.body.append(button);
+        });
+        await wait(400);
+      },
+      async verifyMute(overlay) {
+        const rect = await area(active);
+        const button = await active.locator("button").boundingBox();
+        const tip = await overlay.webContents.executeJavaScript(`(() => {
+          const arrow = document.querySelector(".label");
+          const {x,y} = arrow.getBoundingClientRect();
+          return {x, y, text:arrow.textContent};
+        })()`);
+        assert.equal(tip.text, "静音按钮");
+        const bounds = overlay.getContentBounds();
+        const dx = bounds.x + tip.x - (rect.x + button.x + button.width / 2);
+        const dy = bounds.y + tip.y - (rect.y + button.y + button.height / 2);
+        assert.ok(
+          Math.abs(dx) < 4 && Math.abs(dy) < 4,
+          "Arrow offset " + [dx, dy],
+        );
+        assert.equal(await active.evaluate(() => window.testClicks), 0);
+        await this.before(null, true);
+        console.log("Mute arrow offset in screen points", dx, dy);
+      },
       async checkCapture(url) {
         assert.ok(windows);
         const { nativeImage } = require("electron");
