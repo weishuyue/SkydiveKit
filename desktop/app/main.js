@@ -247,7 +247,9 @@ ipcMain.handle("gatewayModels", async (_, id) => {
           () => false,
         ),
   ]);
-  return { models, speech };
+  const streaming =
+    id === "deepseek" && !!require("./streaming-asr").runtime("zh-Hans");
+  return { models, speech, streaming };
 });
 let routerList;
 ipcMain.handle("routerModels", async () => {
@@ -901,7 +903,12 @@ ipcMain.handle("voice", async (_, automatic = false) => {
             ? tr("Preparing OpenRouter…")
             : provider() === "minicpm"
               ? tr("Loading MiniCPM Live…")
-              : tr("Checking local Whisper…"),
+              : provider() === "deepseek" &&
+                  require("./streaming-asr").runtime(
+                    languageCode(config.language),
+                  )
+                ? tr("Starting X-ASR…")
+                : tr("Checking local Whisper…"),
     );
     await client.voiceReady();
   }

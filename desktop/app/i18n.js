@@ -281,8 +281,14 @@ const korean = {
 };
 
 const simplifiedChinese = {
-  "DeepSeek receives your prompts and screenshots on demand. On Mac, move the bar to the display you want to share before starting. Whisper transcribes speech locally.":
-    "DeepSeek 按需接收你的指令和屏幕截图。在 Mac 上，请先将浮动栏拖到要共享的屏幕。Whisper 在本机转写语音。",
+  "DeepSeek receives your prompts and screenshots on demand. On Mac, move the bar to the display you want to share before starting. Speech is transcribed locally.":
+    "DeepSeek 按需接收你的指令和屏幕截图。在 Mac 上，请先将浮动栏拖到要共享的屏幕。语音在本机转写。",
+  "X-ASR installed": "已安装 X-ASR",
+  "X-ASR transcribes Mandarin on this Mac.":
+    "X-ASR 在这台 Mac 上流式识别普通话。",
+  "Starting X-ASR…": "正在启动 X-ASR…",
+  "Starts the microphone on launch. X-ASR transcribes speech locally. DeepSeek receives text and screenshots as needed.":
+    "启动时开启麦克风。X-ASR 在本机转写语音，DeepSeek 按需接收文本和截图。",
   "Enter your DeepSeek API key.": "请输入 DeepSeek API 密钥。",
   "Couldn’t match a control in the active window.":
     "在当前窗口中找不到匹配的控件。",
@@ -652,8 +658,14 @@ const simplifiedChinese = {
 };
 
 const traditionalChinese = {
-  "DeepSeek receives your prompts and screenshots on demand. On Mac, move the bar to the display you want to share before starting. Whisper transcribes speech locally.":
-    "DeepSeek 按需接收你的指令和螢幕截圖。在 Mac 上，請先將浮動列拖到要分享的螢幕。Whisper 在本機轉寫語音。",
+  "DeepSeek receives your prompts and screenshots on demand. On Mac, move the bar to the display you want to share before starting. Speech is transcribed locally.":
+    "DeepSeek 按需接收你的指令和螢幕截圖。在 Mac 上，請先將浮動列拖到要分享的螢幕。語音在本機轉寫。",
+  "X-ASR installed": "已安裝 X-ASR",
+  "X-ASR transcribes Mandarin on this Mac.":
+    "X-ASR 在這台 Mac 上串流辨識普通話。",
+  "Starting X-ASR…": "正在啟動 X-ASR…",
+  "Starts the microphone on launch. X-ASR transcribes speech locally. DeepSeek receives text and screenshots as needed.":
+    "啟動時開啟麥克風。X-ASR 在本機轉寫語音，DeepSeek 按需接收文字和截圖。",
   "Enter your DeepSeek API key.": "請輸入 DeepSeek API 金鑰。",
   "Couldn’t match a control in the active window.":
     "在目前的視窗中找不到相符的控制項。",

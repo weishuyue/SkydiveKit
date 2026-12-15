@@ -13,7 +13,7 @@ const names = {
 };
 const descriptions = {
   deepseek:
-    "DeepSeek receives your prompts and screenshots on demand. On Mac, move the bar to the display you want to share before starting. Whisper transcribes speech locally.",
+    "DeepSeek receives your prompts and screenshots on demand. On Mac, move the bar to the display you want to share before starting. Speech is transcribed locally.",
   chatgpt:
     "Uses your Codex sign-in and ChatGPT plan limits. Selected screen images and voice clips go to ChatGPT.",
   api: "OpenAI bills Realtime separately from ChatGPT. While listening, audio streams to OpenAI along with selected screen images.",
@@ -36,6 +36,11 @@ const descriptions = {
 };
 const localProviders = ["studio", "minicpm", "ollama"];
 let localSpeech = false;
+let deepSeekSpeech;
+const usesStreaming = () =>
+  selected() === "deepseek" &&
+  deepSeekSpeech?.streaming &&
+  ["zh", "zh-Hans"].includes($("language").value);
 let prefs,
   page,
   generation = 0,
@@ -92,13 +97,15 @@ function updateLanguage() {
             "Text only. Whisper can’t transcribe {language}. To speak, choose a connection that supports it.",
             { language: languageNames?.of(entry.id) || entry.label },
           )
-        : usesWhisper()
-          ? tr(
-              "Use multilingual Whisper for speech. Older base.en installs only recognize English.",
-            )
-          : tr(
-              "Applies to commands and replies. Voice support depends on the model.",
-            );
+        : usesStreaming()
+          ? tr("X-ASR transcribes Mandarin on this Mac.")
+          : usesWhisper()
+            ? tr(
+                "Use multilingual Whisper for speech. Older base.en installs only recognize English.",
+              )
+            : tr(
+                "Applies to commands and replies. Voice support depends on the model.",
+              );
   const examples = $("languageExamples");
   examples.hidden = !entry?.examples;
   examples.replaceChildren();
@@ -217,6 +224,14 @@ $("baseUrl").oninput = () => {
   refreshVoice();
 };
 function refreshVoice() {
+  if (selected() === "deepseek" && deepSeekSpeech) {
+    localSpeech = usesStreaming() || deepSeekSpeech.speech;
+    $("localState").textContent = usesStreaming()
+      ? tr("X-ASR installed")
+      : localSpeech
+        ? tr("Whisper ready")
+        : tr("Text only · Start Whisper to use voice");
+  }
   updateLanguage();
   const live = prefs.liveModels[selected()] || selected() === "minicpm";
   $("capability").textContent = live
@@ -238,28 +253,32 @@ function refreshVoice() {
       ? tr(
           "Starts streaming mic audio and screen images to the local MiniCPM server when Opensky opens.",
         )
-      : usesWhisper()
+      : usesStreaming()
         ? tr(
-            "Starts the microphone on launch. Whisper transcribes speech locally. Your selected vision model gets text and screen images as needed.",
+            "Starts the microphone on launch. X-ASR transcribes speech locally. DeepSeek receives text and screenshots as needed.",
           )
-        : live
+        : usesWhisper()
           ? tr(
-              "Opening Opensky will stream your mic and primary screen to {provider} until you stop. API charges may apply.",
-              {
-                provider:
-                  selected() === "gemini"
-                    ? "Google"
-                    : tr("OpenRouter and Google"),
-              },
+              "Starts the microphone on launch. Whisper transcribes speech locally. Your selected vision model gets text and screen images as needed.",
             )
-          : selected() === "api"
+          : live
             ? tr(
-                "Starts streaming microphone audio to OpenAI when Opensky opens.",
+                "Opening Opensky will stream your mic and primary screen to {provider} until you stop. API charges may apply.",
+                {
+                  provider:
+                    selected() === "gemini"
+                      ? "Google"
+                      : tr("OpenRouter and Google"),
+                },
               )
-            : tr(
-                "Starts the microphone when Opensky opens. Spoken commands and screen images go to {provider}.",
-                { provider: names[selected()] },
-              );
+            : selected() === "api"
+              ? tr(
+                  "Starts streaming microphone audio to OpenAI when Opensky opens.",
+                )
+              : tr(
+                  "Starts the microphone when Opensky opens. Spoken commands and screen images go to {provider}.",
+                  { provider: names[selected()] },
+                );
   buttons();
 }
 function populate(list, custom = false, saved = prefs.models[selected()]) {
@@ -358,6 +377,7 @@ async function loadProvider(login = false, detect = false, refresh = false) {
   $("chatVoice").hidden = id !== "chatgpt";
   $("localPanel").hidden = !localProviders.includes(id) && !usesWhisper();
   localSpeech = false;
+  deepSeekSpeech = null;
   $("notice").textContent = tr(descriptions[id]);
   $("fallback").hidden = true;
   $("login").hidden = true;
@@ -400,7 +420,11 @@ async function loadProvider(login = false, detect = false, refresh = false) {
     return;
   }
   if (id === "vercel" || id === "custom" || id === "deepseek") {
-    $("localState").textContent = tr("Checking local Whisper…");
+    $("localState").textContent = tr(
+      id === "deepseek"
+        ? "Checking local services…"
+        : "Checking local Whisper…",
+    );
     if (id === "vercel" || !refresh) populate([]);
     if (id === "vercel")
       $("modelList").replaceChildren(
@@ -413,6 +437,7 @@ async function loadProvider(login = false, detect = false, refresh = false) {
       ? tr("Whisper ready")
       : tr("Text only · Start Whisper to use voice");
     if (id === "deepseek") {
+      deepSeekSpeech = result;
       populate([{ id: prefs.defaults.deepseek }]);
       return;
     }

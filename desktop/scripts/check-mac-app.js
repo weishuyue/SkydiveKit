@@ -268,6 +268,12 @@ async function runCheck() {
       '!voice && !stream && !display && !$("autoListen").checked && !$("key").value',
     ),
   );
+  if (require("../app/streaming-asr").runtime("zh-Hans"))
+    assert.ok(
+      await run(
+        'usesStreaming() && $("localState").textContent===tr("X-ASR installed")',
+      ),
+    );
   if (managed) assert.ok(await run('prefs.credentials.deepseek.env==="DSH"'));
   await run("save(false)");
   assert.ok(await run('page==="Permissions" && !voice && !stream && !display'));

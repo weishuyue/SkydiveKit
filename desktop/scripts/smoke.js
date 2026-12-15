@@ -49,6 +49,7 @@ ipcMain.handle("gatewayModels", (_, id) => ({
     { id: "google/gemini-4-neon-fast" },
     { id: "openai/gpt-5.4-mini" },
   ],
+  streaming: id === "deepseek",
   speech: id === "custom" || (id === "chatgpt" && whisperReady),
 }));
 ipcMain.removeHandler("localModels");
@@ -101,6 +102,16 @@ app
     );
     await check('!$("settings").hidden && $("provider").value==="deepseek"');
     await check('modelId()==="deepseek-flash"');
+    {
+      await run('$("language").value="zh-Hans";refreshVoice()');
+      await check(
+        'canSpeak() && $("localState").textContent==="X-ASR installed" && !$("autoListen").checked',
+      );
+      await run('$("language").value="auto";refreshVoice()');
+      await check(
+        '!usesStreaming() && !$("localState").textContent.includes("X-ASR")',
+      );
+    }
     await run('$("settings").requestSubmit()');
     await check('$("setupError").textContent.includes("DeepSeek API key")');
     await run('$("provider").value="gemini";loadProvider()');
