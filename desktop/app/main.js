@@ -223,10 +223,12 @@ function settings() {
 ipcMain.handle("gatewayModels", async (_, id) => {
   const [models, speech] = await Promise.all([
     id === "vercel" ? gatewayModels().catch(() => []) : [],
-    ready("whisper").then(
-      () => true,
-      () => false,
-    ),
+    id === "deepseek" && require("./local-whisper").python()
+      ? true
+      : ready("whisper").then(
+          () => true,
+          () => false,
+        ),
   ]);
   return { models, speech };
 });
@@ -642,7 +644,7 @@ async function execute(steps, localOnly) {
     }
     if (a === "scroll") {
       await check();
-      await driver.scroll(s.dy);
+      await driver.scroll(s.dy, mac ? last : undefined);
     }
     if (a === "press") {
       // Otherwise our global stop shortcut intercepts Escape before it

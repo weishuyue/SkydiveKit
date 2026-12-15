@@ -42,6 +42,23 @@ class DeepSeek extends WhisperGateway {
   static label = "DeepSeek";
   static endpoint = "https://api.deepseek.com/chat/completions";
 
+  async voiceReady() {
+    const { python, startWorker } = require("./local-whisper");
+    if (!python() || process.env.OPENSKY_WHISPER_PORT)
+      return super.voiceReady();
+    this.worker ??= startWorker();
+    await this.worker.ready;
+    if (!this.closed)
+      this.speech.useLocalTranscription((audio, signal) =>
+        this.worker.recognize(audio, signal, this.language),
+      );
+  }
+
+  close() {
+    this.worker?.close();
+    super.close();
+  }
+
   options() {
     return { thinking: { type: "disabled" }, max_tokens: 2048 };
   }

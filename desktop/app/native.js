@@ -49,9 +49,11 @@ function quartz() {
     point,
     "int",
   ]);
+  const scrollArea = require("./controls/mac-scroll").nativeScroll(lib);
   const wheel = lib.func(
-    "void *CGEventCreateScrollWheelEvent(void *, int, uint32_t, ...)",
+    "void *CGEventCreateScrollWheelEvent2(void *, int, uint32_t, int32_t, int32_t, int32_t)",
   );
+  const locate = lib.func("CGEventSetLocation", "void", ["void *", point]);
   const keyboard = lib.func(
     "void *CGEventCreateKeyboardEvent(void *, uint16_t, bool)",
   );
@@ -83,7 +85,14 @@ function quartz() {
           emit(e);
         }
     },
-    scroll: (dy) => emit(wheel(null, 0, 1, "int", -dy)),
+    // wheel1 is a fixed int32_t. Passing it as a vararg loses the
+    // vertical delta on Apple Silicon, even when CGEventPost succeeds.
+    scroll(dy, position) {
+      if (scrollArea(dy, position)) return;
+      const e = wheel(null, 0, 1, -dy, 0, 0);
+      if (position) locate(e, position);
+      emit(e);
+    },
     key(code, down, mask) {
       const e = keyboard(null, code, down);
       flags(e, mask);
