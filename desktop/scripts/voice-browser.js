@@ -143,6 +143,14 @@ async function browserFixture(
         }, distractors);
         await wait(400);
       },
+      async moveMute() {
+        await this.before();
+        await active
+          .getByRole("button", { name: "静音", exact: true })
+          .evaluate((el) => {
+            el.style.top = "23%";
+          });
+      },
       async muteCenter() {
         const rect = await area(active);
         const button = await active

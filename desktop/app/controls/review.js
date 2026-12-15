@@ -13,7 +13,7 @@ function region(frame, step, marker) {
   const image = nativeImage.createFromDataURL(frame);
   const { width, height } = image.getSize();
   if (!width || !height) throw Error("Cannot check the current screen.");
-  if (!step.action.includes("click")) return image;
+  if (!step.action.includes("click") && step.action !== "label") return image;
   const w = Math.min(240, width),
     h = Math.min(108, height);
   const x = Math.min(

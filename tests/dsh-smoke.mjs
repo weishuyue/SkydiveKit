@@ -28,6 +28,8 @@ const nativeScreen = process.argv.includes('--native-screen');
 if (nativeScreen && !(windows && replay && !process.argv.includes('--live'))) throw Error('--native-screen is offline only. Use --windows --cross-app --replay.');
 const changes = process.argv.includes('--changes');
 const visualPoint = process.argv.includes('--visual-point');
+const movedPoint = process.argv.includes('--moved-point');
+if (movedPoint && !(visualPoint && replay)) throw Error('Use --moved-point with --visual-point --replay.');
 if (visualPoint && (changes || cross || !ui || !scenarios.includes('--desktop') || process.argv.includes('--calculator') || !(replay || process.argv.includes('--live')))) throw Error('Use --visual-point with --ui --desktop and either --live or --replay.');
 const transient = process.argv.includes('--transient');
 if (transient && !changes) throw Error('Use --transient with --changes.');
@@ -111,7 +113,7 @@ try {
     await symlink(join(root, 'desktop/node_modules'), join(dir, 'node_modules'));
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
     const entry = calculator || changes || visualPoint ? 'desktop/scripts/check-mac-app.js' : 'tests/dsh-desktop-live.cjs';
-    const flags = [...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
+    const flags = [...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
     const prepare = 'process.argv.push(...' + JSON.stringify(flags) + ');' + (cross || visualPoint ? 'Object.assign(process.env,' + JSON.stringify({
       SKYDIVEKIT_TEST_PLAYWRIGHT: createRequire(import.meta.url).resolve('playwright'),
       CHROME_PATH: process.env.CHROME_PATH,

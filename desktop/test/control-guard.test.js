@@ -441,3 +441,17 @@ test("model arrows are discarded if the original Mac window lost focus", async (
   );
   assert.deepEqual(events, []);
 });
+
+test("a Mac visual arrow rechecks the target even if its window stays focused", async () => {
+  const step = { action: "label", text: "静音按钮", x: 444, y: 620 };
+  for (const same of [true, false]) {
+    const { guard, events } = setup({
+      focused: () => true,
+      screen: [same ? "before" : "moved"],
+    });
+    await guard.observe("before", false);
+    if (same) assert.deepEqual(await guard.before(step, noop), {});
+    else await assert.rejects(guard.before(step, noop), /target changed/);
+    assert.deepEqual(events, []);
+  }
+});

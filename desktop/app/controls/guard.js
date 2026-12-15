@@ -171,6 +171,13 @@ class Guard {
       (click || ["type", "scroll", "press", "label"].includes(step.action));
     if (verify) {
       await this.verifyWindow(observation, signal);
+      // A web app may rearrange the toolbar while the same window remains
+      // focused. A missing window ID already triggered a full-frame check.
+      if (step.action === "label" && observation.window) {
+        const current = await this.read();
+        signal.throwIfAborted();
+        if (!this.patchMatches(observation.frame, current, step)) stale();
+      }
       await check();
     }
     const item =

@@ -68,6 +68,8 @@ const tabs = process.argv.includes("--tabs");
 const windows = process.argv.includes("--windows");
 const nativeScreen = process.argv.includes("--native-screen");
 const visualPoint = process.argv.includes("--visual-point");
+const movedPoint = process.argv.includes("--moved-point");
+if (movedPoint) assert.ok(visualPoint && replay);
 if (visualPoint) assert.ok(live && !nativeScreen && !changes && !cross);
 if (nativeScreen) {
   assert.ok(
@@ -356,6 +358,10 @@ provider.DeepSeek = class extends DeepSeek {
             await delayed.promise;
           } else await wait(750);
           const center = visualPoint && (await browser.muteCenter());
+          if (movedPoint) {
+            await browser.moveMute();
+            await paintBrowser();
+          }
           const step = center
             ? {
                 action: "label",
@@ -552,6 +558,20 @@ async function runCheck() {
   if (visualPoint) {
     stage = "visual-point";
     browser = await require("./voice-browser").browserFixture();
+    if (movedPoint) {
+      await assert.rejects(checkMute(), /Paused · The target changed/);
+      assert.equal(calls, 1);
+      assert.equal(attempted, 1);
+      assert.ok(
+        !BrowserWindow.getAllWindows().some(
+          (w) =>
+            w.isVisible() && w.webContents.getURL().endsWith("overlay.html"),
+        ),
+      );
+      await until(() => run("!voice && !stream && !context && !display"));
+      progress("stale-arrow-rejected");
+      return;
+    }
     await checkMute();
     assert.equal(calls, 1);
     assert.equal(attempted, 1);
