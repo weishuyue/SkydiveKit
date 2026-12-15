@@ -21,6 +21,10 @@ _STOP = "Mission stopped by input guard"
 _PUMP_TIMEOUT = 0.75
 
 
+class GuardUnavailable(RuntimeError):
+    """Hook initialization, heartbeat or acknowledgement failed closed."""
+
+
 class _Point(c.Structure):
     _fields_ = [("x", c.c_int32), ("y", c.c_int32)]
 
@@ -92,6 +96,7 @@ class Guard:
         # 64-bit process. Use a positive random tag and require exact equality.
         self.tag = secrets.randbelow(0x7fffffff) + 1
         self._stopped = threading.Event()
+        self._intervention = threading.Event()
         self._ready = threading.Event()
         self._ack = threading.Event()
         self._thread = threading.Thread(target=self._listen, name="mission-guard", daemon=True)
@@ -110,12 +115,13 @@ class Guard:
         try:
             self._thread.start()
             if not self._ready.wait(3):
-                self._abort()
+                self._unavailable()
             self.check()
             # A modifier or button held before hook installation can change an
             # ordinary action into a shortcut or a drag. Do not start in that state.
             for key in (1, 2, 4, 5, 6, 0x10, 0x11, 0x12, 0x1B, 0x5B, 0x5C):
                 if self._user.GetAsyncKeyState(key) & 0x8000:
+                    self._intervention.set()
                     self._abort()
             self.check()
             return self
@@ -142,6 +148,7 @@ class Guard:
                     event = c.cast(address, c.POINTER(structure)).contents
                     if (not event.flags & injected or event.dwExtraInfo != self.tag
                             or (structure is _KeyboardHook and event.vkCode == 0x1B)):
+                        self._intervention.set()
                         self._stopped.set()
                     elif message in (0x0200, 0x0202, 0x0101):  # move, left up, key up
                         self._ack.set()
@@ -192,12 +199,18 @@ class Guard:
         self._stopped.set()
         raise RuntimeError(_STOP)
 
+    def _unavailable(self):
+        self._stopped.set()
+        if self._intervention.is_set():
+            self._abort()
+        raise GuardUnavailable("guard_unresponsive")
+
     def check(self):
         if self._external is not None and self._external.is_set():
             self._abort()
         if (self._stopped.is_set() or not self._thread.is_alive()
                 or time.monotonic() - self._heartbeat > _PUMP_TIMEOUT):
-            self._abort()
+            self._unavailable()
 
     def _verify(self, verify):
         self.check()
@@ -229,7 +242,7 @@ class Guard:
             self._abort()
         # Detect a silently detached hook before dispatching another action.
         if not self._ack.wait(_PUMP_TIMEOUT):
-            self._abort()
+            self._unavailable()
         self.check()
 
     def click(self, x, y, verify=None):

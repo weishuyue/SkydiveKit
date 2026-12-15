@@ -20,6 +20,11 @@ function mock() {
     commands.push(name);
     switch (name) {
       case 'mission_info': return { ...info };
+      case 'mission_voice':
+        window.sequence = (window.sequence || 0) + 1;
+        return window.voiceView = {epoch:sequence,mode:args.mode==='off'?'':args.mode,
+          event:args.mode==='off'?'off':'loading'};
+      case 'mission_voice_state': return {...voiceView};
       case 'mission_save_key':
         if (args.key !== 'synthetic-test-input') throw new Error('bad synthetic input');
         return new Promise(resolve => {
@@ -216,6 +221,29 @@ async function main() {
     await page.click('#missionRefresh');
     assert.match(await page.innerText('#missionPackage'), /1560 × 870/);
     assert.ok(await page.isDisabled('#missionConsent'));
+    await open('?lab=1&display=6');
+    assert.equal(await count('mission_voice'),0);
+    await page.check('#missionConsent');
+    await page.click('#voiceDrill');
+    assert.ok(await page.isDisabled('#missionConsent'));
+    assert.ok(!await page.isChecked('#missionConsent'));
+    await page.evaluate(()=>{voiceView.event='demo';});
+    await page.waitForSelector('#drillTerms:visible');
+    await page.check('#missionConsent');
+    await page.click('#voiceMic');
+    assert.ok(!await page.isChecked('#missionConsent'));
+    assert.ok(await page.isHidden('#drillTerms'));
+    await page.click('#voiceSample');
+    await page.evaluate(()=>{voiceView={event:'start',mode:'',epoch:4};});
+    await page.waitForFunction(()=>document.querySelector('#voiceHelp').innerText.includes('Recognized'));
+    assert.equal(await count('mission_start'),0);
+    await page.click('#voiceMic');
+    await page.evaluate(()=>{voiceView.event='ready'; window.refuse=true;});
+    await page.waitForSelector('#missionConsent:enabled');
+    await run();
+    await panel('stopped');
+    assert.equal(await page.evaluate(()=>voiceView.event),'off');
+    assert.equal(await page.evaluate(()=>started[0].voiceTicket),4);
     assert.deepEqual(errors, []);
     console.log('Passed offline task lab checks for setup, one-run consent, progress, stop, readback and pinned requests');
   } finally {

@@ -17,7 +17,7 @@ import time
 from contextlib import ExitStack
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mission_guard import Guard
+from mission_guard import Guard, GuardUnavailable
 from mission_loop import Stop, elapsed, require, run
 from mission_windows import Desktop, preflight, root
 from mission_host import Host, SessionLock, placements
@@ -212,7 +212,7 @@ if __name__ == "__main__":
     start = time.monotonic()
     try:
         main(args, report)
-    except Stop as exc:
+    except (Stop, GuardUnavailable) as exc:
         report["reason"] = str(exc)
     except (Exception, KeyboardInterrupt) as exc:
         # Do not serialize exception text, paths, titles, images or provider output.

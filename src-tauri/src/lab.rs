@@ -145,6 +145,9 @@ impl Run {
     }
     fn stop(&mut self, reason: &str) {
         self.release_voice();
+        if self.state.phase == "stopping" {
+            return;
+        }
         if !self.state.terminal() && self.state.phase != "idle" {
             self.state.phase = if self.state.live() {
                 "stopping"
@@ -400,9 +403,6 @@ fn worker(run: &Lab, display: u32, parcel: &str) -> Result<String, String> {
             "-u",
             "scripts/mission.py",
             "--hosted",
-            "--live",
-            "--approve-lab",
-            "--credential-manager",
             "--planner",
             "bin/mission.exe",
             "--sha256",
@@ -432,8 +432,11 @@ fn worker(run: &Lab, display: u32, parcel: &str) -> Result<String, String> {
         }
         if r.state.voice == "demo" {
             cmd.arg("--voice-drill");
-        } else if matches!(r.state.voice.as_str(), "ready" | "start") {
-            cmd.arg("--voice-active");
+        } else {
+            cmd.args(["--live", "--approve-lab", "--credential-manager"]);
+            if matches!(r.state.voice.as_str(), "ready" | "start") {
+                cmd.arg("--voice-active");
+            }
         }
         let mut p = cmd.spawn().map_err(|_| "runtime_missing")?;
         r.pipe = p.stdin.take();
@@ -527,28 +530,27 @@ pub fn mission_start(
     voice_ticket: Option<u64>,
 ) -> Result<Status, String> {
     let info = ready();
-    if !consent
-        || !info.ready
-        || (!info.credential && lab.lock().state.voice != "demo")
-        || !info.displays.contains(&display)
-        || !PARCELS.contains(&parcel.as_str())
-    {
-        let mut r = lab.lock();
-        if r.state.phase == "pending" {
-            r.stop("approval_required");
-        }
-        return Err("approval_required".into());
-    }
     let initial;
     {
         let mut r = lab.lock();
         r.check();
-        if r.state.live()
-            || r.approval.as_ref().is_some_and(|q| {
-                r.state.phase != "pending" || q.display != display || q.parcel != parcel
-            })
-        {
+        if r.state.live() {
             return Err("task_expired".into());
+        }
+        if r.approval.as_ref().is_some_and(|q| {
+            r.state.phase != "pending" || q.display != display || q.parcel != parcel
+        }) {
+            r.stop("task_expired");
+            return Err("task_expired".into());
+        }
+        if !consent
+            || !info.ready
+            || (!info.credential && r.state.voice != "demo")
+            || !info.displays.contains(&display)
+            || !PARCELS.contains(&parcel.as_str())
+        {
+            r.stop("approval_required");
+            return Err("approval_required".into());
         }
         if !r.permitted(voice_ticket) {
             r.stop("voice_unavailable");
@@ -556,9 +558,7 @@ pub fn mission_start(
         }
         control.cancel();
         if window.minimize().is_err() {
-            if r.state.phase == "pending" {
-                r.stop("cannot_minimize");
-            }
+            r.stop("cannot_minimize");
             return Err("cannot_minimize".into());
         }
         r.since = Instant::now();

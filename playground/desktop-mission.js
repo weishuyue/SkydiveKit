@@ -19,6 +19,7 @@
   };
   const fixes = {
     voice_stop: ['Spoken stop detected. Check the test document.', '已识别「停止」，请核对测试文档。'],
+    guard_unresponsive: ['Input monitoring lost its heartbeat or acknowledgement. Check the target before retrying.', '输入监控失去响应或未收到确认，请先检查目标窗口。'],
     voice_test_timeout: ['The stop drill timed out. No input was enabled.', '打断演练超时，未启用系统输入。'],
     voice_unavailable: ['Check Windows Mandarin speech and microphone permissions.', '请检查 Windows 中文语音组件和麦克风权限。'],
     overlay_present: ['A floating overlay covers a test window. Close it before retrying.', '悬浮层覆盖了测试窗口。关闭指针特效或录屏浮窗后重试。'],
@@ -85,7 +86,7 @@
     $('voiceBox').dataset.mode = voice.mode || 'off';
     $('voiceMic').textContent = on ? tr('Turn off', '关闭语音') : tr('Enable mic', '开启麦克风');
     $('voiceSample').disabled = $('voiceDrill').disabled = on || saving || checking;
-    $('voiceMic').disabled = saving || checking;
+    $('voiceMic').disabled = !on && (saving || checking);
     $('voiceHelp').textContent = voice.event === 'error' ? reason('voice_unavailable') :
       drill() ? tr('Approve to test a synthetic stop before the first request.', '批准后在首次请求前，用合成语音测试打断。') :
       voice.mode === 'mic' ? tr('Local mic on. Say 查询包裹 to prepare or 停止 to stop.', '正在本地聆听。说「查询包裹」准备，或「停止」打断。') :
@@ -237,7 +238,7 @@
       display.value = previous || (!pinned && displays.length === 1 ? String(displays[0]) : '');
       if (!display.value) display.value = '';
       initialDisplay = null;
-      if (!lab.hidden && (!state || pending()) && !info.credential) editKey(true);
+      if (!lab.hidden && (!state || pending()) && !info.credential && !drill()) editKey(true);
     } catch {
       display.replaceChildren();
     } finally {
@@ -270,6 +271,9 @@
       }
     } catch (error) {
       if (token !== generation) return;
+      if (command === 'mission_start' && args?.voiceTicket !== undefined) {
+        invoke('mission_voice', {mode:'off'}).catch(() => {});
+      }
       if (command === 'mission_start' && ['approval_required', 'cannot_minimize', 'task_expired','voice_unavailable'].includes(error)) {
         state = { ...state, phase: 'stopped', reason: error };
       } else disconnected = true;

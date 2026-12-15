@@ -191,8 +191,15 @@ class GuardTests(unittest.TestCase):
     def test_lost_feedback_cannot_press(self):
         self.win.ack = False
         with mg.Guard() as guard:
-            self.assertRaises(RuntimeError, guard.click, *self.win.cursor)
+            self.assertRaises(mg.GuardUnavailable, guard.click, *self.win.cursor)
         self.assertEqual(len(self.win.sent), 1)
+
+    def test_takeover_is_distinct_from_hook_failure(self):
+        with mg.Guard() as guard:
+            self.win.event(14, 0x200)
+            with self.assertRaises(RuntimeError) as stopped:
+                guard.check()
+        self.assertNotIsInstance(stopped.exception, mg.GuardUnavailable)
 
     def test_partial_delivery_still_releases(self):
         self.win.partial = True

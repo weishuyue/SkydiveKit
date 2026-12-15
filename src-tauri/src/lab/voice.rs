@@ -5,6 +5,7 @@ use std::process::ChildStdout;
 #[derive(Default)]
 pub(super) struct Listener {
     input: Option<ChildStdin>,
+    process: Option<Arc<Mutex<std::process::Child>>>,
     epoch: u64,
     mode: String,
     deadline: Option<Instant>,
@@ -29,6 +30,11 @@ impl Run {
 
     pub(super) fn detach(&mut self, event: &str) {
         self.listener.input.take();
+        // EOF is the crash fallback. Also terminate our own child explicitly
+        // on revocation in case speech initialization is stalled.
+        if let Some(process) = self.listener.process.take() {
+            let _ = process.lock().unwrap_or_else(|e| e.into_inner()).kill();
+        }
         self.listener.epoch += 1;
         self.listener.deadline = None;
         self.listener.fired = None;
@@ -138,7 +144,7 @@ impl Run {
     }
 }
 
-fn listen(lab: Lab, epoch: u64, mut child: std::process::Child, stdout: ChildStdout) {
+fn listen(lab: Lab, epoch: u64, process: Arc<Mutex<std::process::Child>>, stdout: ChildStdout) {
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
         let Ok(v) = serde_json::from_str::<Value>(&line) else {
             break;
@@ -155,6 +161,7 @@ fn listen(lab: Lab, epoch: u64, mut child: std::process::Child, stdout: ChildStd
         r.voice_error();
     }
     drop(r);
+    let mut child = process.lock().unwrap_or_else(|e| e.into_inner());
     // The worker also watches stdin EOF in case the application is killed.
     let _ = child.kill();
     let _ = child.wait();
@@ -231,6 +238,8 @@ pub fn mission_voice(lab: State<'_, Lab>, mode: String) -> Result<VoiceView, Str
     let mut child = cmd.spawn().map_err(|_| "voice_unavailable")?;
     let stdout = child.stdout.take().ok_or("voice_unavailable")?;
     r.listener.input = child.stdin.take();
+    let child = Arc::new(Mutex::new(child));
+    r.listener.process = Some(child.clone());
     r.listener.deadline = Some(Instant::now() + Duration::from_secs(24));
     r.listener.mode = mode;
     r.state.voice = "loading".into();

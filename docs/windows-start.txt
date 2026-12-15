@@ -1,17 +1,27 @@
-SkydiveKit 0.2.1  |  Windows x64  |  Independent community preview
+SkydiveKit 0.3.0  |  Windows x64  |  Independent community preview
 
 Verify the archive with the SHA256SUMS.txt from the release. Extract the whole
 folder. Keep bin, runtime, docs and scripts next to skydivekit.exe.
 
-Read the notices below, then open skydivekit.exe. Select Task lab. Use a
-dedicated display with at least 1560 x 870 available pixels. Set a DeepSeek
-key locally. Approve one synthetic lookup. Keep your hands off the mouse and
-keyboard until the result appears. Escape or other input stops further action.
-Live requests may be billed. Run only with empty disposable windows.
+Read the notices below. Double-click skydivekit.exe and select Task lab.
+Try Test phrase with local Windows Mandarin speech (zh-CN). No key or mic
+is needed. For Stop drill, close unrelated Notepad windows, choose a clear
+display with at least 1560 x 870 usable pixels, then wait for Drill armed.
+Check the consent box, choose Approve stop drill and release the keyboard
+and mouse. Look for "Spoken stop detected" and a blank Notepad document.
+The drill sends no model requests, clicks or keystrokes.
 
-中文  请核对发行包 SHA-256，完整解压，阅读下方许可说明，打开 skydivekit.exe。
-选择多步任务，准备可用区域至少 1560 × 870 像素的测试屏幕，配置 DeepSeek 密钥。
-只在隔离环境中批准模拟任务。每次最多 8 次计费请求。按 Esc 或操作键鼠可中止。
+Live tasks require separate approval and can make up to eight billable
+DeepSeek calls. Press Esc or move the mouse to stop further actions. Optional
+mic access requires a local click. Physical microphone use is untested.
+
+中文  请核对发行包 SHA-256，完整解压，阅读下方许可说明。双击 skydivekit.exe。
+进入“多步任务”，先点“合成试音”。需要本机普通话组件，无需密钥，不开麦。
+关闭无关记事本，选择可用区域至少 1560 × 870 像素的空闲屏幕，点“打断演练”。
+显示“演练就绪”后勾选同意框，点“批准打断演练”，松开键鼠。预期识别合成的
+“停止”后结束，记事本保持空白。演练不调用模型、不发送键鼠输入。
+在线任务需另行批准，每次最多 8 次可能计费的请求。按 Esc 或移动鼠标可中止。
+仅在本机手动点击才会开启麦克风，暂未实测物理麦克风。
 操作指南见 docs/quickstart.zh-CN.md。插件安装说明见 docs/harness.md。
 
 Guides      docs/quickstart.md and docs/quickstart.zh-CN.md
