@@ -1,6 +1,6 @@
 # Mac 桌面语音验收记录
 
-2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.25.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
+2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.26.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
 
 本轮以 [OpenSky 桌面版](https://github.com/saadkamal/opensky/tree/a838a07d1c24d1f1a445f79e7a1f7fa44fb6ddb8) 和 [Skydive 公开介绍](https://openai.com/index/meet-skydive/) 为对照。运行步骤见[桌面说明](../desktop/README.md)。实际控制操作限定在本次创建的窗口和系统计算器。语音来自 macOS 合成的普通话音频。
 
@@ -20,6 +20,7 @@
 | 语音识别 | 合成语音部分通过 | 300 毫秒的句中停顿不再切开指令。X-ASR 在本机实时解码，未测真人口音、远场和环境噪声 |
 | 0.24 流式普通话跨应用 | 通过 | 打包的 DSH 侧栏与真实 DeepSeek 完成五次请求。滚动独立 Chrome、读到“海棠”、启动计算器、复查、追问，最后语音撤回真实确认框。另在本机已安装的 desktop 配置中验证启动、权限状态和退出 |
 | 0.25 说话期间的画面变化 | 通过 | 合成语音提问时将测试画布上的蓝圆改成橙圆。打包的 DSH 插件向真实 DeepSeek 提交两帧，单次请求按顺序答对两种颜色。未开放工具，未执行桌面操作 |
+| 0.26 短暂画面变化 | 通过 | 独立计时器让蓝圆变成橙色约 600 毫秒，再恢复蓝色。DSH 打包插件将三帧按时间顺序传给真实 DeepSeek，一次请求答对“蓝、橙、蓝”。测试用合成画布和合成普通话，没有提交个人桌面 |
 | 原生点击、键入、快捷键 | 驱动通过 | 独立 Chrome 收到系统点击，输入“北京 Sky”，按 ⌘A 并替换为“海棠”成功。独立测试未代替用户点击批准按钮 |
 | 系统文本编辑 | 驱动通过 | 验证临时文档 URL 和选区，输入“北京 · 海棠”，按 ⌘S 保存，读回磁盘内容一致，文档及测试进程已关闭 |
 | 同一会话切换应用与追问 | 首次超时，之后连续通过两次 | 在 DSH 中先滚动真实 Chrome，再经 DeepSeek 打开计算器，撤去示意图后追问应用名。模型回答正确，确认框中说“停止”结束会话。首次超时原因待查 |
@@ -46,6 +47,7 @@ node --test tests/dsh-*.test.mjs
 node tests/dsh-smoke.mjs --packed --ui --desktop
 node tests/dsh-smoke.mjs --packed --ui --desktop --changes --replay
 node tests/dsh-smoke.mjs --packed --ui --desktop --changes --live
+node tests/dsh-smoke.mjs --packed --ui --desktop --changes --transient --live
 node tests/dsh-smoke.mjs --packed --ui --desktop --cross-app --replay
 node tests/dsh-smoke.mjs --packed --ui --desktop --live
 node tests/dsh-smoke.mjs --packed --ui --desktop --live --calculator
@@ -61,4 +63,4 @@ node tests/dsh-smoke.mjs --packed --ui --desktop --live --cross-app --tabs
 
 ## 仍有差距
 
-DeepSeek 路径在本机持续采集语音和共享屏幕，断句后发送文本和按需截取的画面。模型不会收到连续的音视频流。DSH 模式会将提交的截图作为本机附件保存。未验证与 Skydive 相同的延迟、长任务成功率或任意应用兼容性。系统保护窗口、缺少权限和用户接管都会限制操作。
+DeepSeek 路径在本机持续采集语音和共享屏幕，断句后发送文本和按需截取的画面。语音提问画面变化时，按约 240 毫秒的间隔在本机采样，最多发四张图。更短暂的变化可能丢失，模型不会收到连续的音视频流。DSH 模式会将提交的截图作为本机附件保存。未验证与 Skydive 相同的延迟、长任务成功率或任意应用兼容性。系统保护窗口、缺少权限和用户接管都会限制操作。
