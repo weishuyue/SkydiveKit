@@ -5,7 +5,7 @@
 
 **Would you still approve a click if the window changed while you were reading the prompt?** SkydiveKit lets you break an approval on purpose, inspect what happened, and try the same idea on a Windows app with Rust and Tauri.
 
-**[DeepSeek Harness plugin v0.17.1](plugins/dsh-skydivekit/)** · Review DeepSeek’s actions in isolated Chrome or try the macOS AppKit demo. The new native adapter operates on control names and states without screenshots. Cross-process control has been tested in a separate AppKit fixture. Support for third-party windows remains experimental. [Test results](docs/dsh-skydivekit.md)
+**[DeepSeek Harness plugin v0.18](plugins/dsh-skydivekit/)** · Run `./scripts/try-skydive.command` on macOS for a temporary AppKit demo with interruptible Mandarin voice control. Review each action in DSH. The plugin also supports isolated Chrome windows. Support for third-party windows remains experimental. [Test results](docs/dsh-skydivekit.md)
 
 [![SkydiveKit playground showing an unsent reply to Maya, an action trace and the option to switch recipients before approval](docs/playground.png)](https://weishuyue.github.io/SkydiveKit/?demo=review)
 

@@ -26,7 +26,7 @@ final class Fixture: NSObject {
 
     func show() {
         let content = window.contentView!
-        let note = NSTextField(labelWithString: "SkydiveKit 自动测试中 · 即将自动关闭")
+        let note = NSTextField(labelWithString: "SkydiveKit 测试窗口 · 结束后自动关闭")
         note.frame = NSRect(x: 18, y: 184, width: 308, height: 22)
         content.addSubview(note)
         let button = NSButton(title: "展开设置", target: self, action: #selector(expand(_:)))
@@ -80,7 +80,7 @@ app.setActivationPolicy(.accessory)
 let fixture = Fixture()
 fixture.show()
 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { fixture.report() }
-DispatchQueue.main.asyncAfter(deadline: .now() + 260) { app.terminate(nil) }
+DispatchQueue.main.asyncAfter(deadline: .now() + 330) { app.terminate(nil) }
 DispatchQueue.global().async {
     while let line = readLine() {
         if line == "state" { DispatchQueue.main.async { fixture.report() } }
