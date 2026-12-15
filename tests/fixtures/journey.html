@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh"><meta charset="utf-8">
+<title>青屿行程 · 离线演练</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#18354c;font:21px system-ui}
+section{height:480px;padding:42px 56px;background:#e1f5ec;overflow:hidden}
+section+section{background:#e8f0ff}section:last-child{background:#fff3df}
+small{color:#356661;font-size:17px}h1{font-size:36px;margin:18px 0 32px}
+article,label{display:flex;background:white;padding:20px 24px;margin:16px 0;align-items:center;justify-content:space-between;border-radius:14px}
+strong,span{font:600 27px system-ui;color:#134586}
+button,input,select{font:inherit;border-radius:8px;border:1px solid #86a1c4;padding:8px 14px}
+button{background:#1558ac;color:white;width:124px;height:58px;border:0}
+input[type=checkbox]{width:26px;height:26px}
+</style><form>
+<section><small>青屿行程　 /　 01　出行信息</small><h1>周六 · 海岸一日游</h1>
+<article>集合地点<span>白塔广场</span></article>
+<article>集合时间<span>07:35</span></article>
+<p>请提前抵达，下一页可查看两条路线的发车时间。</p></section>
+<section><small>青屿行程　 /　 02　班次</small><h1>选择游览路线</h1>
+<article>北线<strong>08:15</strong><button type="button">详情</button></article>
+<article>南线<strong>09:40</strong><button type="button" id="south">详情</button></article>
+</section>
+<section><small>青屿行程　 /　 03　偏好设置</small><h1>出行偏好</h1>
+<label>昵称<input type="text" id="nickname" maxlength="12"></label>
+<label>路线<select id="route"><option>待选</option><option>北线</option><option>南线</option></select></label>
+<label>提醒<input type="checkbox" id="remind"></label>
+</section></form></html>

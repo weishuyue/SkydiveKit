@@ -959,15 +959,15 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       watcher.tick();
     }
 
-    async function send() {
+    async function send(read = false) {
       if (stage !== 'review' || !task.trim() || !frame) return;
       const ticket = ++generation.current;
       setStage('sending');
       setResult(null);
       try {
-        const answer = await submit(task.trim(), frame.url.split(',')[1]);
+        const answer = await submit(task.trim(), frame.url.split(',')[1], read ? 'read' : undefined);
         if (ticket !== generation.current) return;
-        setResult(suggestion(answer, frame));
+        setResult(read ? { text: answer.text, error: answer.kind === 'error' } : suggestion(answer, frame));
       } catch {
         if (ticket === generation.current) setResult({ error: true,
           text: 'DSH 未返回结果。请确认会话已打开、模型已配置，或在对话中附图使用 /skydive。' });
@@ -1016,8 +1016,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         !frame && stage !== 'idle' && h('div', { className: 'sdk-row' },
           stage === 'preview' && button('截取一帧并停止共享', freeze, true),
           button(active ? '停止观察并结束共享' : '停止共享', () => reset())),
-        frame && h('small', null, frame.width + ' × ' + frame.height + ' px · 仅对上图定位'),
-        h('label', null, '查找目标', h('input', { value: task, maxLength: 500, disabled: pending || active,
+        frame && h('small', null, frame.width + ' × ' + frame.height + ' px · 仅分析上图'),
+        h('label', null, frame ? '查找目标或输入读屏问题' : '查找目标', h('input', { value: task, maxLength: 500, disabled: pending || active,
           placeholder: '例如，设计规范.pdf 左侧的复选框',
           onChange: event => { setTask(event.target.value); setResult(null); setConsent(false); } })),
         stage === 'preview' && h('div', { className: 'sdk-watch' },
@@ -1030,12 +1030,13 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           button('开始连续观察', observe, true, !consent || !task.trim())),
         result && h('div', { role: result.error ? 'alert' : 'status', className: 'sdk-message' }, active && !result.point ? '本帧未能确认目标，等待画面变化。' : result.text),
         frame && h('div', { className: 'sdk-row' },
-          button(pending ? '正在核对…' : '发送这一帧并定位', send, true, pending || !task.trim()),
+          button(pending ? '正在核对…' : '发送这一帧并定位', () => send(), true, pending || !task.trim()),
+          button('发送这一帧并提问', () => send(true), false, pending || !task.trim()),
           button(pending ? '清除并忽略结果' : '丢弃截图', () => reset())),
         h('small', { className: 'sdk-note' }, active
           ? '正在自动发送关键帧。隐藏页面或关闭侧栏会停止观察，已发送的请求无法撤回。'
           : frame
-          ? '发送后，DSH 会保存附件并将截图和目标交给 DeepSeek Flash，最多调用两次，可能计费。清除本地截图不会撤回请求。'
+          ? '发送后，DSH 会保存附件并将截图和输入交给 DeepSeek Flash。提问调用一次，定位最多两次，可能计费。清除本地截图不会撤回请求。'
           : '仅在确认发送后上传截图。切换或关闭侧栏标签会清除预览。请避开敏感信息。')));
   }
 
@@ -1061,7 +1062,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           return response.value.result;
         },
         async submit(task, data, previous) {
-          const mode = previous === 'plan' ? '多步' : previous === 'demo' ? '演练' : previous ? '观察 ' + previous : '定位';
+          const mode = previous === 'read' ? '读屏' : previous === 'plan' ? '多步' : previous === 'demo' ? '演练' : previous ? '观察 ' + previous : '定位';
           const response = await ctx.remote.commands.execute(sessionId, '/skydive ' + mode + ' ' + task,
             [{ type: 'image', mediaType: 'image/png', data }]);
           if (!response.ok || !response.value?.result) throw new Error('DSH command unavailable');

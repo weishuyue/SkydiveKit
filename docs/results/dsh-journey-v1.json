@@ -1,0 +1,285 @@
+{
+  "scenario": "journey-v1",
+  "mode": "deepseek-flash",
+  "paced": true,
+  "initial": {
+    "state": [
+      0,
+      "",
+      "待选",
+      false
+    ],
+    "bounds": [
+      596,
+      782,
+      720,
+      840
+    ]
+  },
+  "rows": [
+    {
+      "id": 0,
+      "cue": "读屏 集合时间是几点？只答 HH:MM",
+      "due": 0,
+      "start": 0,
+      "calls": [
+        "read"
+      ],
+      "events": [],
+      "result": "07:35",
+      "status": "ok",
+      "returned": 757,
+      "state": [
+        0,
+        "",
+        "待选",
+        false
+      ],
+      "bounds": [
+        596,
+        782,
+        720,
+        840
+      ],
+      "end": 794
+    },
+    {
+      "id": 1,
+      "cue": "向下翻一页",
+      "due": 6000,
+      "start": 6001,
+      "calls": [],
+      "events": [
+        "scroll"
+      ],
+      "result": null,
+      "status": "ok",
+      "returned": 6004,
+      "state": [
+        480,
+        "",
+        "待选",
+        false
+      ],
+      "bounds": [
+        596,
+        302,
+        720,
+        360
+      ],
+      "end": 6043
+    },
+    {
+      "id": 2,
+      "cue": "读屏 南线几点出发？只答 HH:MM",
+      "due": 12000,
+      "start": 12002,
+      "calls": [
+        "read"
+      ],
+      "events": [],
+      "result": "09:40",
+      "status": "ok",
+      "returned": 12817,
+      "state": [
+        480,
+        "",
+        "待选",
+        false
+      ],
+      "bounds": [
+        596,
+        302,
+        720,
+        360
+      ],
+      "end": 12859
+    },
+    {
+      "id": 3,
+      "cue": "定位 南线这一行右边的详情按钮中心",
+      "due": 18000,
+      "start": 18002,
+      "calls": [
+        "point",
+        "box"
+      ],
+      "events": [],
+      "result": [
+        658,
+        328
+      ],
+      "status": "ok",
+      "returned": 18851,
+      "state": [
+        480,
+        "",
+        "待选",
+        false
+      ],
+      "bounds": [
+        596,
+        302,
+        720,
+        360
+      ],
+      "end": 18895
+    },
+    {
+      "id": 4,
+      "cue": "向下翻一页",
+      "due": 24000,
+      "start": 24002,
+      "calls": [],
+      "events": [
+        "scroll"
+      ],
+      "result": null,
+      "status": "ok",
+      "returned": 24007,
+      "state": [
+        960,
+        "",
+        "待选",
+        false
+      ],
+      "bounds": [
+        596,
+        -178,
+        720,
+        -120
+      ],
+      "end": 24069
+    },
+    {
+      "id": 5,
+      "cue": "填写 昵称=松子",
+      "due": 30000,
+      "start": 30001,
+      "calls": [],
+      "events": [
+        "input:nickname"
+      ],
+      "result": null,
+      "status": "ok",
+      "returned": 30130,
+      "state": [
+        960,
+        "松子",
+        "待选",
+        false
+      ],
+      "bounds": [
+        596,
+        -178,
+        720,
+        -120
+      ],
+      "end": 30185
+    },
+    {
+      "id": 6,
+      "cue": "填写 路线=南线",
+      "due": 36000,
+      "start": 36001,
+      "calls": [],
+      "events": [
+        "input:route"
+      ],
+      "result": null,
+      "status": "ok",
+      "returned": 36124,
+      "state": [
+        960,
+        "松子",
+        "南线",
+        false
+      ],
+      "bounds": [
+        596,
+        -178,
+        720,
+        -120
+      ],
+      "end": 36177
+    },
+    {
+      "id": 7,
+      "cue": "填写 提醒=是",
+      "due": 42000,
+      "start": 42001,
+      "calls": [],
+      "events": [
+        "input:remind"
+      ],
+      "result": null,
+      "status": "ok",
+      "returned": 42157,
+      "state": [
+        960,
+        "松子",
+        "南线",
+        true
+      ],
+      "bounds": [
+        596,
+        -178,
+        720,
+        -120
+      ],
+      "end": 42209
+    },
+    {
+      "id": 8,
+      "cue": "向上翻一页",
+      "due": 48000,
+      "start": 48001,
+      "calls": [],
+      "events": [
+        "scroll"
+      ],
+      "result": null,
+      "status": "ok",
+      "returned": 48003,
+      "state": [
+        480,
+        "松子",
+        "南线",
+        true
+      ],
+      "bounds": [
+        596,
+        302,
+        720,
+        360
+      ],
+      "end": 48053
+    },
+    {
+      "id": 9,
+      "cue": "读屏 北线几点出发？只答 HH:MM",
+      "due": 54000,
+      "start": 54002,
+      "calls": [
+        "read"
+      ],
+      "events": [],
+      "result": "08:15",
+      "status": "ok",
+      "returned": 54462,
+      "state": [
+        480,
+        "松子",
+        "南线",
+        true
+      ],
+      "bounds": [
+        596,
+        302,
+        720,
+        360
+      ],
+      "end": 54512
+    }
+  ]
+}

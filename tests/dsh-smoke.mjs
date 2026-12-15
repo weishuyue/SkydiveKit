@@ -1,5 +1,5 @@
 // Launch a disposable local DSH web profile. Never echo its browser token.
-import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,19 +8,24 @@ import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import assert from 'node:assert/strict';
 
+const journey = process.argv.includes('--journey');
+const quick = process.argv.includes('--quick');
 const ui = process.argv.includes('--ui');
 const dense = process.argv.includes('--live-dense');
-const scenarios = ['--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
+const scenarios = ['--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
 if (scenarios.length > 1 || (scenarios.length && !ui)) {
-  throw new Error('Select one --ui scenario: --lab, --watch, --tab, --archive, --browser, --options or --form.');
+  throw new Error('Select one --ui scenario: --read, --lab, --watch, --tab, --archive, --browser, --options or --form.');
 }
 if (process.argv.includes('--divert') && !scenarios.includes('--browser')) throw Error('--divert requires --ui --browser.');
 if (ui && dense) throw new Error('Use --ui with --live or by itself.');
 const live = dense || process.argv.includes('--live');
+if (scenarios.includes('--read') && !live) throw Error('Use --ui --read --live for the single-question smoke test.');
+if ((journey && (ui || dense)) || (quick && !journey)) throw Error('Use --journey [--quick] [--live] by itself.');
 if (live && !process.env.DEEPSEEK_API_KEY) throw new Error('Set DEEPSEEK_API_KEY for --live.');
 const home = await mkdtemp(join(tmpdir(), 'skydive-dsh-'));
 const env = { ...process.env, DSH_HOME: home, SKYDIVE_TEST_LIVE: dense ? 'dense' : live ? '1' : '0' };
 delete env.DEEPSEEK_API_KEY;
+env.SKYDIVE_QUICK = quick ? '1' : '0';
 env.SKYDIVEKIT_BROWSER = scenarios.some(s => ['--browser', '--options', '--form'].includes(s)) ? '1' : '0';
 delete env.SKYDIVEKIT_PAGE;
 if (scenarios.includes('--form')) {
@@ -40,12 +45,12 @@ try {
     ? `./.local/${pkg.name}-${pkg.version}.tgz` : './plugins/dsh-skydivekit';
   dsh('plugin', '--profile', 'web', 'add', bundle);
   assert.match(dsh('web', '--dump-config'), /name: ['"]?dsh-skydivekit/);
-  const probe = fileURLToPath(new URL('./dsh-probe.mjs', import.meta.url));
+  const probe = fileURLToPath(new URL(journey ? './dsh-journey.mjs' : './dsh-probe.mjs', import.meta.url));
   const patch = join(home, 'test.yml');
   await writeFile(patch, '- insert:\n    - id: skydivekit-probe\n      name: ' + JSON.stringify(probe) + '\n');
   if (live) env.DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
   host = spawn('dsh', ['web', ...ui ? [] : ['--patch', patch], '--no-open', '--host', '127.0.0.1', '--port', '0'], options);
-  const timer = setTimeout(() => host.kill(), dense || (live && ui) ? 245000 : live || ui ? 85000 : 12000);
+  const timer = setTimeout(() => host.kill(), journey ? 115000 : dense || (live && ui) ? 245000 : live || ui ? 85000 : 12000);
   host.once('exit', () => clearTimeout(timer));
   const out = createInterface({ input: host.stdout });
   host.stderr.on('data', data => {
@@ -68,10 +73,17 @@ try {
   }
   assert.ok(report, 'DSH exited without a test report');
   assert.ok(!report.error, JSON.stringify(report));
-  if (!ui) console.log('Passed bundle installation, command registration, help and image admission checks.');
-  for (const result of report.results) console.log(JSON.stringify(result));
-  assert.equal(report.results.length, dense ? 6 : live && !ui ? 2 : 0);
-  assert.ok(report.results.every(item => item.hit), 'Live result missed a target');
+  if (journey) {
+    const { score } = await import('./journey-score.mjs');
+    const summary = score(report.trace);
+    const path = '.local/journey-' + report.trace.mode + (quick ? '-quick' : '') + '.json';
+    await mkdir('.local', { recursive: true });
+    await writeFile(path, JSON.stringify(report.trace, null, 2) + '\n');
+    console.log(path, JSON.stringify(summary));
+    assert.equal(summary.passed, summary.total, 'Journey missed a cue');
+  } else {
+    verifyProbe(report);
+  }
 } finally {
   if (host && host.exitCode === null && !host.signalCode) {
     const exit = once(host, 'exit');
@@ -79,4 +91,11 @@ try {
     await exit;
   }
   await rm(home, { recursive: true, force: true });
+}
+
+function verifyProbe(report) {
+  if (!ui) console.log('Passed bundle installation, command registration, help and image admission checks.');
+  for (const result of report.results) console.log(JSON.stringify(result));
+  assert.equal(report.results.length, dense ? 6 : live && !ui ? 2 : 0);
+  assert.ok(report.results.every(item => item.hit), 'Live result missed a target');
 }

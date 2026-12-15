@@ -1,5 +1,5 @@
 import { createWebLab } from './web.js';
-import { locate, planArchive } from './grounding.js';
+import { locate, planArchive, readScreen } from './grounding.js';
 
 export const name = 'skydivekit';
 export const inject = ['commands', 'llm'];
@@ -7,6 +7,7 @@ export const inject = ['commands', 'llm'];
 const help = [
   'SkydiveKit · 截图定位',
   '附上一张截图，输入 /skydive 定位 设计规范.pdf 这一行左侧的复选框',
+  '附图输入 /skydive 读屏 下一班车几点出发？将发送截图和问题，调用一次模型，可能计费。',
   '“定位”会通过 DSH 将截图和目标发送给 DeepSeek Flash，最多两次模型调用，可能计费。',
   '只返回建议，不会操作桌面。请先遮挡敏感信息。',
 ].join('\n');
@@ -24,11 +25,12 @@ export async function handle(llm, { rawInput, attachments, signal }) {
   // model text, screenshots or instructions as observation history.
   const plan = /^多步 (产品周报 设计评审|设计评审|产品周报)$/u.exec(input);
   const demo = /^演练 (产品周报|设计评审)$/u.exec(input);
+  const question = /^读屏[ \t]+(.+)$/u.exec(input);
   const watch = /^观察 (start|found|unconfirmed) (.+)$/u.exec(input);
   const task = demo ? '请定位邮件“' + demo[1] + '”所在行右侧的“归档”按钮中心。'
-    : (watch?.[2] ?? /^定位\s+(.+)$/u.exec(input)?.[1])?.trim();
+    : (question?.[1] ?? watch?.[2] ?? /^定位\s+(.+)$/u.exec(input)?.[1])?.trim();
   if (!plan && (!task || task.length > 500)) {
-    return { kind: 'error', text: '请用 /skydive 定位 <目标>，目标限单行 500 个字符。' };
+    return { kind: 'error', text: '请用 /skydive 定位 <目标> 或 /skydive 读屏 <问题>，限单行 500 个字符。' };
   }
   const [image] = attachments;
   if (attachments.length !== 1 || image.type !== 'image' || image.offloaded) {
@@ -44,6 +46,11 @@ export async function handle(llm, { rawInput, attachments, signal }) {
   const deadline = AbortSignal.timeout(30000);
   const cancel = AbortSignal.any([signal, deadline]);
   try {
+    if (question) {
+      const answer = await readScreen(llm, image, task, cancel);
+      cancel.throwIfAborted();
+      return { kind: 'success', text: answer ? '读屏结果「' + answer + '」' : '已停止。无法从当前截图确认答案。' };
+    }
     if (plan) {
       const choice = await planArchive(llm, image, plan[1].split(' '), cancel);
       cancel.throwIfAborted();
@@ -66,8 +73,9 @@ export async function handle(llm, { rawInput, attachments, signal }) {
     };
   } catch {
     // Provider exceptions may contain credentials, model text or image data.
-    const text = signal.aborted ? '定位已取消。' : deadline.aborted ? '定位超时。' :
-      '定位失败。请检查 DSH 的 DeepSeek API 配置、网络或模型返回格式。';
+    const action = question ? '读屏' : '定位';
+    const text = signal.aborted ? action + '已取消。' : deadline.aborted ? action + '超时。' :
+      action + '失败。请检查 DSH 的 DeepSeek API 配置、网络或模型返回格式。';
     return { kind: 'error', text };
   }
 }
@@ -77,8 +85,8 @@ export function apply(ctx) {
   if (web) ctx.effect(() => () => web.dispose());
   ctx.commands.register({
     name: 'skydive',
-    description: 'SkydiveKit 截图定位 · 仅提供建议，定位会调用 DeepSeek',
-    input: { hint: '定位 <目标>，附一张截图（最多两次模型调用）', attachments: true },
+    description: 'SkydiveKit 截图定位与读屏 · 只读，均会调用 DeepSeek',
+    input: { hint: '定位 <目标> 或读屏 <问题>，附一张截图（最多两次模型调用）', attachments: true },
     handler: invocation => invocation.rawInput.trim().startsWith('浏览器 ')
       ? web ? web.execute(ctx.llm, invocation) :
         { kind: 'error', text: '独立浏览器未开启，请按插件说明配置 SKYDIVEKIT_BROWSER。' }

@@ -217,6 +217,8 @@ export async function exercisePanel(url, live) {
     await ended();
     await panel.getByText(/1920 × 1080/).waitFor();
     assert.equal(await send.isDisabled(), true);
+    const ask = button('发送这一帧并提问');
+    assert.ok(await ask.isDisabled());
     await button('丢弃截图').click();
     assert.equal(await panel.locator('img').count(), 0);
     await mode('browser');
@@ -227,9 +229,21 @@ export async function exercisePanel(url, live) {
     await input.fill('点击“设计规范.pdf”这一行左边的复选框。');
     await send.waitFor();
     assert.equal(await send.isEnabled(), true);
+    assert.ok(await ask.isEnabled());
     assert.ok(await page.evaluate(() => window.testCapture.requests.every(o => o.audio === false)));
     console.log('Passed local preview, freeze, track disposal, discard and task validation.');
     if (!live) return;
+    if (process.argv.includes('--read')) {
+      await input.fill('文件列表第一行的文件名是什么？只答完整文件名，包含扩展名。');
+      await ask.click();
+      await panel.getByText('读屏结果「年度规划.pdf」', { exact: true }).waitFor({ timeout: 35000 });
+      assert.equal(await panel.locator('.sdk-point').count(), 0);
+      if (process.argv.includes('--preview')) await panel.screenshot({ path: '.local/dsh-read.png' });
+      await input.fill('更换问题');
+      assert.equal(await panel.getByRole('status').count(), 0);
+      console.log('Read first filename via DSH, no marker. Editing cleared the answer.');
+      return;
+    }
     const layouts = JSON.parse(await readFile(new URL('../src-tauri/tests/fixtures/dense/cases.json', import.meta.url)));
     const cases = layouts.find(row => row.size === 24).cases;
     const misses = [];

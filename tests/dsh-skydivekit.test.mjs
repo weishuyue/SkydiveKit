@@ -158,3 +158,40 @@ test('continuous mode sends only a bounded outcome to the first check', async ()
   assert.equal(context(calls[1]).previous_frame, undefined);
   assert.equal(context(calls[0]).task, '复选框');
 });
+
+test('screen questions use one frame and one request, with no tool or coordinate output', async () => {
+  const { calls, run } = harness({ kind: 'answer', text: '09:40' }, stop);
+  const rawInput = '读屏 南线几点出发？';
+  assert.deepEqual(await run({ rawInput }), { kind: 'success', text: '读屏结果「09:40」' });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].messages[0].content[1], image);
+  assert.equal(JSON.parse(calls[0].messages[0].content[0].text).task, '南线几点出发？');
+  assert.equal(calls[0].tools, undefined);
+  assert.match((await run({ rawInput })).text, /^已停止/);
+  assert.equal(calls.length, 2);
+});
+
+test('reject invalid read requests before sending a frame', async () => {
+  const { calls, run } = harness();
+  for (const rawInput of ['读屏', '读屏\n新问题', '读屏 a\nb', '读屏 ' + 'a'.repeat(501)]) {
+    assert.equal((await run({ rawInput })).kind, 'error');
+  }
+  for (const attachments of [[], [image, image], [{ ...image, offloaded: true }]]) {
+    assert.equal((await run({ rawInput: '读屏 时间', attachments })).kind, 'error');
+  }
+  assert.equal((await run({ rawInput: '读屏 时间', signal: AbortSignal.abort() })).text, '读屏已取消。');
+  assert.equal(calls.length, 0);
+});
+
+test('reject malformed answers, injected actions, control characters and incomplete streams', async () => {
+  for (const reply of [point, { kind: 'answer', text: '时间', action: 'click' },
+    ...[null, 123, ' ', 'x'.repeat(121), 'a\nb', 'a\u202eb'].map(text => ({ kind: 'answer', text })),
+    [delta('{"kind":"answer","text":"private"}')], new Error('private')]) {
+    const { run, calls } = harness(reply);
+    const result = await run({ rawInput: '读屏 时间' });
+    assert.equal(result.kind, 'error');
+    assert.match(result.text, /^读屏失败/);
+    assert.doesNotMatch(result.text, /private/);
+    assert.equal(calls.length, 1);
+  }
+});

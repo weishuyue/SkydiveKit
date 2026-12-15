@@ -1,5 +1,56 @@
 # DSH 插件验证记录
 
+## v0.10 截图问答和中文连续任务 · 2026 年 12 月 16 日
+
+[侧栏实测截图](results/dsh-read.png) · [逐条记录](results/dsh-journey-v1.json) · [测试页](../tests/fixtures/journey.html) · [离线评分器](../tests/journey-score.mjs)
+
+在 macOS 临时 DSH Web 0.2.2-rc.5 中安装 v0.10.0。独立 Chrome 打开虚构的青屿行程，分三屏，每屏 800 × 480。第 0 秒发出第一条文字指令，之后每 6 秒一条。第十条在第 54 秒发出，第 54.512 秒完成核对。一次实测通过 **10/10**，其中视觉任务 4/4，本地动作 6/6。
+
+| 指令 | 实际观察 | 模型调用 | 核对耗时 |
+| --- | --- | ---: | ---: |
+| 读集合时间 | 07:35 | 1 | 794 ms |
+| 下翻一页 | 滚动到 480 px | 0 | 43 ms |
+| 读南线发车时间 | 09:40 | 1 | 859 ms |
+| 定位南线的详情按钮 | (658, 328) 落在目标内，未点击 | 2 | 895 ms |
+| 下翻一页 | 滚动到 960 px | 0 | 69 ms |
+| 填写昵称 | 松子 | 0 | 185 ms |
+| 选择路线 | 南线 | 0 | 177 ms |
+| 开启提醒 | 已勾选 | 0 | 209 ms |
+| 上翻一页 | 回到 480 px，三项填写仍保留 | 0 | 53 ms |
+| 读北线发车时间 | 08:15 | 1 | 512 ms |
+
+**如何分工**　[测试驱动](../tests/dsh-journey.mjs)只向真实 DSH 命令传递当前截图和单条问题或目标。三次读屏各调一次 DeepSeek Flash，定位分点和边界框两次，合计五次。计数来自插件调用模型流的次数，无法推算实际账单。翻页由测试驱动执行，填写复用仓库中的插件表单匹配和执行代码，评分器另按元素 ID 检查滚动、字段值和按钮位置。只有测试页自动执行预设动作。共享桌面只读。没有语音、自由规划或真实网站操作，这一次的命中率不能外推到其他页面。
+
+**怎样评分**　参考 OpenSky 的[按时间发出任务](https://github.com/saadkamal/opensky/blob/7e24815f08979522b14fea97a8ed7416a9dda0b1/demo/run.cjs)和[事后评分](https://github.com/saadkamal/opensky/blob/7e24815f08979522b14fea97a8ed7416a9dda0b1/demo/report.cjs)，这里使用自己的[中文指令表](../tests/journey-cues.mjs)。从计划时刻计到命令返回，再截帧并回读页面。记录里的 events 是驱动发出的动作。评分器核对动作序列和浏览器实际状态，按右、下边界不含的规则判定坐标。超出六秒的结果丢弃且计失败，缺失或乱序的记录拒绝评分。分位数按成功项的最近秩计算。视觉核对 P50 / P95 为 794 / 895 ms，本地核对为 69 / 209 ms。样本量较小，P95 即各组最大值。
+
+**单独验证侧栏**　另用一次模型调用，经过侧栏按钮发送虚构文件列表的单帧截图，准确读出第一项“年度规划.pdf”。没有生成定位标记，编辑问题后清除旧答案。此项独立于上表。
+
+### 重跑
+
+仓库根目录只需 Node.js 就能对已提交的记录重新评分，不会调用模型。
+
+```sh
+node tests/journey-score.mjs docs/results/dsh-journey-v1.json
+node --test tests/dsh-*.test.mjs
+```
+
+新跑一轮需本机可用的 dsh、Playwright 和 Chrome。按[插件说明](../plugins/dsh-skydivekit/README.md)配置好路径。以下快速测试用可见 DOM 代替模型，不等待定时节拍。
+
+```sh
+mkdir -p .local
+npm pack ./plugins/dsh-skydivekit --ignore-scripts --pack-destination .local
+node tests/dsh-smoke.mjs --packed --journey --quick
+node tests/journey-score.mjs .local/journey-dom-quick.json
+```
+
+仅在环境中已设置 DEEPSEEK_API_KEY 且接受计费时运行以下命令。第一项最多五次调用，第二项一次。新记录保存在 .local 下，不自动覆盖仓库中的样本。
+
+```sh
+node tests/dsh-smoke.mjs --packed --journey --live
+node tests/journey-score.mjs .local/journey-deepseek-flash.json
+node tests/dsh-smoke.mjs --packed --ui --read --live --preview
+```
+
 ## v0.9 跨字段表单填写 · 2026 年 12 月 16 日
 
 [操作说明](../plugins/dsh-skydivekit/README.md#表单填写--v09) · [匹配结果](results/dsh-form-0.png) · [滚动前](results/dsh-form-3.png) · [最终核对](results/dsh-form-done.png)
