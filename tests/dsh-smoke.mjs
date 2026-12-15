@@ -20,8 +20,10 @@ const dense = process.argv.includes('--live-dense');
 const scenarios = ['--desktop', '--mac', '--control', '--public', '--explore', '--tour', '--dialogue', '--voice', '--read', '--lab', '--watch', '--tab', '--archive', '--browser', '--options', '--form'].filter(flag => process.argv.includes(flag));
 const cross = process.argv.includes('--cross-app');
 const replay = process.argv.includes('--replay');
-if (replay && (!cross || dense || journey || process.argv.includes('--live'))) throw Error('Use --replay only with --ui --desktop --cross-app, without --live.');
+const changes = process.argv.includes('--changes');
+if (replay && ((!cross && !changes) || dense || journey || process.argv.includes('--live'))) throw Error('Use --replay with --ui --desktop and either --changes or --cross-app, without --live.');
 const calculator = cross || process.argv.includes('--calculator');
+if (changes && (calculator || !ui || !scenarios.includes('--desktop') || (!replay && !process.argv.includes('--live')))) throw Error('Use --changes with --ui --desktop and either --live or --replay.');
 if (calculator && !(scenarios.includes('--desktop') && (replay || process.argv.includes('--live')) && ui)) throw Error('--calculator requires --ui --desktop --live.');
 if (scenarios.length > 1 || (scenarios.length && !ui)) {
   throw new Error('Select one --ui scenario: --desktop, --mac, --control, --public, --explore, --tour, --dialogue, --voice, --read, --lab, --watch, --tab, --archive, --browser, --options or --form.');
@@ -98,11 +100,12 @@ try {
     await mkdir(dir);
     await symlink(join(root, 'desktop/node_modules'), join(dir, 'node_modules'));
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
-    const entry = calculator ? 'desktop/scripts/check-mac-app.js' : 'tests/dsh-desktop-live.cjs';
-    const prepare = cross ? (replay ? 'process.argv.push("--replay");' : '') + 'process.argv.push("--cross-app");Object.assign(process.env,' + JSON.stringify({
+    const entry = calculator || changes ? 'desktop/scripts/check-mac-app.js' : 'tests/dsh-desktop-live.cjs';
+    const flags = [...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...cross ? ['--cross-app'] : []];
+    const prepare = 'process.argv.push(...' + JSON.stringify(flags) + ');' + (cross ? 'Object.assign(process.env,' + JSON.stringify({
       SKYDIVEKIT_TEST_PLAYWRIGHT: createRequire(import.meta.url).resolve('playwright'),
       CHROME_PATH: process.env.CHROME_PATH,
-    }) + ');' : '';
+    }) + ');' : '');
     await writeFile(join(dir, 'index.cjs'), prepare + 'process.env.SKYDIVEKIT_CHECK_TMP=__dirname;require(' + JSON.stringify(join(root, entry)) + ');');
     fixture = { result: join(dir, 'result') };
   }

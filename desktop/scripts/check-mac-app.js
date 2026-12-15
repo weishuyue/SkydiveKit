@@ -10,6 +10,8 @@ const assert = require("node:assert/strict");
 const speech = require("./synthetic-speech");
 const { DeepSeek } = require("../app/vercel");
 const { managed } = require("../app/dsh");
+const changes = process.argv.includes("--changes");
+let blueFrame;
 const replay = process.argv.includes("--replay");
 const live = replay || managed || process.argv.includes("--live");
 const key = live && !replay && process.env.DEEPSEEK_API_KEY;
@@ -61,7 +63,7 @@ function progress(event) {
   if (managed) fs.writeFileSync(path.join(dir, "progress"), marker);
   else console.log(marker);
 }
-const expectedCalls = live ? (cross ? 5 : 2) : 0;
+const expectedCalls = changes ? 1 : live ? (cross ? 5 : 2) : 0;
 async function paintBrowser() {
   await run("drawPage(" + JSON.stringify(await browser.frame()) + ")");
   await wait(260);
@@ -118,6 +120,21 @@ provider.DeepSeek = class extends DeepSeek {
       secret,
       {
         ...callbacks,
+        async frame(background) {
+          const image = await callbacks.frame(background);
+          if (changes) {
+            const color = await run(
+              'display===testStream && video.srcObject===testStream && Array.from(frameCanvas.getContext("2d").getImageData(400,240,1,1).data)',
+            );
+            assert.ok(color);
+            if (background) {
+              assert.ok(!blueFrame && color[2] > 200 && color[0] < 60);
+              blueFrame = image;
+              await run('paintCircle("#ff8000")');
+            } else assert.ok(color[0] > 200 && color[2] < 60);
+          }
+          return image;
+        },
         endVoice() {
           stops++;
           callbacks.endVoice();
@@ -187,6 +204,16 @@ provider.DeepSeek = class extends DeepSeek {
         progress("request-" + calls);
         assert.equal(url, DeepSeek.endpoint);
         const body = JSON.parse(options.body);
+        const images = body.messages.flatMap((m) =>
+          Array.isArray(m.content)
+            ? m.content.filter((p) => p.type === "image_url")
+            : [],
+        );
+        assert.equal(images.length, changes ? 2 : 1);
+        if (changes) {
+          assert.ok(blueFrame && images[0].image_url.url === blueFrame);
+          assert.equal(body.tools, undefined);
+        }
         if (stage === "follow") {
           assert.equal(body.messages[1].role, "user");
           assert.equal(body.messages[2].role, "assistant");
@@ -232,7 +259,11 @@ provider.DeepSeek = class extends DeepSeek {
                   }
                 : {
                     message: {
-                      content: stage === "scroll" ? "海棠" : "计算器",
+                      content: changes
+                        ? "蓝色变成橙色"
+                        : stage === "scroll"
+                          ? "海棠"
+                          : "计算器",
                     },
                   },
             ],
@@ -249,7 +280,8 @@ async function runCheck() {
   assert.equal(process.platform, "darwin");
   if (live && !managed && !replay)
     assert.ok(key, "Set DEEPSEEK_API_KEY for --live");
-  assert.equal(calculator(), "", "Quit Calculator before testing.");
+  if (!changes)
+    assert.equal(calculator(), "", "Quit Calculator before testing.");
   assert.equal(systemPreferences.getMediaAccessStatus("microphone"), "granted");
   await until(
     () =>
@@ -307,6 +339,20 @@ async function runCheck() {
         throw Error("No completion");
       }),
     ]);
+  }
+  if (changes) {
+    stage = "compare";
+    assert.ok(live && !cross);
+    await run('paintCircle("#0044ff")');
+    await wait(350);
+    const answer = await ask("刚才屏幕有什么变化请说出圆形前后的颜色。");
+    assert.match(answer, /(蓝|藍|blue).*(橙|桔|橘|orange)/isu);
+    assert.equal(calls, 1);
+    assert.equal(count, 0);
+    await run('sky.send("stop")');
+    await until(() => run("!voice && !stream && !context && !display"));
+    console.log("Verified blue to orange during speech and stopped capture.");
+    return;
   }
   if (cross) {
     browser = await require("./voice-browser").browserFixture();
@@ -418,6 +464,14 @@ function setup() {
         c.fillText(d, x + 19, y + 46);
       });
     } else c.fillText(label, 50, 230);
+  };
+  window.paintCircle = (color) => {
+    c.fillStyle = "white";
+    c.fillRect(0, 0, 800, 480);
+    c.beginPath();
+    c.arc(400, 240, 140, 0, 2 * Math.PI);
+    c.fillStyle = color;
+    c.fill();
   };
   paintState("Mac desktop");
   window.testStream = canvas.captureStream(24);

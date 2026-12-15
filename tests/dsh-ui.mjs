@@ -87,7 +87,7 @@ export async function exercisePanel(url, live, fixture) {
           assert.match(await state.innerText(), /已连接 DSH/);
           let result, progress;
           for (let i = 0; i < 300 && !result; i++) {
-            if (process.argv.includes('--cross-app')) {
+            if (process.argv.includes('--cross-app') || process.argv.includes('--changes')) {
               const step = await readFile(fixture.result.replace(/result$/, 'progress'), 'utf8').catch(() => '');
               if (step && step !== progress && /^[a-z0-9 -]{1,50}$/iu.test(step)) console.log(progress = step);
             }
@@ -95,7 +95,8 @@ export async function exercisePanel(url, live, fixture) {
             if (!result) await page.waitForTimeout(200);
           }
           assert.equal(result, 'pass');
-          console.log(process.argv.includes('--replay') ? 'DSH replay passed with local speech, real Chrome and Calculator, and scripted model responses.'
+          console.log(process.argv.includes('--changes') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' compared blue and orange frames across one spoken request.'
+            : process.argv.includes('--replay') ? 'DSH replay passed with local speech, real Chrome and Calculator, and scripted model responses.'
             : process.argv.includes('--cross-app') ? 'DSH voice scrolled Chrome, launched Calculator, answered a follow-up and stopped.'
             : process.argv.includes('--calculator')
             ? 'DSH DeepSeek opened Calculator by voice, verified focus and cancelled the approval on spoken stop.'
