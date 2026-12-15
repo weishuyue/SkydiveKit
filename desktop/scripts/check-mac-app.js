@@ -169,6 +169,21 @@ provider.DeepSeek = class extends DeepSeek {
         async act(steps, local) {
           attempted++;
           if (changes) throw Error("Unexpected action while comparing");
+          if (stage === "previous" || stage === "next") {
+            assert.ok(windows && replay && local && scrolled);
+            const reverse = stage === "previous";
+            assert.deepEqual(steps, [
+              {
+                action: "press",
+                text: reverse ? "primary+shift+grave" : "primary+grave",
+              },
+            ]);
+            await browser.before(steps[0], reverse);
+            const result = await callbacks.act(steps, true);
+            await browser.after(reverse);
+            await paintBrowser();
+            return result;
+          }
           if (["scroll", "tabs", "windows"].includes(stage)) {
             assert.ok(Boolean(local) === !live && !scrolled);
             assert.equal(steps.length, 1);
@@ -230,6 +245,8 @@ provider.DeepSeek = class extends DeepSeek {
         },
       },
       async (url, options) => {
+        if (stage === "previous" || stage === "next")
+          throw Error("Unexpected model request for local window switching");
         if (!calls)
           console.log(
             "Speech",
@@ -472,6 +489,15 @@ async function runCheck() {
       assert.equal(calls, 2);
     } else await ask("向下滚动。");
     assert.ok(scrolled);
+    if (windows && replay) {
+      stage = "previous";
+      await ask("上一个窗口。");
+      stage = "next";
+      await ask("下一个窗口。");
+      assert.equal(attempted, 3);
+      assert.equal(calls, 2);
+      progress("local-roundtrip");
+    }
     stage = "launch";
   }
   await ask(prompt);

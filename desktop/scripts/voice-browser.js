@@ -121,11 +121,14 @@ async function browserFixture(tabs = false, windows = false) {
         ).toString("base64");
         return { ...(windows ? await area(active) : bounds), data };
       },
-      async before(step) {
+      async before(step, reverse = false) {
         if (tabs || windows) {
           assert.equal(browser.contexts().flatMap((c) => c.pages()).length, 2);
-          assert.equal(active, page);
-          assert.ok(fixtureActive(owner, "Chrome"), "First page is not active");
+          assert.equal(active, reverse ? other : page);
+          assert.ok(
+            fixtureActive(owner, reverse ? second : "Chrome"),
+            "Wrong test window before shortcut",
+          );
         }
         if (step?.x != null) {
           const x = (step.x * bounds.monitorWidth) / 1000,
@@ -138,17 +141,18 @@ async function browserFixture(tabs = false, windows = false) {
           );
         }
         assert.ok(
-          await page.evaluate(() => document.hasFocus() && !window.scrollY),
+          await active.evaluate(() => document.hasFocus() && !window.scrollY),
         );
         verify(point, owner);
       },
-      async after() {
+      async after(reverse = false) {
         if (tabs || windows) {
-          for (let n = 0; n < 40 && !fixtureActive(owner, second); n++)
+          const target = reverse ? "Chrome" : second;
+          for (let n = 0; n < 40 && !fixtureActive(owner, target); n++)
             await wait(50);
-          assert.ok(fixtureActive(owner, second), second + " is not active");
+          assert.ok(fixtureActive(owner, target), target + " is not active");
           verify(point, owner);
-          active = other;
+          active = reverse ? page : other;
           offset = 0;
           return;
         }
