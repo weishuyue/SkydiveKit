@@ -140,7 +140,17 @@ let config = {},
 const ui = (name, data) =>
   bar && !bar.isDestroyed() && bar.webContents.send("ui", name, data);
 const status = (text) => ui("status", text);
-const primary = () => screen.getPrimaryDisplay();
+// Only change capture targets between sessions. A display change invalidates
+// the old media stream, the approval image and every pending action together.
+let barDisplay;
+function targetDisplay() {
+  if (mac && provider() === "deepseek" && barDisplay !== undefined) {
+    const selected = screen.getAllDisplays().find((d) => d.id === barDisplay);
+    if (!selected) throw Error(tr("Display changed. Ask again."));
+    return selected;
+  }
+  return screen.getPrimaryDisplay();
+}
 const apiKey = () => readKey(provider(), config, safeStorage);
 const guard = new Guard({
   access: platformAccess(),
@@ -150,7 +160,7 @@ const guard = new Guard({
       (mac && !systemPreferences.isTrustedAccessibilityClient(false))
     )
       return null;
-    const display = primary();
+    const display = targetDisplay();
     if (mac) return display.bounds;
     if (linux && display.scaleFactor !== 1) return null;
     return linux
@@ -159,7 +169,7 @@ const guard = new Guard({
   },
   showLabel: mark,
   read: () => media("frame"),
-  approve: (proposal) => approve(proposal, tr, locale),
+  approve: (proposal) => approve(proposal, tr, locale, targetDisplay()),
   patchMatches,
 });
 const permissionState = () =>
@@ -276,7 +286,7 @@ const layout = new BarBounds();
 let showingSettings = false;
 function position(height) {
   bar.setBounds(
-    layout.place(primary().workArea, null, height, showingSettings),
+    layout.place(targetDisplay().workArea, null, height, showingSettings),
   );
 }
 function show() {
@@ -448,7 +458,7 @@ async function media(kind, arg) {
 }
 function mark(s) {
   if (!overlay || overlay.isDestroyed()) return;
-  if (!overlay.isVisible()) overlay.setBounds(primary().bounds);
+  if (!overlay.isVisible()) overlay.setBounds(targetDisplay().bounds);
   overlay.showInactive();
   overlay.webContents.send("mark", s);
   clearTimeout(clearMarks);
@@ -498,7 +508,7 @@ async function execute(steps, localOnly) {
   disarm();
   if (!localOnly) shortcuts.reset();
   const token = epoch;
-  const bounds = driver.hypr ? await driver.monitor() : primary().bounds;
+  const bounds = driver.hypr ? await driver.monitor() : targetDisplay().bounds;
   const mode = pointerMode(config.pointerMode);
   let last = await cursor(),
     result = "";
@@ -530,7 +540,7 @@ async function execute(steps, localOnly) {
       const x = ((last.x - bounds.x) * 1000) / bounds.width,
         y = ((last.y - bounds.y) * 1000) / bounds.height;
       if (!(x >= 0 && y >= 0 && x < 1000 && y < 1000))
-        throw Error("Pointer outside the primary display.");
+        throw Error("Pointer outside the selected display.");
       s = { ...s, x, y };
     }
     const before = localOnly ? {} : await guard.before(s, check);
@@ -1028,12 +1038,16 @@ else
       async (req, callback) => {
         if (req.frame !== bar.webContents.mainFrame) return callback({});
         try {
+          const selected = targetDisplay().id;
+          const before = epoch;
           const sources = await desktopCapturer.getSources({
             types: ["screen"],
             thumbnailSize: { width: 0, height: 0 },
           });
+          if (selected !== targetDisplay().id || before !== epoch)
+            return callback({});
           const video =
-            sources.find((s) => s.display_id === String(primary().id)) ||
+            sources.find((s) => s.display_id === String(selected)) ||
             (sources.length === 1 ? sources[0] : null);
           callback(video ? { video } : {});
         } catch {
@@ -1041,7 +1055,10 @@ else
         }
       },
     );
-    overlay = windowFor("overlay", { focusable: false, ...primary().bounds });
+    overlay = windowFor("overlay", {
+      focusable: false,
+      ...targetDisplay().bounds,
+    });
     overlay.setIgnoreMouseEvents(true);
     bar = windowFor("bar", {
       ...compact,
@@ -1049,6 +1066,16 @@ else
     });
     visibility = new Visibility(bar);
     position(compact.height);
+    if (mac) {
+      barDisplay = screen.getDisplayMatching(bar.getBounds()).id;
+      bar.on("move", () => {
+        if (bar.isDestroyed()) return;
+        const next = screen.getDisplayMatching(bar.getBounds()).id;
+        if (barDisplay === next) return;
+        barDisplay = next;
+        if (provider() === "deepseek") stop(tr("Display changed. Ask again."));
+      });
+    }
     if (process.platform === "win32")
       stopActiveWatch = watchActiveWindow(bar, () => {
         previous = driver.active();
@@ -1088,11 +1115,15 @@ else
         if (!bar.isDestroyed()) bar.hide();
       } else show();
     });
-    screen.on("display-metrics-changed", () => {
+    function resetDisplay() {
       if (bar.isDestroyed()) return;
-      if (busy || reviewing()) stop(tr("Display changed. Ask again."));
+      if (mac) barDisplay = screen.getDisplayMatching(bar.getBounds()).id;
+      if (busy || reviewing() || (mac && provider() === "deepseek"))
+        stop(tr("Display changed. Ask again."));
       position(bar.getBounds().height);
-    });
+    }
+    screen.on("display-metrics-changed", resetDisplay);
+    if (mac) screen.on("display-removed", resetDisplay);
     bar.once("ready-to-show", () => {
       show();
       if (fromDsh)

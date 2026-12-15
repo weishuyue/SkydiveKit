@@ -13,7 +13,7 @@ const names = {
 };
 const descriptions = {
   deepseek:
-    "DeepSeek receives your prompts and screenshots on demand. Whisper transcribes speech on this computer.",
+    "DeepSeek receives your prompts and screenshots on demand. On Mac, move the bar to the display you want to share before starting. Whisper transcribes speech locally.",
   chatgpt:
     "Uses your Codex sign-in and ChatGPT plan limits. Selected screen images and voice clips go to ChatGPT.",
   api: "OpenAI bills Realtime separately from ChatGPT. While listening, audio streams to OpenAI along with selected screen images.",

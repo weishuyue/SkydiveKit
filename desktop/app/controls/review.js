@@ -60,7 +60,12 @@ function patchMatches(old, current, step) {
 let pending,
   counter = 0;
 const shortcut = "CommandOrControl+Shift+Enter";
-function approve({ step, item, frame, signal }, tr, locale = "en") {
+function approve(
+  { step, item, frame, signal },
+  tr,
+  locale = "en",
+  display = screen.getPrimaryDisplay(),
+) {
   if (signal.aborted || pending) return Promise.resolve(false);
   const click = step.action.includes("click");
   const details = click
@@ -103,7 +108,7 @@ function approve({ step, item, frame, signal }, tr, locale = "en") {
       .toDataURL();
   }
   return new Promise((resolve) => {
-    const { x, y, width, height } = screen.getPrimaryDisplay().workArea;
+    const { x, y, width, height } = display.workArea;
     const panel = new BrowserWindow({
       focusable: false,
       frame: false,
