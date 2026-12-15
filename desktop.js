@@ -91,8 +91,11 @@ $('capture').onclick=async()=>{
 $('preview').onclick=e=>{
   if(!frame || busy || proposed || $('provider').value!=='manual')return;
   const rect=e.target.getBoundingClientRect();
-  const x=Math.floor((e.clientX-rect.left)*frame.width/rect.width);
-  const y=Math.floor((e.clientY-rect.top)*frame.height/rect.height);
+  // DOM click coordinates are integer CSS pixels even on fractional layouts.
+  // Map the center of the clicked pixel, clamped to the last source pixel.
+  const pixel=(p,start,size,n)=>Math.min(n-1,Math.max(0,Math.floor((p+.5-start)*n/size)));
+  const x=pixel(e.clientX,rect.left,rect.width,frame.width);
+  const y=pixel(e.clientY,rect.top,rect.height,frame.height);
   $('task').value='click '+x+' '+y;
   pin(x,y);render();
 };
@@ -119,10 +122,11 @@ $('approve').onclick=async()=>{
     await invoke('approve',{id:frame.id});
     if(token===epoch)note(tr('Input delivered. Check the target before taking another step.','输入已送达。请核对目标窗口，再开始下一步。'));
   }catch(e){if(token===epoch)note(String(e),true)}
-  finally{if(token===epoch){discard();await invoke('stop').catch(()=>{})}}
+  finally{if(token===epoch)discard()}
 };
 $('stop').onclick=$('clear').onclick=stop;
 document.addEventListener('keydown',e=>{if(e.key==='Escape')stop()});
 window.addEventListener('resize',fit);
 window.addEventListener('pagehide',()=>{if(invoke)invoke('stop').catch(()=>{})});
 translate();
+if(invoke) invoke('desktop_ready').catch(e=>note(String(e),true));
