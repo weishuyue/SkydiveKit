@@ -13,21 +13,27 @@ SkydiveKit 是一个开源桌面助手。我们参考了 [OpenAI Skydive](https:
 
 ## 在 Mac 上试一句话
 
-打开一份测试文档，切回浏览器。在 **DSH 左侧栏 → SkydiveKit → 启动** 后，说 **“切换到应用文本编辑，然后全选当前文档内容。”** 浮动栏会显示目标和当前状态。你可以在执行中改口，也可以点暂停。
+在 **DSH 左侧栏 → SkydiveKit → 启动** 后，语音浮动栏会停留在应用上方。下面用模拟计数器演示同一个目标从聆听到暂停的过程。
 
-[![SkydiveKit 主页。左侧启动桌面语音，右侧选择操作确认模式、浮动栏图标或查看历史对话](docs/images/dsh/home.png)](desktop/README.md#语音浮动栏和操作确认)
+| 语音浮动栏 | 操作与反馈 |
+| --- | --- |
+| <img src="docs/images/dsh/listening.png" width="356" alt="浮动栏正在聆听"> | **正在聆听**<br>说出目标“把计数器升到 512”。 |
+| <img src="docs/images/dsh/working.png" width="356" alt="第 2 步当前值为 128，目标仍是 512"> | **执行中**<br>当前值是 128，目标仍是 512。中途可以开口修改指令。 |
+| <img src="docs/images/dsh/paused.png" width="356" alt="暂停后麦克风和屏幕共享均已停用"> | **已暂停**<br>暂停会停用麦克风和屏幕共享。点开始后，助手先观察当前画面，再继续执行。 |
 
-| 正在聆听 | 执行中 | 手动暂停 |
-| :---: | :---: | :---: |
-| ![浮动栏等待语音目标](docs/images/dsh/listening.png) | ![目标为 512，第 2 步显示当前数值 128](docs/images/dsh/working.png) | ![橙色开始键，麦克风与屏幕共享已暂停](docs/images/dsh/paused.png) |
-
-*以上为 0.48 源码版界面，浮动栏使用示例数据。* 拖动图标可移动浮动栏。点蓝色按钮暂停，点橙色按钮恢复，点 **×** 或按 **Esc** 结束。历史对话仅在插件内存中保留最近 30 轮文字，可在主页清空。
+拖动图标可移动浮动栏，点 **×** 或按 **Esc** 结束会话。[查看 0.48 完整主页](docs/images/dsh/home.png) · [操作确认与历史记录](desktop/README.md#语音浮动栏和操作确认)
 
 ## 能力对照
 
 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 使用 [GPT-6.1 Terra](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive)。OpenAI 为它优化了推理服务，让模型在操作电脑的同时持续接收桌面视频和语音。Terra 公开 API 支持文字和图片输入，未提供这条实时音视频通道。
 
-**SkydiveKit 用什么替代 Live Stream？** 插件在 Mac 上持续听取指令，把语音转成文字，按需截取屏幕。DeepSeek 分段返回回答或工具调用。Mac 执行动作后重新截图，让模型看到结果。你中途改口时，本机会取消旧请求，按新指令重新规划。
+### 截图如何模拟实时视频
+
+**SkydiveKit 目前用按需截图模拟实时视频（Live Video），在画面连续性和响应速度上与真正的实时视频仍有很大差距。** Mac 在本机转写语音，将目标和当前截图发给 DeepSeek。模型提出操作后，插件在本机核验并执行，再通过下一次请求把新画面交给模型。
+
+![同一段屏幕变化中，视频记录了短暂出现的弹窗，发给 DeepSeek 的两张截图都错过了它。](docs/images/dsh/voice-loop.zh-CN.svg)
+
+图中的弹窗在第一次截图后出现，第二次截图前就消失了。DeepSeek 看不到这次变化。即使变化一直保留，模型也要等下一张截图传入才能作出判断。流式回复只能让文字更早显示，无法补回缺失的画面。
 
 ### 公开 API 支持哪些输入和输出
 
@@ -58,10 +64,6 @@ SkydiveKit 是一个开源桌面助手。我们参考了 [OpenAI Skydive](https:
 | 🔊 语音回复 | 返回文字 | 当前浮动栏显示文字，尚未接入可打断的语音播报。 | ⬜ |
 
 ✅ 已实现　🟡 有限制　⬜ 待开发
-
-![SkydiveKit 将本机转写的目标和截图发给 DeepSeek Flash，在浮动栏显示回答，核验并执行操作后重新截图。](docs/images/dsh/voice-loop.zh-CN.svg)
-
-*浮动栏显示的是当前进度。达到目标后任务结束，遇到阻碍或连续无进展时暂停。*
 
 SkydiveKit 是独立社区项目，与 OpenAI 无隶属关系。我们没有修改 DeepSeek 的模型权重，也没有使用 Skydive 的内部接口。目前没有与官方 Skydive 同条件的速度或成功率对比数据。
 

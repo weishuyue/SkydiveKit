@@ -13,21 +13,27 @@ SkydiveKit is an open-source desktop assistant. [OpenAI Skydive](https://openai.
 
 ## Try a voice command
 
-Open a test document in TextEdit, then switch back to your browser. In the **DSH left sidebar**, choose **SkydiveKit → 启动** (Start). With the default Mandarin recognizer, say **“切换到应用文本编辑，然后全选当前文档内容。”** This asks the assistant to switch to TextEdit and select the document’s contents.
+In the **DSH left sidebar**, select **SkydiveKit → 启动** (Start). The voice dock stays on top of your apps. This example uses a simulated counter to show how the dock tracks one goal.
 
-[![SkydiveKit home with a Start button, approval preferences, dock icons and a conversation history tab](docs/images/dsh/home.png)](desktop/README.md)
+| Voice dock | What happens |
+| --- | --- |
+| <img src="docs/images/dsh/listening.png" width="356" alt="Listening for a goal"> | **Listening**<br>Say “把计数器升到 512” (bring the counter up to 512). |
+| <img src="docs/images/dsh/working.png" width="356" alt="Step two shows 128 with a target of 512"> | **Working**<br>The counter reads 128. The goal stays at 512. Speak again to change the instruction. |
+| <img src="docs/images/dsh/paused.png" width="356" alt="Paused with microphone and screen sharing off"> | **Paused**<br>Pause to suspend the microphone and screen sharing. Resume to check the current screen before continuing. |
 
-| Listening | Working | Paused by you |
-| :---: | :---: | :---: |
-| ![The dock is waiting for a spoken goal](docs/images/dsh/listening.png) | ![The goal stays at 512 while step two reports 128](docs/images/dsh/working.png) | ![An orange resume button replaces the pause button while mic and screen sharing are paused](docs/images/dsh/paused.png) |
-
-*Version 0.48 built from source, with sample data in the dock.* Drag the icon to move the dock. Click the blue button to pause or the orange button to resume. Click **×** or press **Esc** to end the session. The home page lets you view or clear the last 30 text exchanges held in plugin memory.
+Drag the icon to move the dock. Click **×** or press **Esc** to end the session. [View the 0.48 home screen](docs/images/dsh/home.png) · [Approval settings and history](desktop/README.md#语音浮动栏和操作确认)
 
 ## How it works
 
 [OpenAI Skydive](https://openai.com/index/meet-skydive/) runs on [GPT-6.1 Terra](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive). OpenAI optimized its inference system so the model can receive desktop video and speech continuously, even during an action. Terra’s public API accepts text and images. It has no documented equivalent to that live audiovisual input.
 
-**How does SkydiveKit work without a live stream?** The Mac listens locally, transcribes speech and captures the screen on demand. DeepSeek streams back an answer or a tool call. After an action, the Mac takes a fresh screenshot so the model can see the result. If you interrupt, the Mac cancels the pending request and replans from your new instruction.
+### How screenshots approximate live video
+
+**SkydiveKit uses individual screenshots to approximate live video. There is still a substantial gap in visual continuity and response time.** The Mac transcribes speech locally and sends DeepSeek the goal and a screenshot. After checking and executing a tool call, it sends a new screenshot in the next request.
+
+![A brief dialog is visible in a live feed but falls between two screenshots sent to DeepSeek.](docs/images/dsh/voice-loop.svg)
+
+In this example, a dialog opens after the first capture and disappears before the second. DeepSeek never sees it. Changes that persist become visible to the model only when the next image arrives. Streaming the reply does nothing to close that gap in the input.
 
 ### Public API capabilities
 
@@ -58,10 +64,6 @@ Open a test document in TextEdit, then switch back to your browser. In the **DSH
 | 🔊 Spoken replies | Returns text | The dock displays replies as text. Interruptible speech playback is still planned. | ⬜ |
 
 ✅ Available　🟡 Limited　⬜ Planned
-
-![SkydiveKit sends the transcribed goal and screenshot to DeepSeek Flash, displays replies in the dock, checks actions locally and captures the result.](docs/images/dsh/voice-loop.svg)
-
-*The dock shows progress. The task ends when the goal is met and pauses if it gets blocked or progress stalls.*
 
 SkydiveKit is an independent community project unaffiliated with OpenAI. It uses unchanged DeepSeek model weights and has no access to Skydive’s private interfaces. We have no head-to-head speed or success-rate measurements against Skydive.
 
