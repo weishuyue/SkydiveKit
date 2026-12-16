@@ -30,12 +30,16 @@ dsh.attach = options => attach({
   },
 });
 const launchApp = process.argv.includes('--one-click-app');
+const dialogue = process.argv.includes('--one-click-dialogue');
 const open = launchApp && speech(16000, '打开计算器。', 'Tingting').toString('base64');
 const stop = speech(16000, '停止。', 'Tingting').toString('base64');
-dsh.post = async () => { record('unexpected model call'); throw Error('Offline test'); };
+if (!dialogue) dsh.post = async () => { record('unexpected model call'); throw Error('Offline test'); };
 const handle = ipcMain.handle.bind(ipcMain);
 let bar;
-const play = pcm => bar.executeJavaScript('playSpeech(' + JSON.stringify(pcm) + ')').catch(() => record('speech failed'));
+const play = (pcm, color) => bar.executeJavaScript('playSpeech(' + JSON.stringify(pcm) + ',' + JSON.stringify(color) + ')').catch(() => record('speech failed'));
+const session = dialogue && require('./dsh-one-click-dialogue.cjs')({
+  play, stop, run: code => bar.executeJavaScript(code), live: process.argv.includes('--live'),
+});
 const verified = launchApp && require('./dsh-one-click-app.cjs')(() => play(stop));
 ipcMain.handle = (name, fn) => {
   if (name !== 'settings') return handle(name, fn);
@@ -54,10 +58,12 @@ ipcMain.handle = handle;
 const report = dsh.voiceState;
 dsh.voiceState = state => {
   if (state === 'listening') {
-    play(open || stop);
+    if (dialogue) session.start();
+    else play(open || stop);
   }
   if (state === 'stopped' && !existsSync(result)) {
     if (existsSync(join(dir, 'preferences.json'))) record('preferences changed');
+    else if (dialogue) record(session.result());
     else record(launchApp ? verified() : 'stopped');
   }
   report(state);
@@ -70,15 +76,23 @@ async function inject(nativeScreen) {
   const ctx = canvas.getContext('2d');
   ctx.fillRect(0, 0, 640, 480);
   if (!nativeScreen) navigator.mediaDevices.getDisplayMedia = async () => {
-    const stream = canvas.captureStream(15);
-    setInterval(() => ctx.fillRect(0, 0, 640, 480), 100);
+    const stream = window.testDisplay = canvas.captureStream(15);
+    setInterval(() => ctx.fillRect(0, 0, 1, 1), 100);
     return stream;
   };
   const source = new AudioContext({ sampleRate: 16000 });
   const dest = source.createMediaStreamDestination();
   navigator.mediaDevices.getUserMedia = async () => dest.stream;
   await source.resume();
-  window.playSpeech = encoded => {
+  window.playSpeech = (encoded, color) => {
+    if (color) {
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0, 0, 640, 480);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(320, 240, 145, 0, Math.PI * 2);
+      ctx.fill();
+    }
     const pcm = new Int16Array(Uint8Array.from(atob(encoded), v => v.charCodeAt(0)).buffer);
     const data = source.createBuffer(1, pcm.length, 16000);
     data.copyToChannel(Float32Array.from(pcm, v => v / 32768), 0);

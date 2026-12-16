@@ -84,7 +84,8 @@ export async function exercisePanel(url, live, fixture) {
         return stream;
       } });
     }, png);
-    const oneClick = process.argv.includes('--desktop') && !live;
+    const dialogue = process.argv.includes('--one-click-dialogue');
+    const oneClick = process.argv.includes('--desktop') && (!live || dialogue);
     await page.goto(url);
     const button = name => page.getByRole('button', { name, exact: true });
     await button('继续').click();
@@ -106,7 +107,7 @@ export async function exercisePanel(url, live, fixture) {
         await pane.locator('.sdk-wrap').screenshot({ path: process.env.SKYDIVEKIT_LAUNCH_PREVIEW });
       }
       const launchApp = process.argv.includes('--one-click-app');
-      const spokenStop = process.argv.includes('--spoken-stop') || launchApp;
+      const spokenStop = process.argv.includes('--spoken-stop') || launchApp || dialogue;
       if (spokenStop) {
         await launch.click();
         await pane.getByRole('status').filter({ hasText: '正在等待麦克风授权' }).waitFor();
@@ -126,7 +127,13 @@ export async function exercisePanel(url, live, fixture) {
           assert.equal(await pane.getByRole('button').count(), 1);
           console.log('DSH one-click listening confirmed', attempt + 1);
           if (spokenStop) {
-            await launch.waitFor({ timeout: 15000 });
+            await launch.waitFor({ timeout: dialogue ? 70000 : 15000 });
+            if (dialogue) {
+              assert.equal(await readFile(fixture.result, 'utf8'), 'blue interrupted green stopped');
+              console.log((live ? 'Live DeepSeek' : 'Offline replay') + ' confirmed first answer, interruption, updated screen, previous answer recall and spoken stop.');
+              assert.equal(await pane.getAttribute('data-phase'), 'idle');
+              return;
+            }
             assert.equal(await readFile(fixture.result, 'utf8'), launchApp ? 'calculator stopped' : 'stopped');
             if (launchApp) console.log('Real Calculator launched by local Mandarin speech and stayed frontmost through spoken stop.');
             console.log('Spoken Mandarin stop returned the panel to idle without saving preferences.');

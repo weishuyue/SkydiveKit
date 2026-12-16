@@ -27,6 +27,8 @@ npm run smoke
 
 在项目根目录运行 `node tests/dsh-smoke.mjs --packed --ui --desktop` 检查单按钮页面和两次启动、停止。这项检查会短暂使用真实麦克风和屏幕。增加 `--spoken-stop` 后改用合成麦克风和测试画面，检查说“停止”后恢复为“启动”。两项测试都使用隔离 DSH 配置。macOS 会分别检查启动测试的宿主和 DeepSeek Harness 的权限，仍需在桌面应用中验证一次。
 
+运行 `node tests/dsh-smoke.mjs --packed --ui --desktop --one-click-dialogue` 检查单按钮启动、流式回答期间改口、多轮颜色问答和口头停止。默认回放模型响应。添加 `--live` 并在环境中提供 `DEEPSEEK_API_KEY` 会通过隔离 DSH 发送最多三次请求，可能计费。语音由本机合成，屏幕来自圆形测试画布。测试核对图像来源、取消信号、已完成的历史回答和新画面的颜色，禁止执行模型动作。
+
 要验证真实应用，请先退出计算器并处理系统授权弹窗。运行 `node tests/dsh-smoke.mjs --packed --ui --desktop --one-click-app`，先在模拟授权等待中取消，再从同一侧栏重新启动。测试会用合成麦克风输入“打开计算器”和“停止”，要求真实系统计算器成为前台并保持到本地识别停止。画面来自真实显示器，仅在本机处理。测试会尝试关闭本次打开的计算器。
 
 ### 本地流式普通话识别

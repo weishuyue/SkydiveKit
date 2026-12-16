@@ -96,7 +96,11 @@ if (scenarios.includes('--read') && !live) throw Error('Use --ui --read --live f
 if ((journey && (ui || dense)) || (quick && !journey)) throw Error('Use --journey [--quick] [--live] by itself.');
 if (live && !process.env.DEEPSEEK_API_KEY) throw new Error('Set DEEPSEEK_API_KEY for --live.');
 const launchApp = process.argv.includes('--one-click-app');
+const oneClickDialogue = process.argv.includes('--one-click-dialogue');
 const spokenStop = process.argv.includes('--spoken-stop') || launchApp;
+if (oneClickDialogue && (spokenStop || !ui || !scenarios.includes('--desktop') || replay || displayCheck || calculator || visualPoint || changes)) {
+  throw Error('Use --one-click-dialogue with --ui --desktop and optionally --live.');
+}
 if (spokenStop && (!ui || !scenarios.includes('--desktop') || live || replay || displayCheck)) {
   throw Error('Use --spoken-stop with --ui --desktop only.');
 }
@@ -113,7 +117,7 @@ if (launchApp) {
 const home = await mkdtemp(join(tmpdir(), 'skydive-dsh-'));
 const env = { ...process.env, DSH_HOME: home, SKYDIVE_TEST_LIVE: dense ? 'dense' : live ? '1' : '0' };
 delete env.DEEPSEEK_API_KEY;
-env.SKYDIVEKIT_LAB = ui && (!scenarios.includes('--desktop') || live || replay || displayCheck) ? '1' : '0';
+env.SKYDIVEKIT_LAB = ui && !oneClickDialogue && (!scenarios.includes('--desktop') || live || replay || displayCheck) ? '1' : '0';
 env.SKYDIVE_QUICK = quick ? '1' : '0';
 env.SKYDIVEKIT_BROWSER = scenarios.some(s => ['--control', '--public', '--explore', '--tour', '--browser', '--options', '--form'].includes(s)) ? '1' : '0';
 for (const key of Object.keys(env)) if (key.startsWith('SKYDIVEKIT_MAC_')) delete env[key];
@@ -162,14 +166,14 @@ try {
     env.SKYDIVEKIT_MAC_BUNDLE = fixture.bundle;
     env.SKYDIVEKIT_MAC_TITLE = fixture.title;
   }
-  if ((live || replay || displayCheck || spokenStop) && scenarios.includes('--desktop')) {
+  if ((live || replay || displayCheck || spokenStop || oneClickDialogue) && scenarios.includes('--desktop')) {
     const dir = env.SKYDIVEKIT_DESKTOP_DIR = join(home, 'test-runtime');
     await mkdir(dir);
     await symlink(join(root, 'desktop/node_modules'), join(dir, 'node_modules'));
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
-    const entry = spokenStop ? 'tests/dsh-spoken-stop.cjs' : displayCheck ? 'desktop/scripts/check-mac-displays.js'
+    const entry = spokenStop || oneClickDialogue ? 'tests/dsh-spoken-stop.cjs' : displayCheck ? 'desktop/scripts/check-mac-displays.js'
       : calculator || changes || visualPoint ? 'desktop/scripts/check-mac-app.js' : 'tests/dsh-desktop-live.cjs';
-    const flags = launchApp ? ['--one-click-app'] : titles ? ['--voice', '--titles', ...(interrupt ? ['--interrupt'] : live ? ['--display-questions'] : []), ...(live ? ['--live'] : [])] : displayCheck ? ['--voice', '--apps', ...(combined ? ['--combined'] : []), ...(documentTitle ? ['--document-title'] : []), ...(displayQuestions ? ['--display-questions', '--live'] : [])] : [...editor ? ['--editor'] : [], ...roundTrip ? ['--round-trip'] : [], ...byApp ? ['--by-app'] : [], ...across ? ['--across-screens'] : [], ...stopReturn ? ['--stop-return'] : [], ...transfer ? ['--transfer'] : [], ...divertInput ? ['--divert-input'] : [], ...cancelInput ? ['--cancel-input'] : [], ...beforeSpeech ? ['--before-speech'] : [], ...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
+    const flags = oneClickDialogue ? ['--one-click-dialogue', ...(live ? ['--live'] : [])] : launchApp ? ['--one-click-app'] : titles ? ['--voice', '--titles', ...(interrupt ? ['--interrupt'] : live ? ['--display-questions'] : []), ...(live ? ['--live'] : [])] : displayCheck ? ['--voice', '--apps', ...(combined ? ['--combined'] : []), ...(documentTitle ? ['--document-title'] : []), ...(displayQuestions ? ['--display-questions', '--live'] : [])] : [...editor ? ['--editor'] : [], ...roundTrip ? ['--round-trip'] : [], ...byApp ? ['--by-app'] : [], ...across ? ['--across-screens'] : [], ...stopReturn ? ['--stop-return'] : [], ...transfer ? ['--transfer'] : [], ...divertInput ? ['--divert-input'] : [], ...cancelInput ? ['--cancel-input'] : [], ...beforeSpeech ? ['--before-speech'] : [], ...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
     const prepare = 'process.argv.push(...' + JSON.stringify(flags) + ');' + (cross || visualPoint || displayCheck ? 'Object.assign(process.env,' + JSON.stringify({
       SKYDIVEKIT_TEST_PLAYWRIGHT: createRequire(import.meta.url).resolve('playwright'),
       CHROME_PATH: process.env.CHROME_PATH,
