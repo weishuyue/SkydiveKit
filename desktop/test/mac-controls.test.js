@@ -304,3 +304,24 @@ test("macOS accepts a locally verified front PID only when AX returns no value",
   assert.equal(ax.press(request), false);
   assert.deepEqual(ax.performed, []);
 });
+
+test("a new foreground window gets fresh control IDs and invalidates the old ones", (t) => {
+  const ax = fixture(t);
+  let old = target(ax);
+  for (const changeApp of [false, true]) {
+    if (changeApp) ax.app.pid++;
+    const nextWindow = { ...ax.win, pid: ax.app.pid };
+    ax.app.AXFocusedWindow = nextWindow;
+    ax.button.pid = ax.app.pid;
+    ax.button.AXWindow = nextWindow;
+    const now = target(ax);
+    assert.notEqual(now.window, old.window);
+    assert.notEqual(now.control.id, old.control.id);
+    assert.equal(ax.focused({ window: now.window }), true);
+    assert.equal(ax.matches(now), true);
+    assert.equal(ax.matches(old), false);
+    assert.equal(ax.press(old), false);
+    assert.deepEqual(ax.performed, []);
+    old = now;
+  }
+});

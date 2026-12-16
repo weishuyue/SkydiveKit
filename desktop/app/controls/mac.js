@@ -348,8 +348,9 @@ function createAdapter(lib) {
         if (items.length >= 64 || performance.now() > deadline - 30) break;
         const data = inspect(el, enqueue);
         if (!data || items.some((item) => equal(item.el, el))) continue;
-        const previous =
-          current && saved.items.find((item) => equal(item.el, el));
+        const previous = current
+          ? saved.items.find((item) => equal(item.el, el))
+          : undefined;
         items.push({
           el,
           control: { id: previous?.control.id ?? randomUUID(), ...data },
