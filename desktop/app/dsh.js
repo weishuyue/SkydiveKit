@@ -79,7 +79,7 @@ function transport(pipe) {
   }
   return { receive, post };
 }
-function attach({ quit, show, permissions, configured }) {
+async function attach({ quit, show, permissions, configured, requestAccess }) {
   const pipe = new Socket({ fd: 3, readable: true, writable: true });
   pipe.once("error", quit);
   pipe.once("close", quit);
@@ -92,6 +92,14 @@ function attach({ quit, show, permissions, configured }) {
       if (adapter) adapter.receive(line);
     })
     .on("error", quit);
+  if (oneClick && requestAccess) {
+    try {
+      await requestAccess();
+    } catch {
+      // Report the actual missing permission even when macOS declines the request.
+    }
+  }
+  if (!pipe.writable) return;
   const state = permissions();
   const ready = ["input", "screen", "mic"]
     .map((key) => Number(state[key] === "ready"))

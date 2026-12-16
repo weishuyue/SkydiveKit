@@ -61,7 +61,11 @@ const {
   defaults,
 } = require("./providers");
 const { Updates } = require("./updates");
-const { permissions, requestMicrophone } = require("./permissions");
+const {
+  permissions,
+  requestMicrophone,
+  requestDesktopAccess,
+} = require("./permissions");
 const { compact, BarBounds } = require("./bar-bounds");
 const { Visibility, watchActiveWindow } = require("./visibility");
 const { Guard, needsReview } = require("./controls/guard");
@@ -1420,12 +1424,26 @@ else
     bar.once("ready-to-show", () => {
       show();
       if (fromDsh)
-        dsh.attach({
-          quit: () => app.quit(),
-          show,
-          permissions: permissionState,
-          configured: Boolean(availableKey(config) === "deepseek"),
-        });
+        dsh
+          .attach({
+            quit: () => app.quit(),
+            show,
+            permissions: permissionState,
+            requestAccess: mac
+              ? () =>
+                  requestDesktopAccess(
+                    systemPreferences,
+                    (pane) =>
+                      shell.openExternal(
+                        "x-apple.systempreferences:com.apple.preference.security?Privacy_" +
+                          pane,
+                      ),
+                    desktopCapturer,
+                  )
+              : null,
+            configured: Boolean(availableKey(config) === "deepseek"),
+          })
+          .catch(() => app.quit());
     });
     bar.on("closed", () => {
       cleanup();

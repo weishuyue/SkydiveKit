@@ -9,7 +9,11 @@ const {
   routerModels,
   codexModels,
 } = require("../app/providers");
-const { permissions, requestMicrophone } = require("../app/permissions");
+const {
+  permissions,
+  requestMicrophone,
+  requestDesktopAccess,
+} = require("../app/permissions");
 const { Visibility } = require("../app/visibility");
 const { OpenRouter } = require("../app/openrouter");
 test("Gemini 4 defaults respect explicit model choices and provider credentials", () => {
@@ -321,4 +325,46 @@ test("Mac builds include microphone usage text and an audio-input entitlement fo
       /<key>com\.apple\.security\.device\.audio-input<\/key>\s*<true\s*\/>/,
     );
   }
+});
+
+test("DSH start requests only missing Mac access and never captures thumbnails", async () => {
+  const calls = [];
+  let mic = "not-determined",
+    screen = "not-determined",
+    trusted = false;
+  const request = () =>
+    requestDesktopAccess(
+      {
+        getMediaAccessStatus: (type) => (type === "screen" ? screen : mic),
+        askForMediaAccess: async (type) => {
+          calls.push(type);
+          return false;
+        },
+        isTrustedAccessibilityClient: (prompt) => {
+          if (prompt) calls.push("accessibility");
+          return trusted;
+        },
+      },
+      (pane) => calls.push(pane),
+      { getSources: async (opts) => calls.push(opts) },
+    );
+  await request();
+  assert.deepEqual(calls.splice(0), ["microphone"]);
+  mic = "denied";
+  await request();
+  assert.deepEqual(calls.splice(0), ["Microphone"]);
+  mic = "granted";
+  await request();
+  assert.deepEqual(calls.splice(0), ["accessibility"]);
+  trusted = true;
+  await request();
+  assert.deepEqual(calls.splice(0), [
+    { types: ["screen"], thumbnailSize: { width: 0, height: 0 } },
+  ]);
+  screen = "denied";
+  await request();
+  assert.deepEqual(calls.splice(0), ["ScreenCapture"]);
+  screen = "granted";
+  await request();
+  assert.deepEqual(calls, []);
 });

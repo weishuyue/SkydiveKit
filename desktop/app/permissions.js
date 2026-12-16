@@ -75,4 +75,27 @@ async function requestMicrophone(system, openSettings) {
     "Turn on Opensky in System Settings → Privacy & Security → Microphone. Then quit and reopen Opensky.",
   );
 }
-module.exports = { permissions, requestMicrophone };
+// Called only for an explicit DSH start. Never stack macOS permission sheets.
+async function requestDesktopAccess(system, openSettings, capturer) {
+  const microphone = system.getMediaAccessStatus("microphone");
+  if (microphone === "restricted") return;
+  if (microphone === "denied") return openSettings("Microphone");
+  if (
+    microphone !== "granted" &&
+    !(await system.askForMediaAccess("microphone"))
+  )
+    return;
+  if (!system.isTrustedAccessibilityClient(false)) {
+    system.isTrustedAccessibilityClient(true);
+    return;
+  }
+  const screen = system.getMediaAccessStatus("screen");
+  if (screen === "not-determined") {
+    // Trigger the native screen recording prompt without requesting thumbnails.
+    await capturer.getSources({
+      types: ["screen"],
+      thumbnailSize: { width: 0, height: 0 },
+    });
+  } else if (screen === "denied") await openSettings("ScreenCapture");
+}
+module.exports = { permissions, requestMicrophone, requestDesktopAccess };
