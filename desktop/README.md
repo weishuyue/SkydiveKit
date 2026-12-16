@@ -25,7 +25,7 @@ npm run smoke
 
 如果看到旧界面或提示“请用 /skydive 定位”，请保存工作，用 ⌘Q 完全退出 DSH，再重新打开。仅关闭侧栏可能继续使用旧后台。命令 `/skydive 桌面 启动` 仍可单独打开浮动栏，手动配置密钥和麦克风。`/skydive 桌面 状态` 和 `/skydive 桌面 停止` 可查询或关闭桌面进程。
 
-在项目根目录运行 `node tests/dsh-smoke.mjs --packed --ui --desktop` 检查单按钮页面和两次启动、停止。这项检查会短暂使用真实麦克风和屏幕。增加 `--spoken-stop` 后改用合成麦克风和测试画面，检查说“停止”后恢复为“启动”。两项测试都使用隔离 DSH 配置。macOS 会分别检查启动测试的宿主和 DeepSeek Harness 的权限，仍需在桌面应用中验证一次。
+在项目根目录运行 `node tests/dsh-smoke.mjs --packed --ui --desktop` 检查单按钮页面和两次启动、停止。这项检查会短暂使用真实麦克风和屏幕。增加 `--spoken-stop` 后改用合成麦克风和测试画面，检查模拟麦克风断开后侧栏仍显示原因，重试后说“停止”恢复为“启动”。两项测试都使用隔离 DSH 配置。macOS 会分别检查启动测试的宿主和 DeepSeek Harness 的权限，仍需在桌面应用中验证一次。
 
 运行 `node tests/dsh-smoke.mjs --packed --ui --desktop --one-click-dialogue` 检查单按钮启动、流式回答期间改口、多轮颜色问答和口头停止。默认回放模型响应。添加 `--live` 并在环境中提供 `DEEPSEEK_API_KEY` 会通过隔离 DSH 发送最多三次请求，可能计费。语音由本机合成，屏幕来自圆形测试画布。测试核对图像来源、取消信号、已完成的历史回答和新画面的颜色，禁止执行模型动作。
 
