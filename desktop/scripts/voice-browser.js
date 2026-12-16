@@ -184,16 +184,28 @@ async function browserFixture(
         console.log("Mute arrow offset in screen points", dx, dy);
         return [Math.round(dx), Math.round(dy)];
       },
+      async showOther(reverse) {
+        assert.ok(windows);
+        await this.before(null, reverse);
+        await (reverse ? page : other).bringToFront();
+        await this.after(reverse);
+      },
       async checkCapture(url) {
+        assert.ok(fixtureActive(owner, active === page ? "Chrome" : second));
+        assert.ok(
+          await this.matchesCapture(url, active === page),
+          "Test window absent from native capture",
+        );
+      },
+      async matchesCapture(url, first) {
         assert.ok(windows);
         const { nativeImage } = require("electron");
-        assert.ok(fixtureActive(owner, active === page ? "Chrome" : second));
-        const rect = await area(active);
+        const rect = await area(first ? page : other);
         const image = nativeImage.createFromDataURL(url);
         const size = image.getSize();
         assert.ok(size.width > 0 && size.height > 0);
         // Compare only test-page background patches. Never log pixels or titles.
-        const expected = active === page ? [23, 56, 87] : [35, 71, 50];
+        const expected = first ? [23, 56, 87] : [35, 71, 50];
         const pixels = image.toBitmap();
         let hits = 0;
         for (const dx of [0.2, 0.4, 0.6, 0.8]) {
@@ -209,7 +221,7 @@ async function browserFixture(
               hits++;
           }
         }
-        assert.ok(hits >= 8, "Test window absent from native capture");
+        return hits >= 8;
       },
       async frame() {
         assert.equal(active.url(), "about:blank");

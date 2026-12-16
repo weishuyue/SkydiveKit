@@ -14,7 +14,8 @@ const changes = process.argv.includes("--changes");
 const transient = process.argv.includes("--transient");
 if (transient) assert.ok(changes);
 const beforeSpeech = process.argv.includes("--before-speech");
-if (beforeSpeech) assert.ok(transient);
+const recentWindows = beforeSpeech && process.argv.includes("--native-screen");
+if (beforeSpeech) assert.ok(transient || recentWindows);
 let duringFrame;
 const preColors = new Map();
 let blueFrame, orangeFrame;
@@ -94,17 +95,18 @@ function progress(event) {
   if (managed) fs.writeFileSync(path.join(dir, "progress"), marker);
   else console.log(marker);
 }
-const expectedCalls = visualPoint
-  ? 1
-  : changes
-    ? delayed
-      ? 2
-      : 1
-    : live
-      ? cross
-        ? 5
-        : 2
-      : 0;
+const expectedCalls =
+  visualPoint || recentWindows
+    ? 1
+    : changes
+      ? delayed
+        ? 2
+        : 1
+      : live
+        ? cross
+          ? 5
+          : 2
+        : 0;
 async function paintBrowser() {
   if (nativeScreen) return;
   await run("drawPage(" + JSON.stringify(await browser.frame()) + ")");
@@ -226,7 +228,12 @@ provider.DeepSeek = class extends DeepSeek {
             await browser.before();
             return callbacks.act(steps, local);
           }
-          if (changes || stage === "focus" || stage === "point")
+          if (
+            changes ||
+            recentWindows ||
+            stage === "focus" ||
+            stage === "point"
+          )
             throw Error("Unexpected desktop action");
           if (["previous", "next", "first-tab", "second-tab"].includes(stage)) {
             assert.ok((windows || tabs) && replay && local && scrolled);
@@ -336,6 +343,34 @@ provider.DeepSeek = class extends DeepSeek {
             ? m.content.filter((p) => p.type === "image_url")
             : [],
         );
+        if (recentWindows) {
+          assert.ok(replay && nativeScreen && stage === "recall");
+          assert.equal(body.tools, undefined);
+          assert.ok(
+            body.messages
+              .at(-1)
+              .content.some((p) => p.text === "Last sample before speech."),
+          );
+          assert.ok(images.length >= 3 && images.length <= 4);
+          // Check retained frames independently of the synthetic reply.
+          let matched = 0;
+          for (const image of images) {
+            if (
+              matched < 3 &&
+              (await browser.matchesCapture(image.image_url.url, matched !== 1))
+            )
+              matched++;
+          }
+          assert.equal(
+            matched,
+            3,
+            "Missing A/B/A in pre-speech desktop frames",
+          );
+          progress("verified-recent-windows");
+          return Response.json({
+            choices: [{ message: { content: "已核对测试窗口" } }],
+          });
+        }
         assert.equal(
           images.length,
           stage === "compare" ? (transient ? 3 : 2) : 1,
@@ -491,7 +526,7 @@ async function runCheck() {
     );
   if (live && !managed && !replay)
     assert.ok(key, "Set DEEPSEEK_API_KEY for --live");
-  if (!changes && !visualPoint)
+  if (!changes && !visualPoint && !recentWindows)
     assert.equal(calculator(), "", "Quit Calculator before testing.");
   assert.equal(systemPreferences.getMediaAccessStatus("microphone"), "granted");
   await until(
@@ -544,7 +579,10 @@ async function runCheck() {
   progress("configured");
   const prompt = live ? "请帮我启动苹果系统自带的计算器应用。" : "打开计算器。";
 
-  if (beforeSpeech) stage = "compare";
+  if (recentWindows) {
+    stage = "recall";
+    browser = await require("./voice-browser").browserFixture(false, true);
+  } else if (beforeSpeech) stage = "compare";
   await run(
     "(" + setup.toString() + ")(" + nativeScreen + "," + beforeSpeech + ")",
   );
@@ -571,6 +609,22 @@ async function runCheck() {
         throw Error("No completion");
       }),
     ]);
+  }
+  if (recentWindows) {
+    await wait(580);
+    await browser.showOther(false);
+    await wait(520);
+    await browser.showOther(true);
+    await wait(480);
+    assert.equal(calls, 0);
+    await ask("我开口前屏幕有什么变化。");
+    assert.equal(calls, 1);
+    assert.equal(attempted, 0);
+    await browser.before();
+    await play("停止。");
+    await until(() => run("!voice && !stream && !context && !display"));
+    assert.equal(stops, 1);
+    return;
   }
   if (changes) {
     assert.ok(live && !cross);

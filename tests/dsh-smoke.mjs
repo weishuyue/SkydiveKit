@@ -33,7 +33,7 @@ if (movedPoint && !(visualPoint && replay)) throw Error('Use --moved-point with 
 if (visualPoint && (changes || cross || !ui || !scenarios.includes('--desktop') || process.argv.includes('--calculator') || !(replay || process.argv.includes('--live')))) throw Error('Use --visual-point with --ui --desktop and either --live or --replay.');
 const transient = process.argv.includes('--transient');
 const beforeSpeech = process.argv.includes('--before-speech');
-if (beforeSpeech && !transient) throw Error('Use --before-speech with --changes --transient.');
+if (beforeSpeech && !transient && !nativeScreen) throw Error('Use --before-speech with --changes --transient or --native-screen.');
 if (transient && !changes) throw Error('Use --transient with --changes.');
 if (replay && ((!cross && !changes && !visualPoint) || dense || journey || process.argv.includes('--live'))) throw Error('Use --replay with --ui --desktop and --changes, --visual-point or --cross-app, without --live.');
 const calculator = cross || process.argv.includes('--calculator');
