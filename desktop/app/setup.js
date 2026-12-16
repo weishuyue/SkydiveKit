@@ -133,9 +133,34 @@ function displayModel(provider, id) {
     provider === "deepseek"
       ? "../assets/deepseek-color.svg"
       : "../assets/icon.svg";
+  if (prefs?.oneClick) {
+    $("command").classList.add("dock");
+    input.remove();
+    $("gear").hidden = true;
+    $("goal").hidden = false;
+    $("stop").title = "关闭";
+    $("stop").setAttribute("aria-label", "关闭");
+    const icon = prefs.dockIcon;
+    if (icon === "pointer" || icon === "wave")
+      logo.src = "../assets/" + icon + ".svg";
+    else if (
+      typeof icon === "string" &&
+      icon.length < 360000 &&
+      /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(icon)
+    ) {
+      logo.onerror = () => {
+        logo.onerror = null;
+        logo.src = "../assets/deepseek-color.svg";
+      };
+      logo.src = icon;
+    }
+    logo.title = "拖动浮动栏";
+    $("dismiss").hidden = true;
+  }
   logo.alt = provider === "deepseek" ? "DeepSeek" : "Opensky";
   $("activeModel").title = $("activeModel").textContent =
     tr(names[provider]) + " · " + (id || tr("Automatic model"));
+  if (prefs?.oneClick) $("activeModel").textContent = "DeepSeek";
   $("identity").hidden = !$("settings").hidden;
 }
 const reviewHints = {

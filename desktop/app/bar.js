@@ -55,8 +55,9 @@ function refresh() {
       : voice
         ? tr("End voice")
         : tr("Start voice");
+  if (prefs?.oneClick) $("go").title = paused ? "开始" : "暂停";
   $("go").setAttribute("aria-label", $("go").title);
-  $("stop").hidden = !busy && !voice;
+  $("stop").hidden = !prefs?.oneClick && !busy && !voice;
   $("state").textContent = paused
     ? tr("Paused")
     : voice
@@ -66,6 +67,8 @@ function refresh() {
       : busy
         ? wording?.working || tr("Working")
         : "";
+  if (prefs?.oneClick && voice && !paused && busy && !listeningMessage)
+    $("state").textContent = "执行中";
   $("identity").classList.toggle("listening", voice && !paused);
   $("identity").classList.toggle("paused", paused);
   syncResponse();
@@ -78,7 +81,14 @@ function status(text) {
       : wording && text === "Done"
         ? wording.done
         : text;
-  syncResponse();
+  if (prefs?.oneClick) {
+    $("answer").textContent = $("answer")
+      .textContent.replaceAll("**", "")
+      .split(/\n\s*\|/)[0]
+      .trim()
+      .slice(0, 150);
+    refresh();
+  } else syncResponse();
   $("answer").scrollTop = $("answer").scrollHeight;
 }
 function fail(e) {
@@ -154,6 +164,10 @@ async function startVoice(automatic) {
 $("command").onsubmit = async (e) => {
   e.preventDefault();
   if (!$("settings").hidden) return;
+  if (prefs?.oneClick) {
+    if (voice) sky.send(paused ? "resume" : "pause");
+    return;
+  }
   if (input.value.trim()) {
     sky.send("command", input.value);
     input.value = "";
@@ -185,7 +199,7 @@ async function beginVoice(automatic = false) {
     setTimeout(() => fail(e), 60);
   }
 }
-$("stop").onclick = () => sky.send("stop");
+$("stop").onclick = () => sky.send(prefs?.oneClick ? "hide" : "stop");
 document.onkeydown = (e) => {
   if (e.isComposing) return;
   if (e.key === "Escape") {
@@ -263,6 +277,18 @@ async function media(kind, arg) {
     c.width,
     c.height,
   );
+  if (kind === "frame" && arg?.dock) {
+    const [x, y, w, h] = arg.dock,
+      ctx = c.getContext("2d");
+    // Exclude the assistant itself from model input and visual change checks.
+    ctx.fillStyle = "#e5e8ef";
+    ctx.fillRect(
+      Math.floor(x * width),
+      Math.floor(y * height),
+      Math.ceil(w * width) + 1,
+      Math.ceil(h * height) + 1,
+    );
+  }
   return kind === "crop" ? c.toDataURL() : c.toDataURL("image/jpeg", 0.78);
 }
 sky.on("ui", async (name, data) => {
@@ -288,6 +314,20 @@ sky.on("ui", async (name, data) => {
       break;
     case "status":
       status(data);
+      break;
+    case "goal":
+      $("activeModel").textContent = "DeepSeek";
+      $("goal").textContent = $("goal").title = data;
+      break;
+    case "progress":
+      if (prefs?.oneClick) $("activeModel").textContent = data;
+      break;
+    case "muted":
+      for (const track of [
+        ...(stream?.getTracks() || []),
+        ...(display?.getTracks() || []),
+      ])
+        track.enabled = !data;
       break;
     case "paused":
       paused = voice && data;

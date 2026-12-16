@@ -69,14 +69,20 @@ ipcMain.handle = handle;
 const report = dsh.voiceState;
 const preferences = join(dir, 'preferences.json');
 let checkingSettings = false;
-async function changeApproval() {
+async function checkDock() {
   await new Promise(resolve => setTimeout(resolve, 1600));
-  await bar.executeJavaScript('$("gear").onclick()');
-  assert.ok(await bar.executeJavaScript(`!voice && !stream && !display && !context &&
-    !$("settings").hidden && $("reviewMode").value==="smart" &&
-    $("reviewMode").offsetWidth>0 && !$("provider").offsetWidth`));
-  await new Promise(resolve => setTimeout(resolve, 2000));
-  await bar.executeJavaScript(`$("reviewMode").value="all";$("reviewMode").onchange();$("save").click()`);
+  assert.ok(await bar.executeJavaScript(`!$("prompt") && $("gear").hidden && $("go").title==="暂停" && $("stop").title==="关闭" &&
+    document.querySelector("#command img").src.endsWith("wave.svg") && !document.querySelector(".waves").offsetWidth`));
+  await bar.executeJavaScript('$("go").click()');
+  await new Promise(resolve => setTimeout(resolve, 350));
+  assert.ok(await bar.executeJavaScript(`paused && voice && !stream.getAudioTracks()[0].enabled &&
+    !display.getVideoTracks()[0].enabled && $("go").title==="开始"`));
+  await new Promise(resolve => setTimeout(resolve, 2200));
+  await bar.executeJavaScript('$("go").click()');
+  await new Promise(resolve => setTimeout(resolve, 350));
+  assert.ok(await bar.executeJavaScript(`!paused && voice && stream.getAudioTracks()[0].enabled &&
+    display.getVideoTracks()[0].enabled && $("go").title==="暂停"`));
+  play(stop);
 }
 // Only fixed protocol states, never transcripts, keys, or images.
 const lastState = join(dir, 'voice-state');
@@ -94,7 +100,7 @@ dsh.voiceState = state => {
       }, 1600)`);
     } else if (!launchApp && !checkingSettings) {
       checkingSettings = true;
-      changeApproval().catch(() => { record('settings failed'); report('failed session'); });
+      checkDock().catch(() => { record('settings failed'); report('failed session'); });
     } else {
       if (checkingSettings) {
         bar.executeJavaScript('voice && stream.active && display.active && context.state==="running"')
@@ -105,7 +111,7 @@ dsh.voiceState = state => {
   if (state === 'stopped' && !existsSync(result)) {
     if (checkingSettings) {
       const prefs = JSON.parse(readFileSync(preferences, 'utf8'));
-      record(prefs.reviewMode === 'all' && prefs.autoListen === false && prefs.provider === 'deepseek'
+      record(prefs.reviewMode === 'all' && prefs.dockIcon === 'wave'
         ? 'all resumed stopped' : 'unexpected preference');
     } else if (existsSync(preferences)) record('preferences changed');
     else if (dialogue) record(session.result());

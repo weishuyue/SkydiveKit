@@ -71,7 +71,7 @@ module.exports = function dialogue({ play, stop, run, live }) {
                 document.querySelector("#command img").src.endsWith("deepseek-color.svg")`));
               await run('$("go").click()');
               await new Promise(resolve => setTimeout(resolve,250));
-              assert.ok(await run('!paused && voice && stream.active && display.active && document.querySelector("#go .waves").offsetWidth>0'));
+              assert.ok(await run('!paused && voice && stream.active && display.active && document.querySelector("#go .pauseIcon").getBoundingClientRect().width>0'));
               play(first, '#003cff');
             }, 3000);
           } else if (stage === 'first answer' && /蓝|藍/.test(text)) {

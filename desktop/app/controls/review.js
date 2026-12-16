@@ -86,6 +86,7 @@ function approve(
       right_click: "Right-click",
       record: "Record screen",
       copy_region: "Copy screenshot",
+      navigation: "桌面操作",
       press: "Press keys",
       type: "Type text",
     }[step.action],

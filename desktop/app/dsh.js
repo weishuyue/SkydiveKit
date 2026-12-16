@@ -145,11 +145,23 @@ async function attach({ quit, show, permissions, configured, requestAccess }) {
   channel = pipe;
   attached.resolve(ready === "111");
 }
+function dialogue(question, answer) {
+  if (oneClick && channel?.writable)
+    channel.write(
+      "dialogue " +
+        JSON.stringify({
+          question: question.slice(0, 1000),
+          answer: String(answer).slice(0, 3000),
+        }) +
+        "\n",
+    );
+}
 module.exports = {
   attach,
   oneClick,
   keychain,
   voiceState,
+  dialogue,
   transport,
   managed,
   ready: attached.promise,

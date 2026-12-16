@@ -579,3 +579,57 @@ footer button {
 #settings.managed #optionsPage > :not([for="reviewMode"], #reviewHint) {
   display: none;
 }
+.pauseIcon,
+.closeIcon,
+.dock #stop rect,
+.dock #go .waves,
+.dock #go .mic {
+  display: none;
+}
+.dock #go:not(.paused) .pauseIcon,
+.dock #stop .closeIcon {
+  display: block;
+}
+#command.dock {
+  gap: 8px;
+  padding: 8px 10px 8px 13px;
+}
+#command.dock img {
+  width: 30px;
+  height: 30px;
+  object-fit: cover;
+  border-radius: 9px;
+}
+#command.dock #go {
+  order: 1;
+  width: 32px;
+  height: 32px;
+}
+#command.dock #stop {
+  order: 2;
+  color: var(--muted);
+  background: var(--line);
+}
+#command.dock #stop:hover {
+  color: #dc3d3d;
+}
+#goal {
+  font-size: 14px;
+  line-height: 19px;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin-bottom: 3px;
+}
+.dock #identity {
+  white-space: nowrap;
+}
+.dock + #response #answer {
+  font-size: 13px;
+  max-height: 58px;
+  line-height: 19px;
+  padding: 0;
+}

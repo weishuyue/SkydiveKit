@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; media-src 'self' blob:; style-src 'self' 'unsafe-inline'"
+      content="default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'"
     />
     <title>Opensky</title>
     <link rel="stylesheet" href="style.css" />
@@ -19,6 +19,7 @@
           title="Drag to move Opensky"
         />
         <div id="entry">
+          <div id="goal" hidden>请说出你的目标</div>
           <input
             id="prompt"
             dir="auto"
@@ -40,6 +41,7 @@
         </button>
         <button id="stop" type="button" hidden title="Stop" aria-label="Stop">
           <svg viewBox="0 0 24 24">
+            <path class="closeIcon" d="M6 6l12 12M18 6L6 18" />
             <rect
               x="6"
               y="6"
@@ -51,6 +53,9 @@
           </svg>
         </button>
         <button id="go" title="Start voice" aria-label="Start voice">
+          <svg class="pauseIcon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 6V18M16 6V18" stroke-width="4" />
+          </svg>
           <svg class="resume" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M8 5L19 12L8 19Z" fill="currentColor" />
           </svg>

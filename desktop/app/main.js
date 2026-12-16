@@ -173,6 +173,24 @@ const dsh = require("./dsh");
 const hosted = () => dsh.managed && provider() === "deepseek";
 const apiKey = () =>
   hosted() ? null : readKey(provider(), config, safeStorage);
+// One-click "all" includes the local shortcuts normally exempt from review.
+async function reviewNavigation(details) {
+  const { signal } = guard;
+  disarm();
+  const allowed = await approve(
+    { step: { action: "navigation", text: details }, signal },
+    tr,
+    locale,
+    targetDisplay(),
+  );
+  signal.throwIfAborted();
+  if (!allowed) throw Error("Paused · Action cancelled.");
+  await delay(85);
+  signal.throwIfAborted();
+}
+function reviewEach() {
+  return dsh.oneClick && config.reviewMode !== "never";
+}
 async function switchDisplay(target, continuing = false) {
   if (
     !mac ||
@@ -195,6 +213,7 @@ async function switchDisplay(target, continuing = false) {
     return continuing ? { ready: false, message } : message;
   }
   const { display, number, same } = choice;
+  if (!same && reviewEach()) await reviewNavigation("切换到屏幕 " + number);
   if (!same) await moveCapture(display, continuing && !!guard.pinnedDisplay);
   if (continuing) return { ready: true };
   return zh
@@ -309,6 +328,7 @@ function settings() {
     localVoice: !!config.localVoice,
     onboarded: dsh.oneClick || !!config.onboarded,
     oneClick: dsh.oneClick,
+    dockIcon: dsh.oneClick ? config.dockIcon : undefined,
     platform: process.platform,
     hypr: !!driver.hypr,
     permissions: permissionState(),
@@ -456,6 +476,10 @@ let focusRequest;
 async function focusRunning(name, continuing = false, title, original = false) {
   if (reviewing() || !mac || provider() !== "deepseek")
     throw Error("Cancelled");
+  if (reviewEach())
+    await reviewNavigation(
+      original ? "返回原窗口" : "切换到 " + (title || name),
+    );
   const controller = (focusRequest = new AbortController());
   try {
     const { id, bounds } = original || targetDisplay();
@@ -536,7 +560,21 @@ function cancel() {
   }
 }
 let editingVoiceSettings = false;
-let turnPaused = false;
+let turnPaused = false,
+  manualPause = false,
+  currentQuestion = "",
+  resumable = "";
+function archiveAnswer(answer) {
+  if (!currentQuestion) return;
+  dsh.dialogue(currentQuestion, answer || "已中断");
+  currentQuestion = "";
+}
+function newInstruction(text) {
+  archiveAnswer("已被新指令打断");
+  currentQuestion = text;
+  resumable = "";
+  ui("goal", require("./voice-goal").summary(text));
+}
 function pauseTurn(code = "action") {
   if (!voice || turnPaused || provider() !== "deepseek") return;
   turnPaused = true;
@@ -564,7 +602,9 @@ function stop(message = "", reason, pauseForSettings = false) {
   cancel();
   live?.close();
   live = null;
-  turnPaused = voice = busy = false;
+  archiveAnswer("已停止");
+  resumable = "";
+  manualPause = turnPaused = voice = busy = false;
   visibility?.restore();
   tray?.setToolTip("Opensky");
   globalShortcut.unregister("Escape");
@@ -586,6 +626,8 @@ function finish(message) {
   tray?.setToolTip(voice ? listeningTip() : "Opensky");
   disarm();
   busy = false;
+  if (!turnPaused) resumable = "";
+  if (message !== "Listening…") archiveAnswer(message);
   status(message);
   ui("busy", false);
   if (!voice) {
@@ -674,6 +716,18 @@ async function media(kind, arg) {
       if (error) reject(Error(error));
       else resolve(value);
     });
+    if (dsh.oneClick && kind === "frame" && bar.isVisible()) {
+      const b = bar.getBounds(),
+        area = targetDisplay().bounds;
+      arg = {
+        dock: [
+          (b.x - area.x) / area.width,
+          (b.y - area.y) / area.height,
+          b.width / area.width,
+          Math.max(b.height, 148) / area.height,
+        ],
+      };
+    }
     ui("media", { id, kind, arg });
   });
 }
@@ -763,6 +817,22 @@ async function execute(steps, localOnly) {
       if (!(x >= 0 && y >= 0 && x < 1000 && y < 1000))
         throw Error("Pointer outside the selected display.");
       s = { ...s, x, y };
+    }
+    if (
+      reviewEach() &&
+      !needsReview(s) &&
+      ["open", "press", "scroll", "move"].includes(a)
+    ) {
+      const label = {
+        open: "打开",
+        press: "按键",
+        scroll: "滚动",
+        move: "移动鼠标",
+      }[a];
+      await reviewNavigation(
+        label + " · " + (s.text ?? s.dy ?? [s.x, s.y].join(", ")),
+      );
+      await check(true);
     }
     const before = localOnly ? {} : await guard.before(s, check);
     if (token !== epoch) throw Error("Cancelled");
@@ -978,13 +1048,38 @@ function connect() {
                 error,
               );
               if (!notice) return;
+              if (
+                error.code === "ACTION_CANCELLED" ||
+                error.message === "Paused · Action cancelled."
+              )
+                resumable = "";
               pauseTurn(notice.code);
               return notice.text;
             },
             onSpeech() {
               if (dsh.oneClick || turnPaused) void release();
             },
-            onTranscript: resumeListening,
+            onTranscript(text) {
+              resumeListening();
+              if (!dsh.oneClick) return;
+              if (
+                resumable &&
+                /^(?:继续|继续执行|接着做|接着玩|恢复|resume|continue)[。！.!]?$/iu.test(
+                  text.trim(),
+                )
+              ) {
+                currentQuestion ||= resumable;
+                return resumable;
+              }
+              newInstruction(text);
+            },
+            trackGoal: dsh.oneClick
+              ? (text) => {
+                  resumable = text;
+                  ui("goal", require("./voice-goal").summary(text));
+                }
+              : undefined,
+            progress: (value) => ui("progress", value),
             onPause: () => pauseTurn(),
             showPending: () => visibility?.restore(),
             prepareAction: () => {
@@ -1151,19 +1246,50 @@ ipcMain.on("resize", (event, height, settings) => {
   if (Object.keys(next).some((key) => next[key] !== bounds[key]))
     bar.setBounds(next);
 });
+ipcMain.on("pause", (event) => {
+  if (
+    !dsh.oneClick ||
+    event.sender !== bar.webContents ||
+    !voice ||
+    manualPause
+  )
+    return;
+  manualPause = true;
+  live?.interrupt();
+  busy = false;
+  turnPaused = true;
+  ui("busy", false);
+  ui("paused", true);
+  ui("muted", true);
+  status("麦克风和共享已暂停");
+  dsh.voiceState("paused manual");
+  void release();
+});
 ipcMain.on("resume", async (event) => {
   if (event.sender !== bar.webContents || !turnPaused || busy || !voice) return;
   await release();
   if (!turnPaused || busy || !voice) return;
-  // A takeover or uncertain result retired the old turn. Never replay it.
+  // Resume only an explicit goal. Discard all queued inputs and read a fresh frame.
+  const goal = resumable;
+  manualPause = false;
+  ui("muted", false);
   resumeListening();
   status(tr("Listening…"));
+  if (goal && live) {
+    currentQuestion ||= goal;
+    const token = epoch;
+    await delay(350);
+    if (token === epoch && voice && !turnPaused && live && !busy)
+      await live.ask(goal, null, null, true);
+  }
 });
 ipcMain.on("stop", (event, failure) => {
   if (event.sender !== bar.webContents) return;
   stop("", ["asr", "mic", "screen"].includes(failure) ? failure : undefined);
 });
-ipcMain.on("hide", () => {
+ipcMain.on("hide", (event) => {
+  if (event.sender !== bar.webContents) return;
+  if (dsh.oneClick && !voice) dsh.voiceState("stopped");
   stop();
   if (!bar.isDestroyed()) bar.hide();
 });
@@ -1174,7 +1300,8 @@ ipcMain.on("audio", (event, bytes) => {
     reportedListening = true;
     dsh.voiceState("listening");
   }
-  if (voice && (!reviewing() || live instanceof DeepSeek)) live?.audio(bytes);
+  if (voice && !manualPause && (!reviewing() || live instanceof DeepSeek))
+    live?.audio(bytes);
 });
 ipcMain.handle("voice", async (_, automatic = false) => {
   const requested = epoch;
@@ -1266,6 +1393,7 @@ ipcMain.on("warm", () => {
   }
 });
 ipcMain.on("command", async (_, input) => {
+  if (dsh.oneClick) return;
   if (!input.trim()) return;
   const step = shortcuts.match(
     input,
@@ -1411,6 +1539,8 @@ else
     const fromDsh = process.env.SKYDIVEKIT_DSH === "1";
     if (fromDsh) {
       config.provider = "deepseek";
+      if (dsh.oneClick && config.reviewMode !== "never")
+        config.reviewMode = "all";
       config.language ??= "zh-Hans";
       config.autoListen = false;
     }
@@ -1453,7 +1583,17 @@ else
       ...compact,
       ...(mac ? { type: "panel" } : {}),
     });
-    visibility = new Visibility(bar);
+    visibility = new Visibility(
+      bar,
+      dsh.oneClick ? () => targetDisplay().workArea : null,
+    );
+    if (mac && dsh.oneClick) {
+      bar.setAlwaysOnTop(true, "screen-saver");
+      bar.setVisibleOnAllWorkspaces(true, {
+        visibleOnFullScreen: true,
+        skipTransformProcessType: true,
+      });
+    }
     position(compact.height);
     if (mac) {
       barDisplay = screen.getDisplayMatching(bar.getBounds()).id;

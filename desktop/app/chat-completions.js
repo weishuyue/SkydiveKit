@@ -83,7 +83,11 @@ class ChatCompletions {
         if (turn.signal.aborted) return;
         if (this.stopPhrase?.(text) && this.endVoice) return this.endVoice();
         if (!text || this.reviewOnly) return this.done("Listening…");
-        this.onTranscript?.(text);
+        const originalGoal = this.onTranscript?.(text);
+        if (typeof originalGoal === "string" && originalGoal) {
+          resuming = true;
+          text = originalGoal;
+        }
       }
       const plan =
         this.switchDisplay &&

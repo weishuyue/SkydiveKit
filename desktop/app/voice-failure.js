@@ -1,7 +1,13 @@
-// Only fixed status codes cross the host pipe. Never forward transcripts,
-// tool arguments, provider responses or arbitrary exception text to DSH.
+// Status events carry fixed codes only. The launcher's local history has a
+// separate message type and never receives exceptions or tool arguments.
 function turnNotice(phase, error) {
   const message = error.message;
+  if (
+    phase === "action" &&
+    (error.code === "ACTION_CANCELLED" ||
+      message === "Paused · Action cancelled.")
+  )
+    return { code: "action", text: "已取消操作。" };
   if (
     phase === "action" &&
     /^Paused · |^Paused after 20 steps\.$|^Pointer outside the selected display\.$/.test(

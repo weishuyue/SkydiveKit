@@ -146,6 +146,7 @@ export async function exercisePanel(url, live, fixture) {
       }
       if (process.argv.includes('--keychain')) await pane.getByText(/直连 DeepSeek 官方 API/).waitFor();
       if (process.env.SKYDIVEKIT_LAUNCH_PREVIEW) {
+        await pane.locator('.sdk-modes button[aria-checked=true]').waitFor();
         await pane.locator('.sdk-wrap').screenshot({ path: process.env.SKYDIVEKIT_LAUNCH_PREVIEW });
       }
       const launchApp = process.argv.includes('--one-click-app');
@@ -201,6 +202,11 @@ export async function exercisePanel(url, live, fixture) {
               assert.equal(await readFile(fixture.result, 'utf8'), 'blue interrupted green stopped');
               console.log((process.argv.includes('--keychain') ? 'Keychain DeepSeek' : live ? 'Live DeepSeek' : 'Offline replay') + ' confirmed first answer, interruption, updated screen, previous answer recall and spoken stop.');
               assert.equal(await pane.getAttribute('data-phase'), 'idle');
+              await pane.getByRole('button',{name:'历史对话'}).click();
+              await pane.locator('.sdk-list article').first().waitFor();
+              assert.match(await pane.locator('.sdk-list').innerText(),/蓝|藍/);
+              await pane.getByRole('button',{name:'清空历史'}).click();
+              await pane.getByText(/还没有对话/).waitFor();
               await assertQuiet();
               return;
             }
