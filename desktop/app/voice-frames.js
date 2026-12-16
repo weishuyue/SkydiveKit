@@ -110,20 +110,98 @@ class VoiceFrames {
   }
 }
 
-function earlierFrames(urls) {
+// Only while voice sharing is active. Keep the latest four distinct views,
+// with no capture timer. Expire even when the audio stream stalls.
+class RecentFrames {
+  constructor(read, thumbnail, now = () => performance.now()) {
+    this.read = read;
+    this.thumbnail = thumbnail;
+    this.now = now;
+    this.frames = [];
+    this.blocks = 0;
+    this.generation = 0;
+  }
+
+  tick() {
+    if (++this.blocks % sampleBlocks === 0 && !this.reading) this.capture();
+  }
+
+  async capture() {
+    this.reading = true;
+    const gen = this.generation;
+    const at = this.now();
+    try {
+      const url = await this.read(true);
+      if (this.generation !== gen || !url || url.length > maxEncoded / 2)
+        return;
+      const sample = { url, at, pixels: this.thumbnail?.(url) };
+      const frames = this.frames;
+      if (frames.length && !change(frames.at(-1), sample)) frames.pop();
+      frames.push(sample);
+      while (
+        frames.length > maxFrames ||
+        frames.reduce((n, f) => n + f.url.length, 0) > maxEncoded
+      )
+        frames.shift();
+      this.expire();
+    } catch {
+      // A lost video frame should not stop local transcription.
+    } finally {
+      this.reading = false;
+    }
+  }
+
+  expire() {
+    clearTimeout(this.timer);
+    const cutoff = this.now() - 3000;
+    while (this.frames.length && this.frames[0].at <= cutoff)
+      this.frames.shift();
+    if (this.frames.length) {
+      this.timer = setTimeout(
+        () => this.expire(),
+        Math.ceil(this.frames[0].at - cutoff),
+      );
+      this.timer.unref();
+    }
+  }
+
+  take() {
+    this.expire();
+    const urls = this.frames.map((f) => f.url);
+    this.clear();
+    return urls;
+  }
+
+  clear() {
+    clearTimeout(this.timer);
+    this.frames.length = 0;
+    this.blocks = 0;
+    this.generation++;
+  }
+}
+
+function earlierFrames(urls, beforeSpeech = false) {
   const content = [];
   for (const [i, url] of urls.slice(0, -1).entries()) {
     content.push({
       type: "text",
-      text:
-        i === 0
+      text: beforeSpeech
+        ? "Before speech, chronological sample " +
+          (i + 1) +
+          ". Compare only, do not act. Ignore floating controls."
+        : i === 0
           ? "At speech onset. Images are chronological samples. Compare only, do not act. Ignore the floating controls."
           : "During speech, sample " + (i + 1) + ".",
     });
     content.push({ type: "image_url", image_url: { url } });
   }
-  content.push({ type: "text", text: "At speech end (current)." });
+  content.push({
+    type: "text",
+    text: beforeSpeech
+      ? "Last sample before speech."
+      : "At speech end (current).",
+  });
   return content;
 }
 
-module.exports = { VoiceFrames, earlierFrames };
+module.exports = { VoiceFrames, RecentFrames, earlierFrames };

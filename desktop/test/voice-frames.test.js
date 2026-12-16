@@ -237,3 +237,65 @@ test("ordinary spoken tasks send no intermediate screenshots", async (t) => {
   assert.deepEqual(images(calls[0]), ["last"]);
   assert.ok(!JSON.stringify(calls[0]).includes("private"));
 });
+
+const { RecentFrames, earlierFrames } = require("../app/voice-frames");
+
+test("opt-in recent samples expire on the local clock and keep the most recent four changes", async () => {
+  let now = 0,
+    current = "first";
+  const recent = new RecentFrames(
+    () => current,
+    undefined,
+    () => now,
+  );
+  for (const color of ["first", "red", "blue", "yellow", "green", "yellow"]) {
+    current = color;
+    await recent.capture();
+    now += 240;
+  }
+  assert.deepEqual(recent.take(), ["blue", "yellow", "green", "yellow"]);
+  assert.deepEqual(recent.take(), []);
+  current = "still";
+  await recent.capture();
+  now += 2600;
+  await recent.capture();
+  now += 800;
+  current = "updated";
+  await recent.capture();
+  now += 2200;
+  assert.deepEqual(recent.take(), ["updated"]);
+  for (const c of ["a", "b", "c"]) {
+    current = c.repeat(2100000);
+    await recent.capture();
+  }
+  assert.deepEqual(
+    recent.take().map((url) => url[0]),
+    ["b", "c"],
+  );
+  const labels = earlierFrames(["first", "last"], true).filter(
+    (p) => p.type === "text",
+  );
+  assert.ok(labels.every((p) => /before speech/i.test(p.text)));
+});
+
+test("idle sampling uses PCM cadence, ignores late captures and recovers from a missing frame", async () => {
+  const late = Promise.withResolvers();
+  let n = 0;
+  const recent = new RecentFrames(() =>
+    ++n === 1 ? late.promise : n === 2 ? "" : "new",
+  );
+  const feed = async (count) => {
+    for (let i = 0; i < count; i++) recent.tick();
+    await tick();
+  };
+  await feed(11);
+  assert.equal(n, 0);
+  await feed(48);
+  assert.equal(n, 1);
+  assert.deepEqual(recent.take(), []);
+  late.resolve("old");
+  await tick();
+  await feed(12);
+  await feed(12);
+  assert.deepEqual(recent.take(), ["new"]);
+});
