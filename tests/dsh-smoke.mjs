@@ -57,7 +57,11 @@ const displays = process.argv.includes('--displays');
 if (displayQuestions && !(ui && scenarios.includes('--desktop') && !displays && !dense && live && !replay && !calculator && !changes && !visualPoint && !nativeScreen)) {
   throw Error('Use --display-questions with --ui --desktop --live only.');
 }
-const displayCheck = displays || displayQuestions;
+const titles = process.argv.includes('--titles');
+if (titles && !(ui && scenarios.includes('--desktop') && !displays && !live && !replay && !calculator && !changes && !visualPoint && !nativeScreen && !process.argv.includes('--combined'))) {
+  throw Error('Use --titles with --ui --desktop by itself. This check is offline only.');
+}
+const displayCheck = displays || displayQuestions || titles;
 const combined = process.argv.includes('--combined');
 if (combined && !displayCheck) throw Error('Use --combined with --displays or --display-questions.');
 if (displays && !(ui && scenarios.includes('--desktop') && !live && !replay && !calculator && !changes && !visualPoint)) {
@@ -131,7 +135,7 @@ try {
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
     const entry = displayCheck ? 'desktop/scripts/check-mac-displays.js'
       : calculator || changes || visualPoint ? 'desktop/scripts/check-mac-app.js' : 'tests/dsh-desktop-live.cjs';
-    const flags = displayCheck ? ['--voice', '--apps', ...(combined ? ['--combined'] : []), ...(displayQuestions ? ['--display-questions', '--live'] : [])] : [...editor ? ['--editor'] : [], ...beforeSpeech ? ['--before-speech'] : [], ...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
+    const flags = titles ? ['--voice', '--titles'] : displayCheck ? ['--voice', '--apps', ...(combined ? ['--combined'] : []), ...(displayQuestions ? ['--display-questions', '--live'] : [])] : [...editor ? ['--editor'] : [], ...beforeSpeech ? ['--before-speech'] : [], ...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
     const prepare = 'process.argv.push(...' + JSON.stringify(flags) + ');' + (cross || visualPoint || displayCheck ? 'Object.assign(process.env,' + JSON.stringify({
       SKYDIVEKIT_TEST_PLAYWRIGHT: createRequire(import.meta.url).resolve('playwright'),
       CHROME_PATH: process.env.CHROME_PATH,
@@ -153,7 +157,7 @@ try {
       const address = line.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/)?.[0];
       if (!address) continue;
       const { exercisePanel } = await import('./dsh-ui.mjs');
-      await exercisePanel(address, live || replay || displays, fixture);
+      await exercisePanel(address, live || replay || displayCheck, fixture);
       report = { results: [] };
       break;
     }

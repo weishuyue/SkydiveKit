@@ -6,10 +6,15 @@ const path = require("node:path");
 const { tmpdir } = require("node:os");
 const { setTimeout: wait } = require("node:timers/promises");
 const withVoice = process.argv.includes("--voice");
+const titles = process.argv.includes("--titles");
 const combined = process.argv.includes("--combined");
 const withApps = process.argv.includes("--apps");
+if (titles) assert.ok(withVoice && !withApps);
 if (withApps) assert.ok(withVoice);
 if (combined) assert.ok(withApps);
+let browser,
+  expectedTitle,
+  allowSelection = false;
 let apps,
   completed = 0,
   failed = false;
@@ -67,7 +72,21 @@ if (withVoice) {
                 observe: (frame) => hooks.observe(frame, false),
               }
             : {}),
-          act(steps, local) {
+          async focusWindow(title) {
+            assert.ok(titles && browser);
+            assert.equal(title, expectedTitle);
+            await browser.before(null, title === "城市计划北京");
+            return hooks.focusWindow(title);
+          },
+          async act(steps, local) {
+            if (titles) {
+              assert.ok(allowSelection && local);
+              allowSelection = false;
+              assert.deepEqual(steps, [{ action: "press", text: "primary+a" }]);
+              await browser.after();
+              await browser.before(null, true);
+              return hooks.act(steps, local);
+            }
             assert.ok(apps);
             return apps.act(steps, local, hooks.act);
           },
@@ -111,7 +130,7 @@ async function verify() {
   assert.equal(process.platform, "darwin");
   assert.equal(systemPreferences.getMediaAccessStatus("screen"), "granted");
   const displays = screen.getAllDisplays();
-  assert.ok(displays.length >= 2, "Connect a second display");
+  if (!titles) assert.ok(displays.length >= 2, "Connect a second display");
   const windowFor = (file) =>
     BrowserWindow.getAllWindows().find((w) =>
       w.webContents.getURL().endsWith(file + ".html"),
@@ -120,23 +139,25 @@ async function verify() {
   const bar = windowFor("bar"),
     overlay = windowFor("overlay");
   const run = (code) => bar.webContents.executeJavaScript(code);
-  const marks = displays.map(({ bounds: { x, y, width, height } }, index) => {
-    const color = index % 2 ? "#16df41" : "#d419ef";
-    const mark = new BrowserWindow({
-      width: 160,
-      height: 160,
-      x: Math.floor(x + width / 2) - 80,
-      y: Math.floor(y + height / 2) - 80,
-      frame: false,
-      backgroundColor: color,
-      focusable: false,
-      alwaysOnTop: true,
-      show: false,
-    });
-    mark.setIgnoreMouseEvents(true);
-    mark.showInactive();
-    return mark;
-  });
+  const marks = titles
+    ? []
+    : displays.map(({ bounds: { x, y, width, height } }, index) => {
+        const color = index % 2 ? "#16df41" : "#d419ef";
+        const mark = new BrowserWindow({
+          width: 160,
+          height: 160,
+          x: Math.floor(x + width / 2) - 80,
+          y: Math.floor(y + height / 2) - 80,
+          frame: false,
+          backgroundColor: color,
+          focusable: false,
+          alwaysOnTop: true,
+          show: false,
+        });
+        mark.setIgnoreMouseEvents(true);
+        mark.showInactive();
+        return mark;
+      });
   try {
     if (withVoice) {
       await voiceCheck(bar, run, displays);
@@ -173,6 +194,7 @@ async function verify() {
     for (const w of marks) w.destroy();
     await run("reset()");
     await apps?.close();
+    await browser?.close();
   }
 }
 async function checkMarker(green) {
@@ -227,7 +249,9 @@ function syntheticMic() {
 async function voiceCheck(bar, run, displays) {
   const { chooseDisplay } = require("../app/mac-displays");
   const primary = screen.getPrimaryDisplay();
-  const other = chooseDisplay(displays, primary.id, primary.id, 2).display;
+  const other = titles
+    ? null
+    : chooseDisplay(displays, primary.id, primary.id, 2).display;
   const current = () => screen.getDisplayMatching(bar.getBounds()).id;
   const check = async (d) => {
     assert.equal(current(), d.id);
@@ -256,13 +280,20 @@ async function voiceCheck(bar, run, displays) {
   await until(() => run("!!prefs?.onboarded && !voice"));
   assert.equal(current(), primary.id);
   await run("(" + syntheticMic.toString() + ")()");
+  if (titles)
+    browser = await require("./voice-browser").browserFixture(
+      false,
+      true,
+      false,
+      true,
+    );
   if (withApps) apps = await require("./display-apps").displayApps(other);
   await run("beginVoice()");
   assert.ok(await run("!!voice && !!display && !!stream"));
   await run(
     "window.micRef=stream; window.contextRef=context; window.oldDisplay=display; true",
   );
-  await check(primary);
+  if (!titles) await check(primary);
   console.log("Ready on primary display");
   const frame = () => run('media("frame")');
   const ask = async (text, question = false) => {
@@ -273,15 +304,46 @@ async function voiceCheck(bar, run, displays) {
         if (failed || attempts) throw Error("Unexpected speech route");
         return completed === before + 1;
       },
-      question ? 500 : combined ? 300 : 120,
+      question ? 500 : combined || titles ? 300 : 120,
     );
     await wait(350);
     assert.ok(
       await run("voice && !busy && stream===micRef && context===contextRef"),
     );
-    if (question) return answer;
+    if (question || titles) return answer;
     await apps.verify(await frame());
   };
+  if (titles) {
+    const select = async (title, more = "") => {
+      expectedTitle = title;
+      return ask("切换到标题包含" + title + "的窗口" + more + "。");
+    };
+    await browser.before();
+    await browser.checkCapture(await frame());
+    report("duplicate-title");
+    assert.match(await select("城市计划"), /多个窗口/);
+    await browser.before();
+    report("title-and-select");
+    allowSelection = true;
+    await select("城市计划杭州", "然后全选当前文档内容");
+    assert.equal(allowSelection, false);
+    await browser.checkSelection();
+    await browser.checkCapture(await frame());
+    report("title-return");
+    assert.match(await select("城市计划北京"), /已切到指定窗口/);
+    await browser.after(true);
+    await browser.checkCapture(await frame());
+    await play("停止。");
+    await until(() => run("!voice && !display && !context && !stream"));
+    assert.ok(
+      await run(
+        "!micRef.active && !oldDisplay.active && contextRef.state==='closed'",
+      ),
+    );
+    assert.equal(attempts, 0);
+    report("verified-titles-and-stop");
+    return;
+  }
   const question = (n, prefix = "") =>
     questions?.ask(n, (text) => ask(prefix + text, true));
   if (apps) {

@@ -14,8 +14,10 @@ async function browserFixture(
   tabs = false,
   windows = false,
   accessible = false,
+  titled = false,
 ) {
-  const second = windows ? "Window 2" : "Tab 2";
+  const firstTitle = titled ? "城市计划北京" : "Chrome";
+  const second = titled ? "城市计划杭州" : windows ? "Window 2" : "Tab 2";
   assert.ok(trusted());
   const { chromium } = require(
     process.env.SKYDIVEKIT_TEST_PLAYWRIGHT || "playwright",
@@ -62,7 +64,9 @@ async function browserFixture(
     const context = await browser.newContext({ viewport: null });
     const page = await context.newPage();
     await page.setContent(
-      "<title>SkydiveKit · Chrome</title><style>body{margin:0;background:#173857;color:white;font:38px system-ui}section{height:100vh;display:grid;place-items:center}section+section{background:#205840;align-items:start;padding-top:35px;box-sizing:border-box}</style><section>第一页 · 山茶</section><section>第二页 · 海棠</section>",
+      "<title>SkydiveKit · " +
+        firstTitle +
+        "</title><style>body{margin:0;background:#173857;color:white;font:38px system-ui}section{height:100vh;display:grid;place-items:center}section+section{background:#205840;align-items:start;padding-top:35px;box-sizing:border-box}</style><section>第一页 · 山茶</section><section>第二页 · 海棠</section>",
     );
     let other,
       active = page;
@@ -190,8 +194,16 @@ async function browserFixture(
         await (reverse ? page : other).bringToFront();
         await this.after(reverse);
       },
+      async checkSelection() {
+        assert.ok(titled && active === other);
+        assert.equal(
+          await active.evaluate(() => getSelection().toString().trim()),
+          "第二个窗口 · 城市 · 杭州",
+        );
+        assert.equal(await page.evaluate(() => getSelection().toString()), "");
+      },
       async checkCapture(url) {
-        assert.ok(fixtureActive(owner, active === page ? "Chrome" : second));
+        assert.ok(fixtureActive(owner, active === page ? firstTitle : second));
         assert.ok(
           await this.matchesCapture(url, active === page),
           "Test window absent from native capture",
@@ -227,7 +239,7 @@ async function browserFixture(
         assert.equal(active.url(), "about:blank");
         assert.equal(
           await active.title(),
-          active === page ? "SkydiveKit · Chrome" : "SkydiveKit · " + second,
+          "SkydiveKit · " + (active === page ? firstTitle : second),
         );
         const data = (
           await active.screenshot({ type: "png", scale: "css" })
@@ -239,7 +251,7 @@ async function browserFixture(
           assert.equal(browser.contexts().flatMap((c) => c.pages()).length, 2);
           assert.equal(active, reverse ? other : page);
           assert.ok(
-            fixtureActive(owner, reverse ? second : "Chrome"),
+            fixtureActive(owner, reverse ? second : firstTitle),
             "Wrong test window before shortcut",
           );
         }
@@ -260,7 +272,7 @@ async function browserFixture(
       },
       async after(reverse = false) {
         if (tabs || windows) {
-          const target = reverse ? "Chrome" : second;
+          const target = reverse ? firstTitle : second;
           for (let n = 0; n < 40 && !fixtureActive(owner, target); n++)
             await wait(50);
           assert.ok(fixtureActive(owner, target), target + " is not active");
