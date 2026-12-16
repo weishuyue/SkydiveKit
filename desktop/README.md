@@ -21,9 +21,13 @@ npm run smoke
 
 安装依赖后在本目录运行 `node scripts/install-dsh.js`。脚本将运行时独立复制到 `~/.dsh/local-plugins/`，更新 `skydivekit-desktop` 符号链接，保留旧版本。使用 `dsh plugin --profile desktop add ../plugins/dsh-skydivekit` 安装插件。看不到入口时保存工作并重启 DSH。
 
-在 DSH 右侧栏打开 **SkydiveKit → 打开桌面语音**。也可以在会话输入 `/skydive 桌面 启动`、`/skydive 桌面 状态` 或 `/skydive 桌面 停止`。启动时不自动监听。默认直接使用独立的 DeepSeek 密钥。勾选「使用 DSH 的 DeepSeek 配置」后，DSH 代为调用 DeepSeek Flash，浮动栏无需密钥。此模式把每次发送的截图写入 DSH 本机附件库，结束会话不会自动删除。两种模式都可能计费，切换前请退出浮动栏。检查连接设置、麦克风、屏幕录制和辅助功能权限，再点击麦克风。说“向下滚动”测试本地操作。Esc 可中断当前任务，点击 **退出浮动栏** 会关闭由该 DSH 实例启动的进程。
+在 Mac 上打开 **DSH 右侧栏 → SkydiveKit → 启动**。启动会使用麦克风和屏幕，自动连接 DSH 的 DeepSeek Flash。看到“正在聆听”后可以直接说“向下滚动”。语音在本机转写，复杂指令会将文字和画面发给 DeepSeek，可能计费。提交的截图保留在 DSH 本机附件库，停止不会自动删除。说“停止”、按 Esc 或点侧栏的 **停止** 即可结束。需要授权时，按提示在系统设置中开启辅助功能、屏幕录制和麦克风。
 
-### 本地流式普通话识别
+如果看到旧界面或提示“请用 /skydive 定位”，请保存工作，用 ⌘Q 完全退出 DSH，再重新打开。仅关闭侧栏可能继续使用旧后台。命令 `/skydive 桌面 启动` 仍可单独打开浮动栏，手动配置密钥和麦克风。`/skydive 桌面 状态` 和 `/skydive 桌面 停止` 可查询或关闭桌面进程。
+
+#在项目根目录运行 `node tests/dsh-smoke.mjs --packed --ui --desktop` 检查单按钮页面和两次启动、停止。这项检查会短暂使用真实麦克风和屏幕。增加 `--spoken-stop` 后改用合成麦克风和测试画面，检查说“停止”后恢复为“启动”。两项测试都使用隔离 DSH 配置。macOS 会分别检查启动测试的宿主和 DeepSeek Harness 的权限，仍需在桌面应用中验证一次。
+
+## 本地流式普通话识别
 
 在 Mac 上用 Python 3.11 或 3.12 运行以下命令。只需安装一次。脚本下载并校验约 128 MiB 的 [X-ASR 中英双语模型](https://k2-fsa.github.io/sherpa/onnx/x-asr/index.html)，在 `~/.dsh/local-plugins/skydivekit-asr-v1` 安装单独的 Python 环境和模型。已有相同文件时可以用 `--archive 文件路径` 指定本机模型压缩包。启动浮动栏不会自动下载。
 
