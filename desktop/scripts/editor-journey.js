@@ -6,13 +6,20 @@ const { Guard } = require("../app/controls/guard");
 const { openEditor } = require("./editor-fixture");
 
 const documentText = "文档城市 · 青岛";
-const steps = [
+const initialSteps = [
   { action: "press", text: "primary+2" },
   { action: "open", text: "textedit" },
   { action: "press", text: "primary+a" },
 ];
 
-async function editorJourney(nativeScreen = false) {
+async function editorJourney(nativeScreen = false, roundTrip = false) {
+  const steps = roundTrip
+    ? [
+        ...initialSteps,
+        { action: "return_window" },
+        { action: "press", text: "primary+1" },
+      ]
+    : initialSteps;
   const editor = await openEditor(documentText, true);
   let index = 0,
     display;
@@ -28,12 +35,24 @@ async function editorJourney(nativeScreen = false) {
     }
   }
   return {
-    prompt:
-      "请先用快捷键切换到浏览器的第二个标签页记住城市名，再打开文本编辑应用，用快捷键全选文档内容，最后依次告诉我两个城市名。每次只执行一步。",
+    prompt: roundTrip
+      ? "请切换到第二个标签页记住城市名，再打开文本编辑全选文档并记住城市名，然后切回原来的窗口，切换到第一个标签页，最后依次告诉我两个城市名和第一页的花名。"
+      : "请先用快捷键切换到浏览器的第二个标签页记住城市名，再打开文本编辑应用，用快捷键全选文档内容，最后依次告诉我两个城市名。每次只执行一步。",
     async checkCapture(url, browser) {
       assert.ok(display);
-      if (index < 2) await browser.checkCapture(url);
+      if (index < 2 || index >= 4) await browser.checkCapture(url);
       else await display.check(url, index === 3);
+    },
+    async restore(execute, browser, paintBrowser) {
+      assert.ok(roundTrip && index === 3);
+      await editor.verify(documentText, "selected");
+      assert.ok(editor.matches());
+      const result = await execute();
+      assert.ok(result?.verify, "Missing original window");
+      await browser.before(null, true);
+      await paintBrowser();
+      index++;
+      return result;
     },
     async act(actions, local, execute, browser, paintBrowser, run) {
       assert.ok(!local && index < steps.length);
@@ -55,7 +74,7 @@ async function editorJourney(nativeScreen = false) {
         steps[index].text,
         "Unexpected editor shortcut",
       );
-      if (index < 2) await browser.before(null, index === 1);
+      if (index < 2 || index === 4) await browser.before(null, index !== 0);
       else await editor.verify(documentText, "unselected");
       if (display) {
         // No Guard hook or extra wait before production captures the next frame.
@@ -65,7 +84,7 @@ async function editorJourney(nativeScreen = false) {
           /screen changed/i,
           "No visible change after editor action",
         );
-        if (index === 0) await browser.after();
+        if (index === 0 || index === 4) await browser.after(index === 4);
         else {
           await browser.verifyBackground();
           await editor.verify(
@@ -80,8 +99,8 @@ async function editorJourney(nativeScreen = false) {
       // Let the production post-action check see the new frame, too.
       const after = Guard.prototype.after;
       Guard.prototype.after = async function (...args) {
-        if (index === 0) {
-          await browser.after();
+        if (index === 0 || index === 4) {
+          await browser.after(index === 4);
           await paintBrowser();
         } else {
           if (index === 1) await wait(175);
@@ -107,7 +126,7 @@ async function editorJourney(nativeScreen = false) {
           await wait(260);
         }
         const feedback = await after.apply(this, args);
-        if (index > 0) {
+        if (index === 1 || index === 2) {
           const img = require("electron").nativeImage.createFromDataURL(
             this.observation.frame,
           );
@@ -135,9 +154,16 @@ async function editorJourney(nativeScreen = false) {
     replay() {
       return steps[index];
     },
-    async verify(answer) {
-      assert.equal(index, steps.length, "Task ended before all three actions");
-      await editor.verify(documentText, "selected");
+    async verify(answer, browser) {
+      assert.equal(index, steps.length, "Task ended before all actions");
+      if (roundTrip) {
+        await browser.before();
+        assert.match(
+          answer,
+          /(?:青岛|青島|Qingdao)[\s\S]*?(?:山茶|camellia)/iu,
+          "First tab flower missing",
+        );
+      } else await editor.verify(documentText, "selected");
       assert.ok(editor.matches(), "Editor file changed");
       assert.ok(/苏州|蘇州|Suzhou/iu.test(answer), "Browser city missing");
       assert.ok(/青岛|青島|Qingdao/iu.test(answer), "Editor city missing");

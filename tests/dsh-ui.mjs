@@ -113,7 +113,7 @@ export async function exercisePanel(url, live, fixture) {
           assert.match(await state.innerText(), /已连接 DSH/);
           let result, progress;
           const questions = process.argv.includes('--display-questions') || (process.argv.includes('--titles') && process.argv.includes('--live'));
-          for (let i = 0; i < (questions ? 530 : 300) && !result; i++) {
+          for (let i = 0; i < (questions || process.argv.includes('--round-trip') ? 530 : 300) && !result; i++) {
             if (questions || process.argv.includes('--titles') || process.argv.includes('--cross-app') || process.argv.includes('--changes') || process.argv.includes('--visual-point')) {
               const step = await readFile(fixture.result.replace(/result$/, 'progress'), 'utf8').catch(() => '');
               if (step && step !== progress && /^[a-z0-9 -]{1,50}$/iu.test(step)) console.log(progress = step);
@@ -136,6 +136,7 @@ export async function exercisePanel(url, live, fixture) {
             : process.argv.includes('--changes') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + (process.argv.includes('--transient') ? ' detected a transient orange circle between identical blue frames.' : ' compared blue and orange frames across one spoken request.')
             : process.argv.includes('--moved-point') ? 'DSH replay discarded the prior location after the Chrome button moved.'
             : process.argv.includes('--visual-point') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' pointed inside the Chrome mute button without clicking, then stopped by voice.'
+            : process.argv.includes('--round-trip') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DeepSeek') + ' verified a five-action Chrome to TextEdit round trip, selection, original window, first tab and ordered answer.'
             : process.argv.includes('--native-screen') && process.argv.includes('--editor') ? 'DSH replay verified both Chrome tabs and the TextEdit line before and after selection on the Mac display, offline.'
             : process.argv.includes('--native-screen') ? 'DSH replay verified both Chrome windows on the Mac display without uploading screenshots.'
             : process.argv.includes('--windows') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' switched between two Chrome windows, read the second page, opened Calculator and stopped.'

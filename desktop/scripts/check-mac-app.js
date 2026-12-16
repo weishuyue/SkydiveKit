@@ -73,6 +73,8 @@ const cross = process.argv.includes("--cross-app");
 const tabs = process.argv.includes("--tabs");
 const withEditor = process.argv.includes("--editor");
 if (withEditor) assert.ok(tabs && cross && live && !changes);
+const roundTrip = process.argv.includes("--round-trip");
+if (roundTrip) assert.ok(withEditor);
 let journey;
 const windows = process.argv.includes("--windows");
 const nativeScreen = process.argv.includes("--native-screen");
@@ -103,7 +105,9 @@ function progress(event) {
   else console.log(marker);
 }
 const expectedCalls = withEditor
-  ? 4
+  ? roundTrip
+    ? 6
+    : 4
   : visualPoint || recentWindows
     ? 1
     : changes
@@ -134,6 +138,9 @@ function failureClass(message) {
     "Browser city missing",
     "Editor city missing",
     "Wrong city order",
+    "First tab flower missing",
+    "Missing original window",
+    "Editor observation missing",
     "Task ended before",
     "Editor file changed",
     "Unexpected editor batch",
@@ -242,6 +249,11 @@ provider.DeepSeek = class extends DeepSeek {
         endVoice() {
           stops++;
           callbacks.endVoice();
+        },
+        async returnWindow() {
+          assert.ok(roundTrip && journey);
+          progress("return-to-origin");
+          return journey.restore(callbacks.returnWindow, browser, paintBrowser);
         },
         async act(steps, local) {
           attempted++;
@@ -378,6 +390,25 @@ provider.DeepSeek = class extends DeepSeek {
             1,
             "Missing single step limit",
           );
+        if (roundTrip) {
+          assert.ok(
+            body.tools[0].function.parameters.properties.steps.items.properties.action.enum.includes(
+              "return_window",
+            ),
+            "Missing original window action",
+          );
+          if (calls > 4)
+            assert.ok(
+              body.messages.some((m) =>
+                m.tool_calls?.some((call) =>
+                  /青岛|青島|Qingdao/iu.test(
+                    JSON.parse(call.function.arguments).observed ?? "",
+                  ),
+                ),
+              ),
+              "Editor observation missing",
+            );
+        }
         if (journey && calls > 2) {
           const carried = body.messages.some(
             (m) =>
@@ -550,7 +581,9 @@ provider.DeepSeek = class extends DeepSeek {
                             arguments: JSON.stringify({
                               ...(journey && calls === 2
                                 ? { observed: "苏州" }
-                                : {}),
+                                : roundTrip && calls === 4
+                                  ? { observed: "青岛" }
+                                  : {}),
                               steps: [step],
                             }),
                           },
@@ -562,7 +595,9 @@ provider.DeepSeek = class extends DeepSeek {
                     message: {
                       role: "assistant",
                       content: journey
-                        ? "苏州，青岛"
+                        ? roundTrip
+                          ? "苏州，青岛，山茶"
+                          : "苏州，青岛"
                         : changes
                           ? transient
                             ? "蓝色，橙色，蓝色"
@@ -674,7 +709,9 @@ async function runCheck() {
     await play(phrase);
     return Promise.race([
       finished.promise,
-      wait(withEditor ? 42000 : 22000, null, { ref: false }).then(() => {
+      wait(roundTrip ? 70000 : withEditor ? 42000 : 22000, null, {
+        ref: false,
+      }).then(() => {
         throw Error("No completion");
       }),
     ]);
@@ -797,13 +834,16 @@ async function runCheck() {
   }
   if (withEditor) {
     stage = "editor";
-    journey = await require("./editor-journey").editorJourney(nativeScreen);
+    journey = await require("./editor-journey").editorJourney(
+      nativeScreen,
+      roundTrip,
+    );
     browser = await require("./voice-browser").browserFixture(true);
     await paintBrowser();
     const answer = await ask(journey.prompt);
-    await journey.verify(answer);
+    await journey.verify(answer, browser);
     assert.equal(calls, expectedCalls);
-    assert.equal(attempted, 3);
+    assert.equal(attempted, roundTrip ? 4 : 3);
     progress("cities-and-selection-verified");
     await play("停止。");
     await until(() => run("!voice && !stream && !context && !display"));
