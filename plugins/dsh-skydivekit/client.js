@@ -2429,7 +2429,21 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     return h(Launcher, { key: sessionKey, submit, interrupt, web, desktop });
   }
 
-  function apply(ctx) {
+  const voiceMethods = { 界面: 'panel', 状态: 'status', 一键启动: 'start', 停止: 'stop' };
+  async function apply(ctx) {
+    const namespace = 'skydiveVoice';
+    const unmount = await ctx.remote.$mount({
+      package: 'dsh-skydivekit',
+      descriptors: Object.values(voiceMethods).map(method => ({
+        id: 'dsh-skydivekit#' + namespace + '/' + method, service: namespace, namespace, method,
+        invocation: { kind: 'direct' }, parameters: [], result: { mode: 'src-json' },
+      })),
+    });
+    ctx.inject(['remote.skydiveVoice', 'remote.commands', 'remote', 'sidebarRightTabs', 'slots'], registerPanel);
+    return unmount;
+  }
+
+  function registerPanel(ctx) {
     ctx.effect(() => ctx.sidebarRightTabs.register({
       id, kind: 'skydivekit', title: () => 'SkydiveKit',
       guide: [{ id: 'locate', order: 32, icon: Icon, title: () => 'SkydiveKit',
@@ -2440,6 +2454,11 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       name, key: id, inject: sessionId => ({
         sessionKey: sessionId,
         async desktop(action) {
+          if (Object.hasOwn(voiceMethods, action)) {
+            const reply = await ctx.remote.skydiveVoice[voiceMethods[action]]();
+            if (!reply.ok || typeof reply.value?.text !== 'string') throw Error('DSH voice unavailable');
+            return reply.value;
+          }
           const response = await ctx.remote.commands.execute(sessionId, '/skydive 桌面 ' + action, []);
           if (!response.ok || !response.value?.result) throw Error('DSH command unavailable');
           return response.value.result;

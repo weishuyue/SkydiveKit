@@ -195,3 +195,27 @@ test('reject malformed answers, injected actions, control characters and incompl
     assert.equal(calls.length, 1);
   }
 });
+
+test('sidebar exposes only fixed voice controls outside the conversation', async () => {
+  let voice, manifest;
+  apply({
+    commands: { register() {} }, effect() {},
+    inject(names, setup) {
+      assert.deepEqual(names, ['typert']);
+      setup({
+        provide(name, service) {
+          assert.equal(name, 'skydiveVoice');
+          voice = service;
+        },
+        typert: { register(data) { manifest = data; } },
+      });
+    },
+  });
+  assert.deepEqual(manifest.invocations.map(x => x.method), ['panel', 'status', 'start', 'stop']);
+  for (const item of manifest.invocations) {
+    assert.equal(item.namespace, 'skydiveVoice');
+    assert.deepEqual(item.parameters, []);
+    assert.equal(voice[item.method].length, 0);
+  }
+  assert.equal((await voice.status('一键启动')).kind, 'success');
+});

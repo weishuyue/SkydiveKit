@@ -46,6 +46,12 @@ export async function exercisePanel(url, live, fixture) {
   try {
     const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1400, height: 920 } });
     const page = await context.newPage();
+    const assertQuiet = async () => {
+      // The isolated profile starts empty. After stop, any listening row
+      // left in the conversation would be a persisted launcher command.
+      assert.equal(await page.getByText('正在聆听', { exact: true }).count(), 0);
+      assert.equal(await page.getByText('skydive', { exact: true }).count(), 0);
+    };
     page.setDefaultTimeout(8000);
     const watch = process.argv.includes('--watch');
     const imagePath = watch ? 'ocr.png' : 'dense/24.png';
@@ -141,6 +147,7 @@ export async function exercisePanel(url, live, fixture) {
               assert.equal(await readFile(fixture.result, 'utf8'), 'blue interrupted green stopped');
               console.log((process.argv.includes('--keychain') ? 'Keychain DeepSeek' : live ? 'Live DeepSeek' : 'Offline replay') + ' confirmed first answer, interruption, updated screen, previous answer recall and spoken stop.');
               assert.equal(await pane.getAttribute('data-phase'), 'idle');
+              await assertQuiet();
               return;
             }
             assert.equal(await readFile(fixture.result, 'utf8'), launchApp ? 'calculator stopped' : 'stopped');
@@ -154,6 +161,7 @@ export async function exercisePanel(url, live, fixture) {
         await launch.waitFor();
         assert.equal(await pane.getAttribute('data-phase'), 'idle');
       }
+      await assertQuiet();
       return;
     }
     const panel = page.getByRole('region', { name: 'SkydiveKit 窗口定位' });

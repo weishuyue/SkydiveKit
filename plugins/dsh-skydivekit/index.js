@@ -83,9 +83,33 @@ export async function handle(llm, { rawInput, attachments, signal }) {
   }
 }
 
+// Sidebar operations are not chat commands. Use the authenticated DSH gateway,
+// with a fixed set of no-argument methods and no general command execution.
+function registerVoice(ctx, desktop) {
+  const namespace = 'skydiveVoice';
+  const service = {
+    panel: () => process.env.SKYDIVEKIT_LAB === '1'
+      ? { kind: 'success', text: '实验室' } : desktop.execute('界面'),
+    status: () => desktop.execute('状态'),
+    start: () => desktop.execute('一键启动'),
+    stop: () => desktop.execute('停止'),
+  };
+  const invocations = Object.keys(service).map(method => ({
+    id: 'dsh-skydivekit#' + namespace + '/' + method, service: namespace, namespace, method,
+    invocation: { kind: 'direct' }, parameters: [], result: { mode: 'src-json' },
+  }));
+  service.typertRemote = Object.freeze({ service, serviceKey: namespace, namespace });
+  ctx.provide(namespace, service);
+  ctx.typert.register({
+    package: 'dsh-skydivekit', face: 'host', schemas: [], invocations,
+    model: { services: [], events: [], objects: [] },
+  });
+}
+
 export function apply(ctx) {
   const web = process.env.SKYDIVEKIT_BROWSER === '1' ? createWebLab() : null;
   const desktop = createDesktop(undefined, ctx);
+  ctx.inject?.(['typert'], scope => registerVoice(scope, desktop));
   const harness = createHarness({ browser: !!web });
   ctx.effect(() => () => Promise.all([desktop.dispose(), web?.dispose(), harness.dispose()]));
   // The sidebar can cancel one in-flight request by its random handle.
