@@ -82,7 +82,11 @@ if (movedPoint) assert.ok(visualPoint && replay);
 if (visualPoint) assert.ok(live && !nativeScreen && !changes && !cross);
 if (nativeScreen) {
   assert.ok(
-    replay && windows && cross && !changes && !process.argv.includes("--live"),
+    replay &&
+      (windows || (withEditor && !beforeSpeech)) &&
+      cross &&
+      !changes &&
+      !process.argv.includes("--live"),
   );
   const offline = () => {
     throw Error("Native capture must stay offline");
@@ -138,6 +142,12 @@ function failureClass(message) {
     "Unexpected editor shortcut",
     "TextEdit verification failed",
     "Blank TextEdit capture",
+    "No visible change after editor action",
+    "TextEdit display differs",
+    "TextEdit display lacks selection",
+    "Test line outside",
+    "Test window absent",
+    "Blank TextEdit line",
     "Paused",
     "Invalid",
     "No completion",
@@ -473,7 +483,10 @@ provider.DeepSeek = class extends DeepSeek {
         const image = body.messages.at(-1).content.at(-1).image_url.url;
         if (nativeScreen) {
           assert.ok(replay);
-          if (stage === "windows") {
+          if (journey) {
+            await journey.checkCapture(image, browser);
+            progress("verified-desktop-" + calls);
+          } else if (stage === "windows") {
             await browser.checkCapture(image);
             progress("verified-screen-" + calls);
           }
@@ -784,7 +797,7 @@ async function runCheck() {
   }
   if (withEditor) {
     stage = "editor";
-    journey = await require("./editor-journey").editorJourney();
+    journey = await require("./editor-journey").editorJourney(nativeScreen);
     browser = await require("./voice-browser").browserFixture(true);
     await paintBrowser();
     const answer = await ask(journey.prompt);

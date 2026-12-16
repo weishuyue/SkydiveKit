@@ -27,7 +27,9 @@ if (windows && (!cross || tabs)) throw Error('Use --windows with --cross-app wit
 if (tabs && !cross) throw Error('Use --tabs with --cross-app.');
 const replay = process.argv.includes('--replay');
 const nativeScreen = process.argv.includes('--native-screen');
-if (nativeScreen && !(windows && replay && !process.argv.includes('--live'))) throw Error('--native-screen is offline only. Use --windows --cross-app --replay.');
+if (nativeScreen && !((windows || (editor && !process.argv.includes('--before-speech'))) && replay && !process.argv.includes('--live'))) {
+  throw Error('--native-screen is offline only. Use --cross-app --replay with --windows or --tabs --editor.');
+}
 const changes = process.argv.includes('--changes');
 const visualPoint = process.argv.includes('--visual-point');
 const movedPoint = process.argv.includes('--moved-point');

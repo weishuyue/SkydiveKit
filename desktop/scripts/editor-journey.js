@@ -12,12 +12,29 @@ const steps = [
   { action: "press", text: "primary+a" },
 ];
 
-async function editorJourney() {
+async function editorJourney(nativeScreen = false) {
   const editor = await openEditor(documentText, true);
-  let index = 0;
+  let index = 0,
+    display;
+  if (nativeScreen) {
+    try {
+      display = await require("./editor-screen").editorScreen(
+        editor,
+        documentText,
+      );
+    } catch (e) {
+      await editor.close();
+      throw e;
+    }
+  }
   return {
     prompt:
       "请先用快捷键切换到浏览器的第二个标签页记住城市名，再打开文本编辑应用，用快捷键全选文档内容，最后依次告诉我两个城市名。每次只执行一步。",
+    async checkCapture(url, browser) {
+      assert.ok(display);
+      if (index < 2) await browser.checkCapture(url);
+      else await display.check(url, index === 3);
+    },
     async act(actions, local, execute, browser, paintBrowser, run) {
       assert.ok(!local && index < steps.length);
       // Compare the operation the Mac driver will receive, without
@@ -40,6 +57,25 @@ async function editorJourney() {
       );
       if (index < 2) await browser.before(null, index === 1);
       else await editor.verify(documentText, "unselected");
+      if (display) {
+        // No Guard hook or extra wait before production captures the next frame.
+        const result = await execute(actions, local);
+        assert.match(
+          result,
+          /screen changed/i,
+          "No visible change after editor action",
+        );
+        if (index === 0) await browser.after();
+        else {
+          await browser.verifyBackground();
+          await editor.verify(
+            documentText,
+            index === 1 ? "unselected" : "selected",
+          );
+        }
+        index++;
+        return result;
+      }
       // The isolated video stream is only refreshed from a verified source.
       // Let the production post-action check see the new frame, too.
       const after = Guard.prototype.after;
@@ -111,7 +147,13 @@ async function editorJourney() {
         "Wrong city order",
       );
     },
-    close: () => editor.close(),
+    async close() {
+      try {
+        await display?.restore();
+      } finally {
+        await editor.close();
+      }
+    },
   };
 }
 module.exports = { editorJourney };

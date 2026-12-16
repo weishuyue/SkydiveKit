@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
-const { execFileSync, spawnSync } = require("node:child_process");
+const { execFile, execFileSync, spawnSync } = require("node:child_process");
+const run = require("node:util").promisify(execFile);
 const { mkdtempSync, readFileSync, writeFileSync, rmSync } = require("node:fs");
 const { join } = require("node:path");
 const { tmpdir } = require("node:os");
@@ -26,12 +27,16 @@ async function openEditor(before, rich = false) {
   async function verify(text, phase = "check", ...args) {
     let code;
     for (let attempt = 0; attempt < (pid ? 8 : 25); attempt++) {
-      const result = spawnSync(
+      // Keep the Electron event loop responsive during the independent AX check.
+      const result = await run(
         check,
         [doc, text, phase, String(pid), ...args.map(String)],
-        env,
-      );
-      code = result.status;
+        { ...env, timeout: 3000 },
+      ).catch((e) => {
+        if (!Number.isInteger(e.code)) throw e;
+        return { status: e.code };
+      });
+      code = result.status ?? 0;
       if (code === 0) {
         if (phase === "line") return JSON.parse(result.stdout.toString());
         const owner = Number(result.stdout.toString().trim());
@@ -83,7 +88,7 @@ async function openEditor(before, rich = false) {
         const id = await verify(before, "window");
         const file = join(folder, "editor.png");
         try {
-          execFileSync(
+          await run(
             "/usr/sbin/screencapture",
             ["-x", "-o", "-l" + id, file],
             env,

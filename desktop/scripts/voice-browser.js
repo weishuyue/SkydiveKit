@@ -198,7 +198,7 @@ async function browserFixture(
         );
       },
       async matchesCapture(url, first) {
-        assert.ok(windows);
+        assert.ok(windows || tabs);
         const { nativeImage } = require("electron");
         const rect = await area(first ? page : other);
         const image = nativeImage.createFromDataURL(url);
