@@ -1,6 +1,6 @@
 # Mac 桌面语音验收记录
 
-2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.37.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
+2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.38.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
 
 本轮以 [OpenSky 桌面版](https://github.com/saadkamal/opensky/tree/a838a07d1c24d1f1a445f79e7a1f7fa44fb6ddb8) 和 [Skydive 公开介绍](https://openai.com/index/meet-skydive/) 为对照。运行步骤见[桌面说明](../desktop/README.md)。实际控制操作限定在本次创建的窗口和系统计算器。语音来自 macOS 合成的普通话音频。
 
@@ -45,6 +45,7 @@
 | 五轮模型请求 | 0.23 打包验收通过 | DeepSeek 指示 Chrome 滚动，从真实测试页新画面回答“海棠”，打开计算器、复查、回答追问。说“停止”撤回提议，退出临时应用。之前的测试曾被暂停、返回不支持的动作或在关闭浏览器时超时 |
 | 单句跨应用读取与全选 | 真实 DeepSeek 通过 | DSH 侧栏播放合成普通话，四次请求，三次系统操作。Chrome 切到第二个标签页，读取“苏州”，打开已经加载临时文档的系统“文本编辑”，全选后读到“青岛”。核验回答顺序、macOS 选区、文件内容未变和语音停止。使用独立 Chrome 测试页和按进程、窗口及文档 URL 核验的 TextEdit 窗口截图，未上传整张桌面。未测试用户批准写入 |
 | Chrome 与“文本编辑”的真实整屏反馈 | 独立桌面与 DSH 打包插件离线回放通过 | 采集主屏验证两个标签页、文档文字、全选高亮共四帧。另用同一版运行时和隔离测试画面再次走通真实 DeepSeek 四次请求。两项独立验收，未向模型发送整屏图 |
+| 单句跨应用往返五步操作 | 0.38 独立桌面、DSH 整屏回放与真实 DeepSeek 通过 | 合成普通话触发六轮请求。真实 Chrome 切换标签页读到苏州，打开文本编辑并全选，读到青岛，再返回起始浏览器窗口，切到第一个标签页，依次答出苏州、青岛、山茶。核对前台窗口、选区、文档内容和答案顺序，最后通过语音停止。首次整屏回放发现系统窗口管理器在场景切换时仍遮住目标，增加窗口中心归属检查后通过。此用例不涉及写入或提交。 |
 | 跨应用长任务 | 尚未全面验收 | 需要在真实应用中逐项检查批准后的结果、窗口切换和用户接管 |
 
 ## 本机语音对比
@@ -91,6 +92,8 @@ node tests/dsh-smoke.mjs --packed --ui --desktop --display-questions --live --co
 node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --tabs --editor
 node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --tabs --editor --native-screen
 node tests/dsh-smoke.mjs --packed --ui --desktop --live --cross-app --tabs --editor
+node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --tabs --editor --round-trip --native-screen
+node tests/dsh-smoke.mjs --packed --ui --desktop --live --cross-app --tabs --editor --round-trip
 node tests/dsh-smoke.mjs --packed --ui --desktop --live --cross-app --windows
 node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --windows
 node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --windows --native-screen
@@ -116,6 +119,8 @@ node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --windows 
 加上 `--native-screen` 后用真实主屏采集，禁用外部模型请求，不注入反馈画面。测试将临时文档移到主屏，结束时恢复原位置。前两帧采样验证标签页背景。后两帧用系统辅助功能查询文字范围，按 12 列比较整屏图与独立文档窗口截图的平均颜色，另验选区和文件内容。此检查验证了同屏操作，未验证跨显示器切换。模型输出为固定回放，没有用整屏图调用真实 DeepSeek。
 
 早期测试曾在切换标签页后拿到不匹配的画面。Mac 的 DeepSeek 模型操作切应用、切标签页、切窗口或全选后，增加一次间隔 120 毫秒的复查。另一次测试在全选前暂停。复现发现更换窗口时，旧控件搜索结果可能为布尔值，读取控件标识时报错，导致窗口快照被丢弃。现为新窗口分配新标识，旧窗口的动作仍会被拒绝。
+
+加 `--round-trip` 会执行五个动作，先切到临时 Chrome 的第二个标签页，再打开“文本编辑”并全选测试文档，随后通过 macOS 辅助功能返回同一个浏览器窗口，切到第一个标签页。检查之前读到的两个城市名是否仍在各轮工具记录中，并检查答案顺序和第一页花名。线上测试仅提交独立标签页或核验过的临时文档画面。真实整屏回放禁用外部请求。
 
 ## 回归测试退出
 
