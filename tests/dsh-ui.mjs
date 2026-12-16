@@ -128,6 +128,7 @@ export async function exercisePanel(url, live, fixture) {
             : process.argv.includes('--visual-point') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' pointed inside the Chrome mute button without clicking, then stopped by voice.'
             : process.argv.includes('--native-screen') ? 'DSH replay verified both Chrome windows on the Mac display without uploading screenshots.'
             : process.argv.includes('--windows') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' switched between two Chrome windows, read the second page, opened Calculator and stopped.'
+            : process.argv.includes('--editor') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' read Chrome tab two, switched to TextEdit, selected the document and reported both cities in one voice turn.'
             : process.argv.includes('--tabs') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' switched Chrome tabs by shortcut, checked the second tab, opened Calculator and stopped.'
             : process.argv.includes('--replay') ? 'DSH replay passed with local speech, real Chrome and Calculator, and scripted model responses.'
             : process.argv.includes('--cross-app') ? 'DSH voice scrolled Chrome, launched Calculator, answered a follow-up and stopped.'

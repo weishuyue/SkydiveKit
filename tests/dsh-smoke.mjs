@@ -21,6 +21,8 @@ const scenarios = ['--desktop', '--mac', '--control', '--public', '--explore', '
 const cross = process.argv.includes('--cross-app');
 const tabs = process.argv.includes('--tabs');
 const windows = process.argv.includes('--windows');
+const editor = process.argv.includes('--editor');
+if (editor && !tabs) throw Error('Use --editor with --cross-app --tabs.');
 if (windows && (!cross || tabs)) throw Error('Use --windows with --cross-app without --tabs.');
 if (tabs && !cross) throw Error('Use --tabs with --cross-app.');
 const replay = process.argv.includes('--replay');
@@ -115,7 +117,7 @@ try {
     await symlink(join(root, 'desktop/node_modules'), join(dir, 'node_modules'));
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
     const entry = calculator || changes || visualPoint ? 'desktop/scripts/check-mac-app.js' : 'tests/dsh-desktop-live.cjs';
-    const flags = [...beforeSpeech ? ['--before-speech'] : [], ...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
+    const flags = [...editor ? ['--editor'] : [], ...beforeSpeech ? ['--before-speech'] : [], ...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
     const prepare = 'process.argv.push(...' + JSON.stringify(flags) + ');' + (cross || visualPoint ? 'Object.assign(process.env,' + JSON.stringify({
       SKYDIVEKIT_TEST_PLAYWRIGHT: createRequire(import.meta.url).resolve('playwright'),
       CHROME_PATH: process.env.CHROME_PATH,

@@ -71,6 +71,9 @@ const provider = require("../app/vercel");
 let finished = Promise.withResolvers();
 const cross = process.argv.includes("--cross-app");
 const tabs = process.argv.includes("--tabs");
+const withEditor = process.argv.includes("--editor");
+if (withEditor) assert.ok(tabs && cross && live && !changes);
+let journey;
 const windows = process.argv.includes("--windows");
 const nativeScreen = process.argv.includes("--native-screen");
 const visualPoint = process.argv.includes("--visual-point");
@@ -95,8 +98,9 @@ function progress(event) {
   if (managed) fs.writeFileSync(path.join(dir, "progress"), marker);
   else console.log(marker);
 }
-const expectedCalls =
-  visualPoint || recentWindows
+const expectedCalls = withEditor
+  ? 4
+  : visualPoint || recentWindows
     ? 1
     : changes
       ? delayed
@@ -123,6 +127,13 @@ function failureClass(message) {
     "DSH DeepSeek",
     "Unexpected capture source",
     "Arrow offset",
+    "Browser city missing",
+    "Editor city missing",
+    "Wrong city order",
+    "Task ended before",
+    "Editor file changed",
+    "TextEdit verification failed",
+    "Blank TextEdit capture",
     "Paused",
     "Invalid",
     "No completion",
@@ -220,6 +231,15 @@ provider.DeepSeek = class extends DeepSeek {
         },
         async act(steps, local) {
           attempted++;
+          if (journey)
+            return journey.act(
+              steps,
+              local,
+              callbacks.act,
+              browser,
+              paintBrowser,
+              run,
+            );
           if (visualPoint) {
             assert.equal(attempted, 1);
             assert.equal(steps.length, 1);
@@ -338,6 +358,16 @@ provider.DeepSeek = class extends DeepSeek {
         progress("request-" + calls);
         assert.equal(url, DeepSeek.endpoint);
         const body = JSON.parse(options.body);
+        if (journey && calls > 2) {
+          const carried = body.messages
+            .slice(0, -1)
+            .some(
+              (m) =>
+                m.role === "assistant" &&
+                /苏州|蘇州|Suzhou/iu.test(JSON.stringify(m)),
+            );
+          progress(carried ? "prior-city-in-context" : "prior-city-absent");
+        }
         const images = body.messages.flatMap((m) =>
           Array.isArray(m.content)
             ? m.content.filter((p) => p.type === "image_url")
@@ -459,21 +489,23 @@ provider.DeepSeek = class extends DeepSeek {
             await browser.moveMute();
             await paintBrowser();
           }
-          const step = center
-            ? {
-                action: "label",
-                x: Math.round((center.x * 1000) / center.rect.monitorWidth),
-                y: Math.round((center.y * 1000) / center.rect.monitorHeight),
-              }
-            : stage === "windows" && !scrolled
-              ? { action: "press", text: "cmd+backtick" }
-              : stage === "tabs" && !scrolled
-                ? { action: "press", text: "primary+2" }
-                : stage === "scroll" && !scrolled
-                  ? { action: "scroll", x: 420, y: 480, dy: 600 }
-                  : (old || stage === "launch") && !count
-                    ? { action: "open", text: "calculator" }
-                    : null;
+          const step = journey
+            ? journey.replay()
+            : center
+              ? {
+                  action: "label",
+                  x: Math.round((center.x * 1000) / center.rect.monitorWidth),
+                  y: Math.round((center.y * 1000) / center.rect.monitorHeight),
+                }
+              : stage === "windows" && !scrolled
+                ? { action: "press", text: "cmd+backtick" }
+                : stage === "tabs" && !scrolled
+                  ? { action: "press", text: "primary+2" }
+                  : stage === "scroll" && !scrolled
+                    ? { action: "scroll", x: 420, y: 480, dy: 600 }
+                    : (old || stage === "launch") && !count
+                      ? { action: "open", text: "calculator" }
+                      : null;
           return Response.json({
             choices: [
               step
@@ -494,17 +526,19 @@ provider.DeepSeek = class extends DeepSeek {
                   }
                 : {
                     message: {
-                      content: changes
-                        ? transient
-                          ? "蓝色，橙色，蓝色"
-                          : "蓝色变成橙色"
-                        : stage === "windows"
-                          ? "杭州"
-                          : stage === "tabs"
-                            ? "苏州"
-                            : stage === "scroll"
-                              ? "海棠"
-                              : "计算器",
+                      content: journey
+                        ? "苏州，青岛"
+                        : changes
+                          ? transient
+                            ? "蓝色，橙色，蓝色"
+                            : "蓝色变成橙色"
+                          : stage === "windows"
+                            ? "杭州"
+                            : stage === "tabs"
+                              ? "苏州"
+                              : stage === "scroll"
+                                ? "海棠"
+                                : "计算器",
                     },
                   },
             ],
@@ -526,7 +560,7 @@ async function runCheck() {
     );
   if (live && !managed && !replay)
     assert.ok(key, "Set DEEPSEEK_API_KEY for --live");
-  if (!changes && !visualPoint && !recentWindows)
+  if (!changes && !visualPoint && !recentWindows && !withEditor)
     assert.equal(calculator(), "", "Quit Calculator before testing.");
   assert.equal(systemPreferences.getMediaAccessStatus("microphone"), "granted");
   await until(
@@ -605,7 +639,7 @@ async function runCheck() {
     await play(phrase);
     return Promise.race([
       finished.promise,
-      wait(22000, null, { ref: false }).then(() => {
+      wait(withEditor ? 42000 : 22000, null, { ref: false }).then(() => {
         throw Error("No completion");
       }),
     ]);
@@ -721,6 +755,21 @@ async function runCheck() {
     await checkMute();
     assert.equal(calls, 1);
     assert.equal(attempted, 1);
+    await play("停止。");
+    await until(() => run("!voice && !stream && !context && !display"));
+    assert.equal(stops, 1);
+    return;
+  }
+  if (withEditor) {
+    stage = "editor";
+    journey = await require("./editor-journey").editorJourney();
+    browser = await require("./voice-browser").browserFixture(true);
+    await paintBrowser();
+    const answer = await ask(journey.prompt);
+    await journey.verify(answer);
+    assert.equal(calls, expectedCalls);
+    assert.equal(attempted, 3);
+    progress("cities-and-selection-verified");
     await play("停止。");
     await until(() => run("!voice && !stream && !context && !display"));
     assert.equal(stops, 1);
@@ -853,6 +902,8 @@ function setup(nativeScreen, beforeSpeech) {
   canvas.height = 480;
   const c = canvas.getContext("2d");
   window.drawPage = async (frame) => {
+    if (!(frame.width > 0 && frame.height > 0))
+      throw Error("Missing test window dimensions");
     const bytes = Uint8Array.from(atob(frame.data), (s) => s.charCodeAt(0));
     const image = await createImageBitmap(
       new Blob([bytes], { type: "image/png" }),
@@ -936,7 +987,11 @@ app
     try {
       closeCalculator();
     } finally {
-      await browser?.close();
+      try {
+        await browser?.close();
+      } finally {
+        await journey?.close();
+      }
     }
     progress("closed");
   })
