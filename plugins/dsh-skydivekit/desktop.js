@@ -10,7 +10,7 @@ const error = text => ({ kind: 'error', text });
 const idle = '桌面浮动栏已关闭。';
 const failed = '桌面浮动栏未就绪。请检查桌面运行时是否已安装，或退出单独打开的浮动栏。';
 
-function launch(managed) {
+function launch(managed, listen) {
   const dir = process.env.SKYDIVEKIT_DESKTOP_DIR || join(homedir(), '.dsh', 'local-plugins', 'skydivekit-desktop');
   if (!isAbsolute(dir) || JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name !== 'skydivekit-desktop') {
     throw Error('Invalid runtime');
@@ -24,6 +24,7 @@ function launch(managed) {
   if (managed) {
     delete env.DEEPSEEK_API_KEY;
     env.SKYDIVEKIT_DSH_MODEL = '1';
+    if (listen) env.SKYDIVEKIT_DSH_LISTEN = '1';
   }
   // No shell, working-directory lookup, network listener or renderer-supplied arguments.
   return spawn(executable, [dir], { cwd: dir, env, stdio: ['ignore', 'ignore', 'ignore', 'pipe'] });
@@ -46,19 +47,20 @@ export function createDesktop(start = launch, ctx) {
     if (disposed) return error('插件已关闭。');
     if (command === '停止') return stop();
     if (command === '状态') return ok(active?.stopping ? '正在停止…' : active?.status ?? idle);
-    const managed = command === '使用DSH并保存截图';
+    const listen = command === '一键启动';
+    const managed = listen || command === '使用DSH并保存截图';
     if (managed && !ctx?.attachments?.saveImages) return error('DSH 附件服务未就绪。');
     if (!managed && command !== '启动') return error('请使用 /skydive 桌面 启动、状态或停止。');
     if (active) {
       if (active.stopping) return error('正在停止，请稍后再试。');
-      if (active.managed !== managed) return error('请先退出浮动栏再切换连接。');
+      if (active.managed !== managed || active.listen !== listen) return error('请先退出浮动栏再切换连接。');
       if (active.ready) active.pipe.write('show\n');
       return active.opened.promise;
     }
     let child;
-    try { child = start(managed); } catch { return error(failed); }
+    try { child = start(managed, listen); } catch { return error(failed); }
     const pipe = child.stdio[3];
-    const run = active = { child, pipe, managed, model: managed ? modelPipe(ctx, pipe) : null, status: '正在启动…', opened: Promise.withResolvers(),
+    const run = active = { child, pipe, managed, listen, model: managed ? modelPipe(ctx, pipe) : null, status: '正在启动…', opened: Promise.withResolvers(),
       closed: Promise.withResolvers() };
     const finish = () => {
       clearTimeout(run.timer);
@@ -70,16 +72,39 @@ export function createDesktop(start = launch, ctx) {
     };
     child.once('close', finish);
     child.once('error', () => { if (!child.pid) finish(); });
-    run.timer = setTimeout(() => { if (active === run) void stop(); }, 12000);
+    function abort(text) {
+      if (active !== run) return;
+      run.opened.resolve(error(text));
+      void stop();
+    }
+    run.timer = setTimeout(() => abort(listen ? '语音启动超时，请检查本机语音模型、麦克风和屏幕录制权限后重试。' : failed), listen ? 30000 : 12000);
     pipe.on('error', () => { if (active === run) void stop(); });
     createInterface({ input: pipe }).on('line', line => {
       if (active !== run || run.stopping) return;
+      if (run.ready && listen) {
+        if (line === 'listening') {
+          clearTimeout(run.timer);
+          run.status = '正在聆听';
+          run.opened.resolve(ok(run.status));
+          return;
+        }
+        if (line === 'stopped') return abort('已停止。');
+        if (line === 'failed asr') return abort('本机语音识别未启动，请检查 X-ASR 或 Whisper 是否安装。');
+        if (line === 'failed mic') return abort('麦克风未启动，请检查系统输入设备和权限。');
+        if (line === 'failed screen') return abort('无法读取屏幕，请检查屏幕录制权限后重试。');
+      }
       if (run.ready) return run.model?.receive(line);
-      const state = /^ready ([01])([01])([01]) ([01])( dsh)?$/.exec(line);
+      const state = /^ready ([01])([01])([01]) ([01])( dsh)?( listen)?$/.exec(line);
       if (!state) return;
       if (!!state[5] !== managed) return void stop();
-      clearTimeout(run.timer);
       const missing = ['辅助功能', '屏幕录制', '麦克风'].filter((_, i) => state[i + 1] === '0');
+      if (listen) {
+        if (!state[6]) return abort('桌面运行时版本较旧，请更新 SkydiveKit 桌面运行时。');
+        if (missing.length) return abort('请在系统设置 → 隐私与安全性中允许 ' + missing.join('、') + '，再点启动。');
+        run.ready = true;
+        return;
+      }
+      clearTimeout(run.timer);
       run.status = '桌面浮动栏已打开。' + (missing.length ? '待授权 ' + missing.join('、') + '。' : '三项系统权限已就绪。') +
         (managed ? '已连接 DSH，发送的截图会保存在本机附件库。' : state[4] === '0' ? '请在浮动栏设置 DeepSeek API Key。' : 'DeepSeek 已配置。');
       run.ready = true;

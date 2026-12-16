@@ -521,6 +521,7 @@ function cancel() {
   }
 }
 function stop(message = "") {
+  if (voice) dsh.voiceState("stopped");
   shortcuts.reset();
   clearTimeout(idleTimer);
   clearTimeout(escapeTimer);
@@ -994,7 +995,14 @@ function connect() {
     ...(hosted() ? [dsh.post] : []),
   ));
 }
-ipcMain.handle("settings", settings);
+// A DSH click grants a single start for this launch, never a saved preference.
+let pendingStart = dsh.oneClick;
+ipcMain.handle("settings", async (event) => {
+  if (!pendingStart || event.sender !== bar.webContents) return settings();
+  pendingStart = false;
+  if (!(await dsh.ready)) return settings();
+  return { ...settings(), onboarded: true, startVoiceOnce: true };
+});
 ipcMain.handle("localModels", (_, id) => discover(id));
 ipcMain.handle("localSetup", () => localSetup());
 ipcMain.handle("localGuide", () =>
@@ -1055,12 +1063,23 @@ ipcMain.on("resize", (event, height, settings) => {
   if (Object.keys(next).some((key) => next[key] !== bounds[key]))
     bar.setBounds(next);
 });
-ipcMain.on("stop", () => stop());
+ipcMain.on("stop", (event, failure) => {
+  if (event.sender !== bar.webContents) return;
+  if (["asr", "mic", "screen"].includes(failure))
+    dsh.voiceState("failed " + failure);
+  stop();
+});
 ipcMain.on("hide", () => {
   stop();
   if (!bar.isDestroyed()) bar.hide();
 });
-ipcMain.on("audio", (_, bytes) => {
+let reportedListening = false;
+ipcMain.on("audio", (event, bytes) => {
+  if (event.sender !== bar.webContents) return;
+  if (dsh.oneClick && voice && !reportedListening && bytes?.byteLength) {
+    reportedListening = true;
+    dsh.voiceState("listening");
+  }
   if (voice && (!reviewing() || live instanceof DeepSeek)) live?.audio(bytes);
 });
 ipcMain.handle("voice", async (_, automatic = false) => {

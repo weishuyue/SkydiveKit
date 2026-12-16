@@ -21,7 +21,7 @@ function fixture() {
   });
   child.stdio = [null, null, null, pipe];
   let count = 0;
-  const desktop = createDesktop(() => { count++; return child; });
+  const desktop = createDesktop(() => { count++; return child; }, { attachments });
   return { desktop, child, commands, pipe, count: () => count };
 }
 
@@ -193,4 +193,41 @@ test('DSH preserves ordered intermediate and repeated frames only on read-only t
   const ctx = { attachments: { saveImages: assert.fail } };
   await assert.rejects(relay(ctx, { model: body.model, messages: [body.messages[0],
     { role: 'user', content: [large, large, large] }] }, signal), /Invalid/);
+});
+
+test('one click waits for capture and audio, shares one start and closes on spoken stop', async () => {
+  const { desktop, pipe, count, commands } = fixture();
+  const first = desktop.execute('一键启动');
+  const second = desktop.execute('一键启动');
+  pipe.push('ready 111 1 dsh listen\n');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match((await desktop.execute('状态')).text, /正在启动/);
+  pipe.push('listening\n');
+  assert.deepEqual(await first, { kind: 'success', text: '正在聆听' });
+  assert.deepEqual(await second, await first);
+  assert.deepEqual(await desktop.execute('状态'), await first);
+  assert.equal(count(), 1);
+  pipe.push('stopped\n');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match((await desktop.execute('状态')).text, /已关闭/);
+  assert.deepEqual(commands, ['quit\n']);
+});
+
+test('one click fails clearly on incompatible runtime, permissions or capture failure', async () => {
+  for (const [reply, expected] of [
+    ['ready 111 1 dsh', /版本较旧/],
+    ['ready 100 1 dsh listen', /屏幕录制、麦克风/],
+    ['ready 111 1 dsh listen\nfailed asr', /语音识别/],
+    ['ready 111 1 dsh listen\nfailed screen', /读取屏幕/],
+    ['ready 111 1 dsh listen\nfailed mic', /麦克风/],
+  ]) {
+    const { desktop, pipe, commands } = fixture();
+    const start = desktop.execute('一键启动');
+    pipe.push(reply + '\nlistening\n');
+    const result = await start;
+    assert.equal(result.kind, 'error');
+    assert.match(result.text, expected);
+    await desktop.dispose();
+    assert.deepEqual(commands, ['quit\n']);
+  }
 });

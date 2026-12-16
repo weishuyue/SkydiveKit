@@ -806,7 +806,8 @@ sky
       return;
     }
     displayModel(saved.provider, saved.models[saved.provider]);
-    if (saved.autoListen) await beginVoice(true);
+    if (saved.startVoiceOnce) await beginVoice();
+    else if (saved.autoListen) await beginVoice(true);
     else if (saved.provider === "chatgpt") sky.send("warm");
   })
   .catch(fail);

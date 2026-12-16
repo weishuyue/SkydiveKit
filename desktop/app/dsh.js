@@ -4,7 +4,12 @@ const { createInterface } = require("node:readline");
 const managed =
   process.env.SKYDIVEKIT_DSH === "1" &&
   process.env.SKYDIVEKIT_DSH_MODEL === "1";
-let request;
+const oneClick = managed && process.env.SKYDIVEKIT_DSH_LISTEN === "1";
+const attached = Promise.withResolvers();
+let request, channel;
+function voiceState(state) {
+  if (oneClick && channel?.writable) channel.write(state + "\n");
+}
 function transport(pipe) {
   let serial = 0,
     current;
@@ -96,12 +101,17 @@ function attach({ quit, show, permissions, configured }) {
       ready +
       " " +
       Number(configured || managed) +
-      (managed ? " dsh\n" : "\n"),
+      (oneClick ? " dsh listen\n" : managed ? " dsh\n" : "\n"),
   );
+  channel = pipe;
+  attached.resolve(ready === "111");
 }
 module.exports = {
   attach,
+  oneClick,
+  voiceState,
   transport,
   managed,
+  ready: attached.promise,
   post: (...args) => request(...args),
 };

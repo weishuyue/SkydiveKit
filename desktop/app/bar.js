@@ -127,8 +127,10 @@ async function startVoice(automatic) {
   await context.audioWorklet.addModule("audio.js");
   if (v !== version) return;
   const processor = new AudioWorkletNode(context, "pcm");
+  // For a DSH start the first packet acknowledges a complete voice session.
+  let ready = !prefs?.startVoiceOnce;
   processor.port.onmessage = (e) => {
-    if (voice && v === version) sky.send("audio", e.data);
+    if (ready && voice && v === version) sky.send("audio", e.data);
   };
   context
     .createMediaStreamSource(stream)
@@ -136,6 +138,11 @@ async function startVoice(automatic) {
     .connect(context.destination);
   await context.resume();
   if (v === version && session.capture) await capture();
+  if (v === version && prefs?.startVoiceOnce) {
+    if (!mic.active || context.state !== "running" || !display?.active)
+      throw Error("Voice capture unavailable");
+    ready = true;
+  }
 }
 $("command").onsubmit = async (e) => {
   e.preventDefault();
@@ -159,7 +166,14 @@ async function beginVoice(automatic = false) {
     // Stop can close the AudioContext while addModule is still loading.
     // A cancelled start must never shut down the next recording.
     if (requested !== version) return;
-    sky.send("stop");
+    sky.send(
+      "stop",
+      !voice
+        ? "asr"
+        : !stream || context?.state !== "running"
+          ? "mic"
+          : "screen",
+    );
     setTimeout(() => fail(e), 60);
   }
 }
