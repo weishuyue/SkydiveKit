@@ -1967,7 +1967,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     if (result?.kind !== 'success') return { phase: 'error', text: text || '无法连接桌面插件。' };
     if (text === '实验室') return { phase: 'lab' };
     if (text === '正在聆听') return { phase: 'live', text };
-    if (text.startsWith('正在启动')) return { phase: 'starting', text };
+    if (text.startsWith('正在启动') || text.startsWith('正在等待')) return { phase: 'starting', text };
     if (text.startsWith('正在停止')) return { phase: 'stopping', text };
     if (text.includes('已打开')) return { phase: 'legacy', text: '浮动栏已单独打开，请先停止再启动语音。' };
     return { phase: 'idle', text: '点击启动后，直接说出你想做的事。' };

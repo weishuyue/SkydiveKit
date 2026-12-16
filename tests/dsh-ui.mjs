@@ -106,6 +106,16 @@ export async function exercisePanel(url, live, fixture) {
         await pane.locator('.sdk-wrap').screenshot({ path: process.env.SKYDIVEKIT_LAUNCH_PREVIEW });
       }
       const spokenStop = process.argv.includes('--spoken-stop');
+      if (spokenStop) {
+        await launch.click();
+        await pane.getByRole('status').filter({ hasText: '正在等待麦克风授权' }).waitFor();
+        assert.equal(await pane.getByRole('button').count(), 1);
+        await pane.getByRole('button', { name: '取消启动' }).click();
+        await launch.waitFor();
+        assert.equal(await readFile(fixture.result.replace(/result$/, 'cancelled'), 'utf8'), 'cancelled');
+        assert.equal(await pane.getAttribute('data-phase'), 'idle');
+        console.log('Cancelled during simulated permission wait before voice startup.');
+      }
       for (let attempt = 0; attempt < (spokenStop ? 1 : 2); attempt++) {
         await launch.click();
         try {

@@ -76,26 +76,52 @@ async function requestMicrophone(system, openSettings) {
   );
 }
 // Called only for an explicit DSH start. Never stack macOS permission sheets.
-async function requestDesktopAccess(system, openSettings, capturer) {
+async function requestDesktopAccess(
+  system,
+  openSettings,
+  capturer,
+  { progress, signal, delay = require("node:timers/promises").setTimeout } = {},
+) {
+  async function waitForGrant(check) {
+    // The DSH parent owns the per-prompt deadline and cancels on stop.
+    while (signal && !signal.aborted && !check())
+      await delay(650, undefined, { signal });
+    signal?.throwIfAborted();
+  }
+  signal?.throwIfAborted();
   const microphone = system.getMediaAccessStatus("microphone");
   if (microphone === "restricted") return;
-  if (microphone === "denied") return openSettings("Microphone");
-  if (
-    microphone !== "granted" &&
-    !(await system.askForMediaAccess("microphone"))
-  )
-    return;
+  if (microphone !== "granted") {
+    progress?.("mic");
+    if (microphone === "denied") {
+      await openSettings("Microphone");
+      if (!signal) return;
+      await waitForGrant(
+        () => system.getMediaAccessStatus("microphone") === "granted",
+      );
+    } else if (!(await system.askForMediaAccess("microphone"))) return;
+    signal?.throwIfAborted();
+  }
   if (!system.isTrustedAccessibilityClient(false)) {
+    progress?.("input");
     system.isTrustedAccessibilityClient(true);
-    return;
+    if (!signal) return;
+    await waitForGrant(() => system.isTrustedAccessibilityClient(false));
   }
   const screen = system.getMediaAccessStatus("screen");
+  if (screen === "granted" || screen === "restricted") return;
+  progress?.("screen");
   if (screen === "not-determined") {
     // Trigger the native screen recording prompt without requesting thumbnails.
-    await capturer.getSources({
-      types: ["screen"],
-      thumbnailSize: { width: 0, height: 0 },
-    });
+    try {
+      await capturer.getSources({
+        types: ["screen"],
+        thumbnailSize: { width: 0, height: 0 },
+      });
+    } catch {
+      // macOS may reject enumeration while the user is opening Settings.
+    }
   } else if (screen === "denied") await openSettings("ScreenCapture");
+  await waitForGrant(() => system.getMediaAccessStatus("screen") === "granted");
 }
 module.exports = { permissions, requestMicrophone, requestDesktopAccess };

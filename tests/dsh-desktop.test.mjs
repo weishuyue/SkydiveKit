@@ -231,3 +231,55 @@ test('one click fails clearly on incompatible runtime, permissions or capture fa
     assert.deepEqual(commands, ['quit\n']);
   }
 });
+
+test('waiting for system grants does not spend the recognizer startup deadline', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { desktop, pipe } = fixture();
+  const start = desktop.execute('一键启动');
+  pipe.push('access mic\n');
+  assert.match((await start).text, /等待麦克风/);
+  for (const [stage, label] of [['input', /等待辅助功能/], ['screen', /等待屏幕录制/]]) {
+    t.mock.timers.tick(90000);
+    pipe.push('access ' + stage + '\n');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match((await desktop.execute('状态')).text, label);
+  }
+  t.mock.timers.tick(90000);
+  pipe.push('ready 111 1 dsh listen\n');
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(29000);
+  assert.match((await desktop.execute('状态')).text, /正在启动/);
+  pipe.push('listening\n');
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(121000);
+  assert.equal((await desktop.execute('一键启动')).text, '正在聆听');
+  await desktop.dispose();
+});
+
+test('permission timeout preserves the missing permission after shutdown, cancel clears it', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { desktop, pipe, commands } = fixture();
+  const start = desktop.execute('一键启动');
+  pipe.push('access input\n');
+  await start;
+  t.mock.timers.tick(120001);
+  await new Promise(resolve => setImmediate(resolve));
+  const status = await desktop.execute('状态');
+  assert.equal(status.kind, 'error');
+  assert.match(status.text, /辅助功能授权等待已结束/);
+  assert.deepEqual(commands, ['quit\n']);
+  assert.match((await desktop.execute('停止')).text, /已关闭/);
+  assert.match((await desktop.execute('状态')).text, /已关闭/);
+});
+
+test('cancel while permission pending ignores all late readiness signals', async () => {
+  const { desktop, pipe, commands } = fixture();
+  const start = desktop.execute('一键启动');
+  pipe.push('access mic\n');
+  await start;
+  const stopped = desktop.execute('停止');
+  if (!pipe.readableEnded && !pipe.destroyed) pipe.emit('data', Buffer.from('ready 111 1 dsh listen\nlistening\n'));
+  assert.match((await stopped).text, /已关闭/);
+  assert.match((await desktop.execute('状态')).text, /已关闭/);
+  assert.deepEqual(commands, ['quit\n']);
+});

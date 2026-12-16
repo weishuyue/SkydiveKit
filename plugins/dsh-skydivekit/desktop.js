@@ -31,7 +31,7 @@ function launch(managed, listen) {
 }
 
 export function createDesktop(start = launch, ctx) {
-  let active, disposed = false;
+  let active, lastFailure, disposed = false;
   function stop() {
     const run = active;
     if (!run) return Promise.resolve(ok(idle));
@@ -45,7 +45,11 @@ export function createDesktop(start = launch, ctx) {
   }
   async function execute(command) {
     if (disposed) return error('插件已关闭。');
-    if (command === '停止') return stop();
+    if (command === '停止') {
+      lastFailure = null;
+      return stop();
+    }
+    if (command === '状态' && lastFailure) return lastFailure;
     if (command === '状态') return ok(active?.stopping ? '正在停止…' : active?.status ?? idle);
     const listen = command === '一键启动';
     const managed = listen || command === '使用DSH并保存截图';
@@ -54,9 +58,11 @@ export function createDesktop(start = launch, ctx) {
     if (active) {
       if (active.stopping) return error('正在停止，请稍后再试。');
       if (active.managed !== managed || active.listen !== listen) return error('请先退出浮动栏再切换连接。');
-      if (active.ready) active.pipe.write('show\n');
+      if (active.ready && !listen) active.pipe.write('show\n');
+      if (active.permission || active.status === '正在聆听') return ok(active.status);
       return active.opened.promise;
     }
+    lastFailure = null;
     let child;
     try { child = start(managed, listen); } catch { return error(failed); }
     const pipe = child.stdio[3];
@@ -66,24 +72,47 @@ export function createDesktop(start = launch, ctx) {
       clearTimeout(run.timer);
       clearTimeout(run.kill);
       run.model?.cancel();
-      if (active === run) active = null;
+      if (active === run) {
+        if (!run.stopping && run.permission) lastFailure = error(failed);
+        active = null;
+      }
       run.opened.resolve(error(failed));
       run.closed.resolve(ok(idle));
     };
     child.once('close', finish);
     child.once('error', () => { if (!child.pid) finish(); });
     function abort(text) {
-      if (active !== run) return;
+      if (active !== run || run.stopping) return;
+      if (run.permission) lastFailure = error(text);
       run.opened.resolve(error(text));
       void stop();
     }
-    run.timer = setTimeout(() => abort(listen ? '语音启动超时，请检查本机语音模型、麦克风和屏幕录制权限后重试。' : failed), listen ? 30000 : 12000);
+    function deadline(ms, reason) {
+      clearTimeout(run.timer);
+      run.timer = setTimeout(() => abort(reason), ms);
+    }
+    const timeout = '语音启动超时，请检查本机语音模型、麦克风和屏幕录制权限后重试。';
+    deadline(listen ? 30000 : 12000, listen ? timeout : failed);
     pipe.on('error', () => { if (active === run) void stop(); });
     createInterface({ input: pipe }).on('line', line => {
       if (active !== run || run.stopping) return;
+      if (listen && !run.ready && /^access (mic|input|screen)$/.test(line)) {
+        const name = { mic: '麦克风', input: '辅助功能', screen: '屏幕录制' }[line.slice(7)];
+        if (name === run.permission) return;
+        run.permission = name;
+        const guidance = '在“系统设置 → 隐私与安全性”中为 DeepSeek Harness 开启' + name + '。';
+        run.status = '正在等待' + name + '授权。请按系统提示允许，或' + guidance +
+          (name === '屏幕录制' ? '如果系统要求重启，请退出并重新打开 DSH。' : '');
+        // Release the command while macOS is waiting. The same button can cancel
+        // and status polling continues through permission changes and ASR startup.
+        run.opened.resolve(ok(run.status));
+        deadline(120000, name + '授权等待已结束。请' + guidance + '然后重新启动语音。');
+        return;
+      }
       if (run.ready && listen) {
         if (line === 'listening') {
           clearTimeout(run.timer);
+          run.permission = null;
           run.status = '正在聆听';
           run.opened.resolve(ok(run.status));
           return;
@@ -100,7 +129,9 @@ export function createDesktop(start = launch, ctx) {
       const missing = ['辅助功能', '屏幕录制', '麦克风'].filter((_, i) => state[i + 1] === '0');
       if (listen) {
         if (!state[6]) return abort('桌面运行时版本较旧，请更新 SkydiveKit 桌面运行时。');
-        if (missing.length) return abort('请在系统设置 → 隐私与安全性中允许 ' + missing.join('、') + '，再点启动。');
+        if (missing.length) return abort('请在系统设置 → 隐私与安全性中为 DeepSeek Harness 开启' + missing.join('、') + '，再点启动。');
+        run.status = '正在启动本机语音识别和屏幕共享…';
+        deadline(30000, timeout);
         run.ready = true;
         return;
       }

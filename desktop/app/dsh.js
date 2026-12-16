@@ -81,25 +81,34 @@ function transport(pipe) {
 }
 async function attach({ quit, show, permissions, configured, requestAccess }) {
   const pipe = new Socket({ fd: 3, readable: true, writable: true });
-  pipe.once("error", quit);
-  pipe.once("close", quit);
+  const startup = new AbortController();
+  const close = () => {
+    if (startup.signal.aborted) return;
+    startup.abort();
+    quit();
+  };
+  pipe.once("error", close);
+  pipe.once("close", close);
   const adapter = managed && transport(pipe);
   if (adapter) request = adapter.post;
   createInterface({ input: pipe })
     .on("line", (line) => {
-      if (line === "quit") return quit();
+      if (line === "quit") return close();
       if (line === "show") return show();
       if (adapter) adapter.receive(line);
     })
-    .on("error", quit);
+    .on("error", close);
   if (oneClick && requestAccess) {
     try {
-      await requestAccess();
+      await requestAccess((permission) => {
+        if (!startup.signal.aborted && pipe.writable)
+          pipe.write("access " + permission + "\n");
+      }, startup.signal);
     } catch {
       // Report the actual missing permission even when macOS declines the request.
     }
   }
-  if (!pipe.writable) return;
+  if (startup.signal.aborted || !pipe.writable) return;
   const state = permissions();
   const ready = ["input", "screen", "mic"]
     .map((key) => Number(state[key] === "ready"))

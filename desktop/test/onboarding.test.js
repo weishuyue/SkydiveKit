@@ -368,3 +368,68 @@ test("DSH start requests only missing Mac access and never captures thumbnails",
   await request();
   assert.deepEqual(calls, []);
 });
+
+test("one click continues from microphone to accessibility and screen only after grants", async () => {
+  const calls = [];
+  const controller = new AbortController();
+  let trusted = false,
+    screen = "not-determined";
+  await requestDesktopAccess(
+    {
+      getMediaAccessStatus: (type) =>
+        type === "microphone" ? "not-determined" : screen,
+      askForMediaAccess: async () => true,
+      isTrustedAccessibilityClient: (prompt) => {
+        if (prompt) calls.push("request input");
+        return trusted;
+      },
+    },
+    assert.fail,
+    {
+      getSources: async () => {
+        calls.push("request screen");
+        throw Error("pending");
+      },
+    },
+    {
+      signal: controller.signal,
+      progress: (name) => calls.push(name),
+      delay: async () => {
+        if (!trusted) {
+          trusted = true;
+          calls.push("grant input");
+        } else {
+          screen = "granted";
+          calls.push("grant screen");
+        }
+      },
+    },
+  );
+  assert.deepEqual(calls, [
+    "mic",
+    "input",
+    "request input",
+    "grant input",
+    "screen",
+    "request screen",
+    "grant screen",
+  ]);
+});
+
+test("cancel stops a late microphone grant before other permission prompts", async () => {
+  const controller = new AbortController();
+  const answer = Promise.withResolvers();
+  const access = requestDesktopAccess(
+    {
+      getMediaAccessStatus: () => "not-determined",
+      askForMediaAccess: () => answer.promise,
+      isTrustedAccessibilityClient: assert.fail,
+    },
+    assert.fail,
+    { getSources: assert.fail },
+    { signal: controller.signal },
+  );
+  controller.abort();
+  answer.resolve(true);
+  await assert.rejects(access, { name: "AbortError" });
+});

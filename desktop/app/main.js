@@ -1430,7 +1430,7 @@ else
             show,
             permissions: permissionState,
             requestAccess: mac
-              ? () =>
+              ? (progress, signal) =>
                   requestDesktopAccess(
                     systemPreferences,
                     (pane) =>
@@ -1439,6 +1439,7 @@ else
                           pane,
                       ),
                     desktopCapturer,
+                    { progress, signal },
                   )
               : null,
             configured: Boolean(availableKey(config) === "deepseek"),

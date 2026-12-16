@@ -11,6 +11,24 @@ assert.ok(dir && dsh.oneClick);
 app.setPath('userData', dir);
 const result = join(dir, 'result');
 const record = value => writeFileSync(result, value);
+// First launch waits for cancellation without prompting macOS. The next
+// launch still performs every real permission check before opening media.
+const cancelled = join(dir, 'cancelled');
+const attach = dsh.attach;
+dsh.attach = options => attach({
+  ...options,
+  async requestAccess(progress, signal) {
+    if (!existsSync(cancelled)) {
+      progress('mic');
+      await new Promise(resolve => signal.addEventListener('abort', () => {
+        writeFileSync(cancelled, 'cancelled');
+        resolve();
+      }, { once: true }));
+      return;
+    }
+    return options.requestAccess(progress, signal);
+  },
+});
 const stop = speech(16000, '停止。', 'Tingting').toString('base64');
 dsh.post = async () => { record('unexpected model call'); throw Error('Offline test'); };
 const handle = ipcMain.handle.bind(ipcMain);
