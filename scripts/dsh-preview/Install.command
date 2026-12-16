@@ -66,16 +66,7 @@ if [[ -e "$plugins/$archive" ]]; then
 else
   cp "$archive" "$plugins/$archive"
 fi
-backup=$(mktemp -d "$plugins/before-skydivekit.XXXXXX")
-for file in package.json pnpm-lock.yaml pnpm-workspace.yaml cordis.yml cordis.patch.yml; do
-  source="$DSH_HOME/profiles/desktop/$file"
-  if [[ -f "$source" ]]; then cp "$source" "$backup/"; fi
-done
-print "原插件配置已备份到 $backup"
-export PATH="$runtime/primary-runtime/dependencies/node/bin:$runtime/cli/bin:$PATH"
-dsh plugin --profile desktop add --ignore-scripts "$plugins/$archive"
-dsh plugin --profile desktop list --depth 0 | grep -F 'dsh-skydivekit@' >/dev/null || fail '未找到已安装的插件，请检查 DSH 的 desktop 配置。'
-cmp -s <(tar -xOf "$archive" package/package.json) "$DSH_HOME/profiles/desktop/node_modules/dsh-skydivekit/package.json" || fail '插件版本与安装包不一致。'
+node install-plugin.cjs "$archive" "$runtime/cli/bin/dsh"
 node desktop/scripts/install-dsh.js
 touch "$plugins/skydivekit-use-keychain"
 print '安装完成。打开 DeepSeek Harness → 右侧栏 → SkydiveKit → 启动。'

@@ -16,7 +16,7 @@ git diff --quiet HEAD -- desktop/app desktop/assets desktop/package*.json deskto
 git archive HEAD desktop/{app,assets,package.json,package-lock.json,.npmrc,LICENSE,scripts/install-dsh.js,scripts/install-streaming-asr.py} | tar -xf - -C "$dir"
 npm pack ./plugins/dsh-skydivekit --silent --ignore-scripts --offline --pack-destination "$out"
 cp "$out/$archive" "$dir/"
-cp scripts/dsh-preview/{Install.command,README.md} LICENSE "$dir/"
+cp scripts/dsh-preview/{Install.command,README.md,install-plugin.cjs} LICENSE "$dir/"
 chmod 755 "$dir/Install.command"
 (
   cd "$dir"
