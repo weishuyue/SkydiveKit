@@ -25,9 +25,11 @@ npm run smoke
 
 如果看到旧界面或提示“请用 /skydive 定位”，请保存工作，用 ⌘Q 完全退出 DSH，再重新打开。仅关闭侧栏可能继续使用旧后台。命令 `/skydive 桌面 启动` 仍可单独打开浮动栏，手动配置密钥和麦克风。`/skydive 桌面 状态` 和 `/skydive 桌面 停止` 可查询或关闭桌面进程。
 
-#在项目根目录运行 `node tests/dsh-smoke.mjs --packed --ui --desktop` 检查单按钮页面和两次启动、停止。这项检查会短暂使用真实麦克风和屏幕。增加 `--spoken-stop` 后改用合成麦克风和测试画面，检查说“停止”后恢复为“启动”。两项测试都使用隔离 DSH 配置。macOS 会分别检查启动测试的宿主和 DeepSeek Harness 的权限，仍需在桌面应用中验证一次。
+在项目根目录运行 `node tests/dsh-smoke.mjs --packed --ui --desktop` 检查单按钮页面和两次启动、停止。这项检查会短暂使用真实麦克风和屏幕。增加 `--spoken-stop` 后改用合成麦克风和测试画面，检查说“停止”后恢复为“启动”。两项测试都使用隔离 DSH 配置。macOS 会分别检查启动测试的宿主和 DeepSeek Harness 的权限，仍需在桌面应用中验证一次。
 
-## 本地流式普通话识别
+要验证真实应用，请先退出计算器并处理系统授权弹窗。运行 `node tests/dsh-smoke.mjs --packed --ui --desktop --one-click-app`，先在模拟授权等待中取消，再从同一侧栏重新启动。测试会用合成麦克风输入“打开计算器”和“停止”，要求真实系统计算器成为前台并保持到本地识别停止。画面来自真实显示器，仅在本机处理。测试会尝试关闭本次打开的计算器。
+
+### 本地流式普通话识别
 
 在 Mac 上用 Python 3.11 或 3.12 运行以下命令。只需安装一次。脚本下载并校验约 128 MiB 的 [X-ASR 中英双语模型](https://k2-fsa.github.io/sherpa/onnx/x-asr/index.html)，在 `~/.dsh/local-plugins/skydivekit-asr-v1` 安装单独的 Python 环境和模型。已有相同文件时可以用 `--archive 文件路径` 指定本机模型压缩包。启动浮动栏不会自动下载。
 
