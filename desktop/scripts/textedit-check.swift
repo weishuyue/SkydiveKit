@@ -32,6 +32,24 @@ guard let editor = child(owner, kAXFocusedUIElementAttribute as CFString),
       let parent = child(editor, kAXWindowAttribute as CFString), CFEqual(parent, window),
       attribute(editor, kAXValueAttribute as CFString) as? String == expected else { exit(4) }
 if phase == "selected" && attribute(editor, kAXSelectedTextAttribute as CFString) as? String != expected { exit(5) }
+if phase == "window" {
+    // Bind the screen capture to the single visible window of the verified
+    // TextEdit process. Do not return any other window IDs or titles.
+    guard requiredPID != 0,
+          let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+             as? [[String:Any]] else { exit(7) }
+    let visible = list.filter {
+        ($0[kCGWindowOwnerPID as String] as? Int32) == requiredPID &&
+        ($0[kCGWindowLayer as String] as? Int) == 0
+    }
+    guard visible.count == 1,
+          let id = visible[0][kCGWindowNumber as String] as? UInt32,
+          let windows = attribute(owner, kAXWindowsAttribute as CFString) as? [AXUIElement],
+          windows.count == 1, CFEqual(window,windows[0]) else { exit(8) }
+    print(id)
+    exit(0)
+}
+if phase == "unselected" && (attribute(editor, kAXSelectedTextAttribute as CFString) as? String ?? "") != "" { exit(5) }
 if phase == "close" {
     guard requiredPID != 0, let close = child(window, kAXCloseButtonAttribute as CFString),
           attribute(window, "AXEdited" as CFString) as? Bool != true,
