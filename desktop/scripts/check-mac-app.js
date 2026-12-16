@@ -13,11 +13,16 @@ const { managed } = require("../app/dsh");
 const changes = process.argv.includes("--changes");
 const transient = process.argv.includes("--transient");
 if (transient) assert.ok(changes);
+const beforeSpeech = process.argv.includes("--before-speech");
+if (beforeSpeech) assert.ok(transient);
+let duringFrame;
+const preColors = new Map();
 let blueFrame, orangeFrame;
 const replay = process.argv.includes("--replay");
 // During comparison replay only, hold an earlier model action until the
 // replacement has finished. A model or network may ignore cancellation.
-const delayed = changes && replay ? Promise.withResolvers() : null;
+const delayed =
+  changes && replay && !beforeSpeech ? Promise.withResolvers() : null;
 let oldSignal,
   retired = false,
   attempted = 0,
@@ -178,11 +183,29 @@ provider.DeepSeek = class extends DeepSeek {
               'display===testStream && video.srcObject===testStream && Array.from(frameCanvas.getContext("2d").getImageData(400,240,1,1).data)',
             );
             assert.ok(color);
-            if (color[2] > 200 && color[0] < 60) {
+            if (beforeSpeech) {
+              assert.ok(background);
+              assert.ok(
+                await run(
+                  'frameCanvas.toDataURL("image/jpeg",0.78) === ' +
+                    JSON.stringify(image),
+                ),
+              );
+            }
+            if (
+              beforeSpeech &&
+              color[1] > 210 &&
+              color[0] < 60 &&
+              color[2] < 60
+            ) {
+              duringFrame = image;
+            } else if (color[2] > 200 && color[0] < 60) {
+              if (beforeSpeech) preColors.set(image, "blue");
               blueFrame ??= image;
               if (!background) assert.ok(transient);
             } else {
               assert.ok(color[0] > 200 && color[2] < 60);
+              if (beforeSpeech) preColors.set(image, "orange");
               orangeFrame ??= image;
               if (!background) assert.ok(!transient);
             }
@@ -335,10 +358,28 @@ provider.DeepSeek = class extends DeepSeek {
             2,
             "Cancelled request reached history",
           );
-          assert.ok(blueFrame && images[0].image_url.url === blueFrame);
-          assert.ok(orangeFrame && images[1].image_url.url === orangeFrame);
-          if (transient) assert.ok(images[2].image_url.url === blueFrame);
+          if (beforeSpeech) {
+            assert.deepEqual(
+              images.map((p) => preColors.get(p.image_url.url)),
+              ["blue", "orange", "blue"],
+            );
+          } else {
+            assert.ok(blueFrame && images[0].image_url.url === blueFrame);
+            assert.ok(orangeFrame && images[1].image_url.url === orangeFrame);
+            if (transient) assert.ok(images[2].image_url.url === blueFrame);
+          }
           assert.equal(body.tools, undefined);
+          if (beforeSpeech) {
+            assert.ok(
+              duringFrame &&
+                images.every((p) => p.image_url.url !== duringFrame),
+            );
+            assert.ok(
+              body.messages[1].content.some(
+                (p) => p.text === "Last sample before speech.",
+              ),
+            );
+          }
         }
         if (stage === "follow") {
           assert.equal(body.messages[1].role, "user");
@@ -356,6 +397,13 @@ provider.DeepSeek = class extends DeepSeek {
             await browser.checkCapture(image);
             progress("verified-screen-" + calls);
           }
+        } else if (beforeSpeech) {
+          assert.ok(
+            preColors.get(image) === "blue" &&
+              (await run(
+                "display===testStream && video.srcObject===testStream",
+              )),
+          );
         } else {
           // Match the exact encoded canvas, never a screen or a window thumbnail.
           const matches = await run(
@@ -470,6 +518,17 @@ async function runCheck() {
       ),
     );
   if (managed) assert.ok(await run('prefs.credentials.deepseek.env==="DSH"'));
+  assert.ok(
+    await run('!$("recallBeforeSpeech").checked && !$("recallOptions").hidden'),
+  );
+  if (beforeSpeech) {
+    await run('$("tabOptions").click(); $("recallBeforeSpeech").click()');
+    assert.ok(
+      await run(
+        'page==="Options" && $("recallBeforeSpeech").checked && $("recallBeforeSpeech").offsetWidth>0',
+      ),
+    );
+  }
   await run("save(false)");
   assert.ok(await run('page==="Permissions" && !voice && !stream && !display'));
   await run("save(false)");
@@ -481,10 +540,14 @@ async function runCheck() {
   assert.ok(
     !saved.deepseekSecret && saved.provider === "deepseek" && !saved.autoListen,
   );
+  assert.equal(saved.recallBeforeSpeech, beforeSpeech);
   progress("configured");
   const prompt = live ? "请帮我启动苹果系统自带的计算器应用。" : "打开计算器。";
 
-  await run("(" + setup.toString() + ")(" + nativeScreen + ")");
+  if (beforeSpeech) stage = "compare";
+  await run(
+    "(" + setup.toString() + ")(" + nativeScreen + "," + beforeSpeech + ")",
+  );
   await run("beginVoice()");
   assert.ok(
     await run(
@@ -518,15 +581,28 @@ async function runCheck() {
       assert.ok(!oldSignal.aborted);
     }
     stage = "compare";
-    await run(
-      'paintCircle("#0044ff");window.compareMode=' +
-        JSON.stringify(transient ? "transient" : "change"),
-    );
-    await wait(350);
+    if (beforeSpeech) {
+      await until(() => !!blueFrame);
+      await run('paintCircle("#ff8000")');
+      await wait(600);
+      assert.ok(orangeFrame);
+      await run('paintCircle("#0044ff");window.compareMode="before"');
+      await wait(460);
+      assert.equal(calls, 0);
+      progress("flash-ended-before-speech");
+    } else {
+      await run(
+        'paintCircle("#0044ff");window.compareMode=' +
+          JSON.stringify(transient ? "transient" : "change"),
+      );
+      await wait(350);
+    }
     const answer = await ask(
-      transient
-        ? "刚才屏幕有什么变化请按顺序说出三个颜色。"
-        : "刚才屏幕有什么变化请说出圆形前后的颜色。",
+      beforeSpeech
+        ? "我开口前屏幕有什么变化请按顺序说出三个颜色。"
+        : transient
+          ? "刚才屏幕有什么变化请按顺序说出三个颜色。"
+          : "刚才屏幕有什么变化请说出圆形前后的颜色。",
     );
     assert.match(
       answer,
@@ -547,9 +623,11 @@ async function runCheck() {
     await run('sky.send("stop")');
     await until(() => run("!voice && !stream && !context && !display"));
     console.log(
-      transient
-        ? "Verified blue, orange, blue within a single utterance and stopped capture."
-        : "Verified blue to orange during speech and stopped capture.",
+      beforeSpeech
+        ? "Verified blue, orange, blue before speech and excluded the green frame during speech."
+        : transient
+          ? "Verified blue, orange, blue within a single utterance and stopped capture."
+          : "Verified blue to orange during speech and stopped capture.",
     );
     return;
   }
@@ -715,7 +793,7 @@ async function runCheck() {
     replay ? "replayed responses." : "API calls.",
   );
 }
-function setup(nativeScreen) {
+function setup(nativeScreen, beforeSpeech) {
   const canvas = document.createElement("canvas");
   canvas.width = 800;
   canvas.height = 480;
@@ -763,7 +841,8 @@ function setup(nativeScreen) {
     c.fillStyle = color;
     c.fill();
   };
-  paintState("Mac desktop");
+  if (beforeSpeech) paintCircle("#0044ff");
+  else paintState("Mac desktop");
   if (!nativeScreen) {
     window.testStream = canvas.captureStream(24);
     navigator.mediaDevices.getDisplayMedia = async () => testStream;
@@ -786,7 +865,9 @@ function setup(nativeScreen) {
     track.connect(dest);
     track.start(source.currentTime + 0.25);
     // Change the display by wall time, independent of the sampling code.
-    if (window.compareMode) {
+    if (window.compareMode === "before")
+      setTimeout(() => paintCircle("#00ff00"), 900);
+    else if (window.compareMode) {
       setTimeout(() => paintCircle("#ff8000"), 1300);
       if (window.compareMode === "transient")
         setTimeout(() => paintCircle("#0044ff"), 1900);

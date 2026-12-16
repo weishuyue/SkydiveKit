@@ -121,7 +121,8 @@ export async function exercisePanel(url, live, fixture) {
             if (!result) await page.waitForTimeout(200);
           }
           assert.equal(result, 'pass');
-          console.log(process.argv.includes('--changes') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + (process.argv.includes('--transient') ? ' detected a transient orange circle between identical blue frames.' : ' compared blue and orange frames across one spoken request.')
+          console.log(process.argv.includes('--before-speech') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' compared blue, orange, blue before speech and excluded the later green frame.'
+            : process.argv.includes('--changes') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + (process.argv.includes('--transient') ? ' detected a transient orange circle between identical blue frames.' : ' compared blue and orange frames across one spoken request.')
             : process.argv.includes('--moved-point') ? 'DSH replay discarded the prior location after the Chrome button moved.'
             : process.argv.includes('--visual-point') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' pointed inside the Chrome mute button without clicking, then stopped by voice.'
             : process.argv.includes('--native-screen') ? 'DSH replay verified both Chrome windows on the Mac display without uploading screenshots.'

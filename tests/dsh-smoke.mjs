@@ -32,6 +32,8 @@ const movedPoint = process.argv.includes('--moved-point');
 if (movedPoint && !(visualPoint && replay)) throw Error('Use --moved-point with --visual-point --replay.');
 if (visualPoint && (changes || cross || !ui || !scenarios.includes('--desktop') || process.argv.includes('--calculator') || !(replay || process.argv.includes('--live')))) throw Error('Use --visual-point with --ui --desktop and either --live or --replay.');
 const transient = process.argv.includes('--transient');
+const beforeSpeech = process.argv.includes('--before-speech');
+if (beforeSpeech && !transient) throw Error('Use --before-speech with --changes --transient.');
 if (transient && !changes) throw Error('Use --transient with --changes.');
 if (replay && ((!cross && !changes && !visualPoint) || dense || journey || process.argv.includes('--live'))) throw Error('Use --replay with --ui --desktop and --changes, --visual-point or --cross-app, without --live.');
 const calculator = cross || process.argv.includes('--calculator');
@@ -113,7 +115,7 @@ try {
     await symlink(join(root, 'desktop/node_modules'), join(dir, 'node_modules'));
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
     const entry = calculator || changes || visualPoint ? 'desktop/scripts/check-mac-app.js' : 'tests/dsh-desktop-live.cjs';
-    const flags = [...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
+    const flags = [...beforeSpeech ? ['--before-speech'] : [], ...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
     const prepare = 'process.argv.push(...' + JSON.stringify(flags) + ');' + (cross || visualPoint ? 'Object.assign(process.env,' + JSON.stringify({
       SKYDIVEKIT_TEST_PLAYWRIGHT: createRequire(import.meta.url).resolve('playwright'),
       CHROME_PATH: process.env.CHROME_PATH,
