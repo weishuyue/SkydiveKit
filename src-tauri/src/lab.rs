@@ -4,6 +4,7 @@ use serde::Serialize;
 use serde_json::Value;
 use skydivekit::vault;
 use std::{
+    collections::BTreeMap,
     fs,
     io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
@@ -13,6 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{State, WebviewWindow};
+pub mod keys;
 pub mod voice;
 
 const PARCELS: [&str; 9] = [
@@ -27,6 +29,7 @@ pub struct Status {
     voice: String,
     voice_ms: Option<u64>,
     setup_ms: Option<u64>,
+    milestones: BTreeMap<&'static str, u64>,
     phase: String,
     parcel: String,
     step: usize,
@@ -42,6 +45,36 @@ impl Status {
     }
     fn terminal(&self) -> bool {
         matches!(self.phase.as_str(), "stopped" | "verified")
+    }
+
+    // The child sends elapsed times only. Anchor its clock to the first
+    // received message, once. IPC delay is included in the launch estimate.
+    fn merge_timing(&mut self, message: &Value, spawned_ms: u64) {
+        let Some(sent) = message["sent_ms"].as_u64() else {
+            return;
+        };
+        let received = self.elapsed_ms;
+        let offset = *self
+            .milestones
+            .entry("python_start")
+            .or_insert(received.saturating_sub(sent).max(spawned_ms));
+        for name in [
+            "editor_start",
+            "editor_ready",
+            "browser_start",
+            "browser_ready",
+            "bound",
+            "first_frame",
+            "first_action",
+            "readback",
+            "stopped",
+        ] {
+            if let Some(t) = message["milestones"][name].as_u64().filter(|t| *t <= sent) {
+                self.milestones
+                    .entry(name)
+                    .or_insert(offset.saturating_add(t).min(received));
+            }
+        }
     }
 }
 
@@ -149,6 +182,12 @@ impl Run {
             return;
         }
         if !self.state.terminal() && self.state.phase != "idle" {
+            if self.state.live() {
+                self.state.elapsed_ms = self.since.elapsed().as_millis() as u64;
+                self.state
+                    .milestones
+                    .insert("stop_requested", self.state.elapsed_ms);
+            }
             self.state.phase = if self.state.live() {
                 "stopping"
             } else {
@@ -341,10 +380,6 @@ pub fn mission_info() -> Info {
     ready()
 }
 #[tauri::command]
-pub fn mission_save_key(lab: State<'_, Lab>, key: String) -> bool {
-    !lab.lock().state.live() && vault::save(key.trim())
-}
-#[tauri::command]
 pub fn mission_status(lab: State<'_, Lab>) -> Status {
     let mut r = lab.lock();
     r.check();
@@ -424,7 +459,7 @@ fn worker(run: &Lab, display: u32, parcel: &str) -> Result<String, String> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x08000000);
     }
-    let mut child = {
+    let (mut child, spawned_ms) = {
         let mut r = run.lock();
         r.check();
         if r.state.phase != "starting" {
@@ -438,9 +473,14 @@ fn worker(run: &Lab, display: u32, parcel: &str) -> Result<String, String> {
                 cmd.arg("--voice-active");
             }
         }
+        if r.approval.is_some() {
+            cmd.arg("--from-harness");
+        }
+        let spawn_ms = r.since.elapsed().as_millis() as u64;
+        r.state.milestones.insert("spawn", spawn_ms);
         let mut p = cmd.spawn().map_err(|_| "runtime_missing")?;
         r.pipe = p.stdin.take();
-        p
+        (p, spawn_ms)
     };
     let mut outcome = Err("worker_stopped".to_string());
     for line in BufReader::new(child.stdout.take().unwrap())
@@ -452,10 +492,11 @@ fn worker(run: &Lab, display: u32, parcel: &str) -> Result<String, String> {
         };
         let mut r = run.lock();
         r.check();
+        r.state.elapsed_ms = r.since.elapsed().as_millis() as u64;
+        r.state.merge_timing(&v, spawned_ms);
         if r.state.phase == "stopping" || r.state.terminal() {
             continue;
         }
-        r.state.elapsed_ms = r.since.elapsed().as_millis() as u64;
         if let Some(stage) = v["stage"].as_str().filter(|s| {
             matches!(
                 *s,
@@ -529,6 +570,7 @@ pub fn mission_start(
     consent: bool,
     voice_ticket: Option<u64>,
 ) -> Result<Status, String> {
+    let approved_at = Instant::now();
     let info = ready();
     let initial;
     {
@@ -544,8 +586,9 @@ pub fn mission_start(
             return Err("task_expired".into());
         }
         if !consent
+            || keys::busy()
             || !info.ready
-            || (!info.credential && r.state.voice != "demo")
+            || (r.state.voice != "demo" && (!info.credential || vault::load().is_none()))
             || !info.displays.contains(&display)
             || !PARCELS.contains(&parcel.as_str())
         {
@@ -561,7 +604,7 @@ pub fn mission_start(
             r.stop("cannot_minimize");
             return Err("cannot_minimize".into());
         }
-        r.since = Instant::now();
+        r.since = approved_at;
         r.voice_begin();
         r.state = Status {
             stage: "preparing".into(),
@@ -573,6 +616,7 @@ pub fn mission_start(
                 "off".into()
             },
             phase: "starting".into(),
+            milestones: BTreeMap::from([("approved", 0)]),
             parcel: parcel.clone(),
             ..Status::default()
         };
@@ -588,6 +632,8 @@ pub fn mission_start(
             r.pipe.take();
             r.release_voice();
             r.state.elapsed_ms = r.since.elapsed().as_millis() as u64;
+            let finished_ms = r.state.elapsed_ms;
+            r.state.milestones.insert("finished", finished_ms);
             if r.state.phase == "stopping" || r.state.terminal() {
                 r.state.phase = "stopped".into()
             } else {
@@ -614,4 +660,40 @@ pub fn mission_start(
         }
     });
     Ok(initial)
+}
+
+#[cfg(test)]
+mod timing_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn child_offsets_are_anchored_once_and_missing_stages_stay_unknown() {
+        let mut s = Status {
+            elapsed_ms: 520,
+            ..Status::default()
+        };
+        s.merge_timing(&json!({"sent_ms": 320}), 15);
+        s.elapsed_ms = 3000;
+        s.merge_timing(
+            &json!({"sent_ms": 2400, "milestones": {
+                "editor_start": 500, "editor_ready": 1200, "browser_start": 1240,
+                "browser_ready": 2500, "unknown": 2300, "bound": -1
+            }}),
+            15,
+        );
+        s.merge_timing(
+            &json!({"sent_ms": 2600, "milestones": {
+                "editor_start": 510, "stopped": 2590
+            }}),
+            15,
+        );
+        assert_eq!(s.milestones["python_start"], 200);
+        assert_eq!(s.milestones["editor_start"], 700);
+        assert_eq!(s.milestones["editor_ready"], 1400);
+        assert_eq!(s.milestones["browser_start"], 1440);
+        assert_eq!(s.milestones["stopped"], 2790);
+        assert_eq!(s.milestones.len(), 5);
+        assert!(s.setup_ms.is_none());
+    }
 }

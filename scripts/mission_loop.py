@@ -86,6 +86,8 @@ def run(source: Observations, propose, goal, parcel, log, limit=10, progress=Non
         log.append(entry)
         if progress:
             progress("request")
+            # The host can pump messages (including stop) while updating.
+            source.check()
         before = monotonic()
         try:
             reply = propose(dict(goal=goal, target=obs.target, png=obs.png,
@@ -113,9 +115,10 @@ def run(source: Observations, propose, goal, parcel, log, limit=10, progress=Non
         entry['kind'] = kind
         if kind == 'done':
             require(len(history) >= 5, 'insufficient_actions')
-            entry['status'] = 'verified'
             if progress:
                 progress("done")
+            source.check()
+            entry['status'] = 'verified'
             return obs.note
         if kind == 'click':
             entry['point'] = [action['x'], action['y']]

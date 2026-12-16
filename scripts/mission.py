@@ -1,4 +1,9 @@
 """SkydiveKit Windows task lab. No access to existing tabs or user documents."""
+import time
+
+# Include module loading and argument parsing in the worker's elapsed time.
+SCRIPT_START = time.monotonic()
+
 import argparse
 import ctypes
 import getpass
@@ -13,14 +18,13 @@ import shutil
 import subprocess
 import sys
 import threading
-import time
 from contextlib import ExitStack
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mission_guard import Guard, GuardUnavailable
 from mission_loop import Stop, elapsed, require, run
 from mission_windows import Desktop, preflight, root
-from mission_host import Host, SessionLock, placements
+from mission_host import Host, MissionTiming, SessionLock, placements
 
 
 def clean_environment():
@@ -90,7 +94,9 @@ def credential(use_vault):
     return key.strip()
 
 
-def main(args, report):
+def main(args, report, timing):
+    if args.hosted:
+        print(json.dumps(timing.snapshot()), flush=True)
     runner = None
     if args.live and not args.voice_drill:
         require(args.planner and args.sha256 and args.approve_lab, "explicit_authorization_required")
@@ -109,10 +115,11 @@ def main(args, report):
     if sys.stdin.isatty():
         print("Release the keyboard and mouse. Starting the idle check in 4 seconds.", flush=True)
         time.sleep(4)
-    with ExitStack() as stack:
+    with ExitStack() as stack, timing:
         stack.enter_context(SessionLock())
         require(not (args.voice_drill or args.voice_active) or args.hosted, "voice_unavailable")
-        host = Host(voice=args.voice_active, drill=args.voice_drill) if args.hosted else None
+        host = Host(timing, voice=args.voice_active, drill=args.voice_drill,
+                    from_harness=args.from_harness) if args.hosted else None
         guard = stack.enter_context(Guard(host.stop if host else None))
         if host:
             host.release_delay(guard)
@@ -124,20 +131,27 @@ def main(args, report):
         if host:
             stack.callback(host.close)
             host.open(cfg[1])
-        desk = Desktop(guard, args.display, cfg)
+        desk = Desktop(guard, args.display, cfg, timing=timing, pump=host.pump if host else None)
+        timing.mark("editor_start")
         if host:
             host.stage("editor")
         desk.editor(clean)
+        timing.mark("editor_ready")
         print("New isolated editor bound.", flush=True)
         x, y, w, h = placements(cfg[1])[0]
+        timing.mark("browser_start")
         if host:
             host.stage("browser")
         browser = Child([node, str(root / "scripts/mission-browser.cjs"), str(x), str(y), seed, str(w), str(h)],
                         env, desk.check, "browser")
         stack.callback(browser.close)
         ready = browser.ask(timeout=16)
-        require(ready.get("ready") and ready["title"] == "SkydiveKit Lab " + seed, "browser_not_ready")
+        require(ready.get("ready") and ready.get("title") == "SkydiveKit Lab " + seed, "browser_not_ready")
+        timing.mark("browser_ready")
+        if host:
+            host.publish()
         desk.bind(browser, ready)
+        timing.mark("bound")
         report["incognito"] = True
         print("Private browser bound. Window checks enabled.", flush=True)
         ids = ready["ids"]
@@ -177,25 +191,37 @@ def main(args, report):
             if status in ("blocked", "invalid_request", "invalid_image", "provider_error"):
                 raise Stop(status)
             return answer
+        def progress(event):
+            # The loop emits these events only after dispatch AND verification.
+            if event in ("click", "switch", "type"):
+                timing.mark("first_action")
+            if host:
+                host.progress(event)
+
         start = time.monotonic()
         try:
             note = run(desk, propose, goal, parcel, report["attempts"], args.max_calls,
-                       progress=host.progress if host else None)
+                       progress=progress)
         finally:
             report["task_ms"] = elapsed(start)
         desk.check()
         final = desk.observe()
         require(final.note == note == final.state["code"] and final.state["selected"] == parcel,
                 "final_verification_failed")
-        report.update(outcome="verified", readback=note)
+        timing.mark("readback")
         if host:
             host.stage("closing")
+        desk.check()
+    # A cancellation or cleanup error must never leak a success result.
+    require(not host or not host.stop.is_set(), "cancelled")
+    report.update(outcome="verified", readback=note)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--display", type=int, required=True, help="Display number with 1560 x 870 available pixels")
     parser.add_argument("--hosted", action="store_true", help="Require supervisor pipe and enable progress strip")
+    parser.add_argument("--from-harness", action="store_true", help="Label a hosted request as originating in Harness")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--voice-drill", action="store_true")
     mode.add_argument("--voice-active", action="store_true")
@@ -209,9 +235,9 @@ if __name__ == "__main__":
     parser.add_argument("--max-calls", type=int, choices=range(1, 13), default=10)
     args = parser.parse_args()
     report = dict(outcome="stopped", attempts=[])
-    start = time.monotonic()
+    timing = MissionTiming(SCRIPT_START)
     try:
-        main(args, report)
+        main(args, report, timing)
     except (Stop, GuardUnavailable) as exc:
         report["reason"] = str(exc)
     except (Exception, KeyboardInterrupt) as exc:
@@ -227,6 +253,10 @@ if __name__ == "__main__":
             report["reason"] = {5: "setup_access_denied", 1400: "window_gone",
                                 1460: "setup_timeout"}.get(number, "setup_window_error")
         report["location"] = [f"{f.name}:{f.lineno}" for f in frames if Path(f.filename).name.startswith("mission")]
-    report["elapsed_ms"] = elapsed(start)
+    if "reason" in report:
+        timing.mark("stopped")
+        report["outcome"] = "stopped"
+    report.update(timing.snapshot())
+    report["elapsed_ms"] = report["sent_ms"]
     print(json.dumps(report, ensure_ascii=True), flush=True)
     sys.exit(1 if report["outcome"] == "stopped" else 0)

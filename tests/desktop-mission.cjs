@@ -26,10 +26,19 @@ function mock() {
           event:args.mode==='off'?'off':'loading'};
       case 'mission_voice_state': return {...voiceView};
       case 'mission_save_key':
-        if (args.key !== 'synthetic-test-input') throw new Error('bad synthetic input');
+        if (!['synthetic-test-input', 'synthetic-test-replacement'].includes(args.key))
+          throw new Error('bad synthetic input');
         return new Promise(resolve => {
           window.finishSave = () => { info.credential = true; resolve(true); };
         });
+      case 'mission_test_key':
+        if (JSON.stringify(args) !== '{"consent":true}') throw 'bad_probe_arguments';
+        if (window.probeError) throw window.probeError;
+        return new Promise(resolve => { window.finishProbe = () => resolve(372); });
+      case 'mission_delete_key':
+        if (JSON.stringify(args) !== '{"confirm":true}' || window.failDelete) return false;
+        info.credential = false;
+        return true;
       case 'mission_start':
         started.push(args);
         if (window.refuse) throw 'approval_required';
@@ -100,6 +109,10 @@ async function main() {
     assert.equal(await count('mission_info'), 0);
     await page.evaluate(() => { info.credential = false; });
     await page.click('#missionTab');
+    assert.ok(await page.isDisabled('#missionConsent'));
+    await page.click('#missionSettings');
+    assert.ok(await page.isHidden('#missionTest'));
+    await page.click('#missionEdit');
     assert.equal(await page.getAttribute('#missionKey', 'type'), 'password');
     assert.equal(await page.getAttribute('#missionKey', 'autocomplete'), 'off');
     assert.ok(await page.isDisabled('#missionConsent'));
@@ -107,17 +120,130 @@ async function main() {
     await page.click('#missionSave');
     assert.equal(await page.locator('#missionKey').count(), 0);
     await page.evaluate(() => window.finishSave());
-    await page.waitForSelector('#missionEdit');
+    await page.waitForSelector('#missionTest:enabled');
     assert.equal(await count('mission_save_key'), 1);
     assert.equal(await count('mission_start'), 0);
-    assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
+    assert.equal(await count('mission_test_key'), 0);
+    assert.match(await page.innerText('#serviceMessage'), /not yet tested/i);
     await page.click('#missionEdit');
     assert.equal(await page.inputValue('#missionKey'), '');
-    await page.click('#singleTab');
+    await page.fill('#missionKey', 'synthetic-test-replacement');
+    await page.click('#missionSave');
+    assert.ok(await page.isDisabled('#missionEdit'));
+    await page.evaluate(() => window.finishSave());
+    await page.waitForSelector('#missionTest:enabled');
+    assert.equal(await count('mission_save_key'), 2);
+    await page.click('#servicesClose');
+    await page.selectOption('#missionDisplay', '6');
+    await page.check('#missionConsent');
+    await page.click('#missionSettings');
+    assert.ok(!await page.isChecked('#missionConsent'));
+    assert.ok(await page.isDisabled('#missionStart'));
+    await page.click('#missionTest');
+    assert.match(await page.innerText('#confirmInfo'), /synthetic image.*billed/i);
+    await page.evaluate(() => document.querySelector('#confirmAction').click());
+    await page.click('#cancelAction');
+    assert.equal(await count('mission_test_key'), 0);
+    await page.click('#missionTest');
+    await page.click('#confirmAction');
+    for (const id of ['missionTest', 'missionDelete', 'missionEdit', 'missionStart'])
+      assert.ok(await page.isDisabled('#' + id));
+    await page.evaluate(() => window.finishProbe());
+    assert.match(await page.innerText('#serviceMessage'), /target located.*372 ms/i);
+    assert.equal(await count('mission_test_key'), 1);
+    for (const [error, expected] of [['auth', /key rejected/i], ['miss', /target was missed/i],
+      ['busy', /current operation/i], ['synthetic-test-private', /test failed/i]]) {
+      await page.evaluate(code => { window.probeError = code; }, error);
+      await page.click('#missionTest');
+      await page.click('#confirmAction');
+      assert.match(await page.innerText('#serviceMessage'), expected);
+    }
+    assert.equal(await count('mission_test_key'), 5);
+    await page.click('#missionDelete');
+    await page.click('#cancelAction');
+    assert.equal(await count('mission_delete_key'), 0);
+    for (const fail of [true, false]) {
+      await page.evaluate(value => { window.failDelete = value; }, fail);
+      await page.click('#missionDelete');
+      await page.click('#confirmAction');
+      assert.match(await page.innerText('#serviceMessage'), fail ? /could not remove/i : /key removed/i);
+      assert.equal(await page.isHidden('#missionTest'), !fail);
+    }
+    assert.equal(await count('mission_delete_key'), 2);
+    await page.click('#missionEdit');
+    await page.fill('#missionKey', 'synthetic-test-input');
+    await page.click('#servicesClose');
+    await page.waitForSelector('#missionKey', {state: 'detached'});
     assert.equal(await page.locator('#missionKey').count(), 0);
-    await page.click('#missionTab');
+    assert.equal(await count('mission_save_key'), 2);
+    assert.equal(await count('mission_start'), 0);
+    assert.equal(await count('mission_voice'), 0);
+    assert.ok(await page.isDisabled('#missionConsent'));
+    assert.doesNotMatch(await page.content(), /synthetic-test-/);
+    assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
+    await page.click('#singleTab');
+    await open('?lab=1');
 
     assert.deepEqual(await page.locator('#missionParcel option').allTextContents(), ids);
+    for (const mode of ['mic-off', 'permission-denied', 'speech-unavailable']) {
+      await open('?lab=1&display=6');
+      await page.evaluate(mode => {
+        window.mediaCalls = 0;
+        Object.defineProperty(navigator, 'mediaDevices', { configurable:true, value:
+          mode === 'speech-unavailable' ? undefined : { getUserMedia() { mediaCalls++; throw Error('denied'); } } });
+        window.speechSynthesis.speak = () => { mediaCalls++; };
+        if (mode === 'speech-unavailable') window.SpeechRecognition = undefined;
+      }, mode);
+      await page.waitForSelector('#missionConsent:enabled');
+      await page.check('#missionConsent');
+      await page.fill('#missionText','查 RK-374');
+      assert.ok(!await page.isChecked('#missionConsent'));
+      assert.ok(await page.isDisabled('#missionStart'));
+      await page.evaluate(() => {
+        const field = document.getElementById('missionText');
+        field.dispatchEvent(new CompositionEvent('compositionstart'));
+      });
+      await page.keyboard.press('Enter');
+      assert.equal(await page.inputValue('#missionParcel'), 'NP-279');
+      await page.evaluate(() => document.getElementById('missionText').dispatchEvent(new CompositionEvent('compositionend')));
+      await page.keyboard.press('Enter'); // Some IMEs finish composition before the keydown.
+      assert.equal(await page.inputValue('#missionParcel'), 'NP-279');
+      await page.keyboard.press('Enter');
+      assert.equal(await page.inputValue('#missionParcel'), 'RK-374');
+      assert.match(await page.innerText('#missionGoal'), /RK-374/);
+      assert.ok(!await page.isChecked('#missionConsent'));
+      assert.equal(await count('mission_start'), 0);
+      await page.focus('#missionDemo');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#practiceDialog',{state:'hidden'});
+      assert.equal(await page.inputValue('#practiceEditor'),'');
+      await page.click('#missionDemo');
+      await page.waitForFunction(() => document.querySelector('#practiceStatus').textContent.includes('matched'));
+      assert.equal(await page.inputValue('#practiceEditor'), await page.innerText('#practiceRows [aria-current] span'));
+      assert.ok(await page.isHidden('#missionResult'));
+      await page.click('#practiceClose');
+      for (const invalid of ['查', '查 RK-374 NP-279', '查 RK-374 并发送', 'Look up AB-123']) {
+        await page.fill('#missionText',invalid);
+        await page.press('#missionText','Enter');
+        assert.equal(await page.inputValue('#missionText'),invalid);
+        assert.equal(await page.getAttribute('#missionText','aria-invalid'),'true');
+        assert.ok(await page.isDisabled('#missionDemo'));
+        assert.ok(await page.isDisabled('#missionConsent'));
+      }
+      await page.fill('#missionText', 'Look up NP-279');
+      await page.press('#missionText','Enter');
+      assert.equal(await page.inputValue('#missionParcel'), 'NP-279');
+      assert.equal(await count('mission_start'),0);
+      await run();
+      await update(verified);
+      await panel('verified');
+      assert.equal(await page.innerText('#missionReadback'), verified.readback);
+      assert.equal(await count('mission_voice'),0);
+      assert.equal(await page.evaluate(()=>mediaCalls),0);
+      assert.deepEqual(await page.evaluate(()=>started),[{display:6,parcel:'NP-279',consent:true}]);
+    }
+    await open('?lab=1');
     assert.ok(await page.isChecked('#missionPair'));
     assert.equal(await page.inputValue('#missionDisplay'), '');
     assert.ok(await page.isDisabled('#missionConsent'));
@@ -179,6 +305,9 @@ async function main() {
 
     await open(harness);
     await page.waitForSelector('#missionConsent:enabled');
+    assert.ok(await page.isHidden('#missionCompose'));
+    assert.ok(await page.isDisabled('#missionText'));
+    assert.ok(await page.isHidden('#missionDemo'));
     assert.ok(await page.isDisabled('#missionParcel'));
     assert.ok(await page.isDisabled('#missionDisplay'));
     assert.ok(await page.isDisabled('#singleTab'));

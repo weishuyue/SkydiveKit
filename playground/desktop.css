@@ -84,8 +84,8 @@ code{display:block;margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere;font
 #missionEvents li::before{content:counter(action);font-weight:700;color:#2353b9;margin-right:6px}
 #missionPanel{gap:14px;padding:clamp(18px,2.2vw,30px);scrollbar-gutter:stable}
 #missionSetup,#missionProgress{display:grid;gap:14px}
-#missionRefresh,#missionEdit{color:#184cbb;font-size:13px;padding:5px 9px}
-#missionEdit{float:right}
+#missionRefresh,#missionSettings{color:#184cbb;font-size:13px;padding:5px 9px}
+#missionSettings{float:right}
 .lab-check{position:relative;padding-left:21px}
 .lab-check::before{content:'';position:absolute;width:9px;height:9px;left:1px;top:7px;background:#a4afc1;border-radius:50%}
 .lab-check.ready::before{background:#16825d;box-shadow:0 0 0 3px #def5ed}
@@ -114,7 +114,52 @@ code{display:block;margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere;font
 #missionResult{padding:18px;border:1px solid #b4e2cf;background:#f1fbf6;color:#14543e;border-radius:12px}
 #missionReadback{display:block;margin:6px 0;font:600 30px/1.4 Consolas,monospace;letter-spacing:3px}
 #missionResult p{color:#3f6757}
-#voiceBox{margin-top:14px;padding:12px 14px;border:1px solid #cedef7;background:#f4f8ff;border-radius:12px}
+#voiceBox{display:block;height:auto;margin-top:14px;padding:12px 14px;border:1px solid #cedef7;background:#f4f8ff;border-radius:12px}
+#missionCompose{margin-top:12px}
+#missionCompose label{color:#42526b;margin:0 0 5px}
+.lab-command{display:flex;gap:8px}
+#missionText{min-width:0;flex:1}
+#missionPreview,#missionDemo{color:#164cc1;background:#f0f5ff;border-color:#c0d3fa}
+#missionPreview:hover:enabled,#missionDemo:hover:enabled{background:#e4eeff}
+#missionCompose:not([hidden])+#missionGoal{font-size:14px;margin:8px 0 13px;min-height:21px}
+#missionGoal[data-error=true]{color:#9c3718}
+#missionPractice{padding-bottom:13px;border-bottom:1px solid var(--edge)}
+#missionDemo{width:100%;margin-bottom:5px}
+#missionBreakdown{font-size:13px;color:var(--muted)}
+#missionBreakdown summary{cursor:pointer;color:#184cbb}
+#missionMarks{display:grid;grid-template-columns:auto auto;gap:4px;margin-bottom:0}
+#missionMarks dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#missionLab dialog{color:inherit;width:min(465px,94vw);padding:22px 24px;border:1px solid var(--edge);border-radius:18px;box-shadow:0 25px 64px #091b4133}
+#missionLab dialog::backdrop{background:#0c1b3d68}
+#missionLab dialog p{font-size:13px;color:#42526b;margin:7px 0}
+#missionLab dialog h3{font-size:15px;padding-top:13px;border-top:1px solid var(--edge);margin:14px 0 6px}
+#missionLab dialog button{font-size:13px;padding:7px 11px}
+#missionLab dialog label{margin:0 0 6px}
+.service-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#serviceConfirm{background:#fff6e8;border-radius:9px;padding:6px 12px}
+#missionLab #serviceConfirm p,#missionDelete{color:#983b13}
+#serviceMessage:empty{display:none}
+#missionLab #serviceMessage{padding:8px;background:#eff5ff;border-radius:8px}
+#serviceVoiceOff{float:right;margin:1px 0 6px 12px}
+.sim-sheet{background:#f3f6fd;padding:16px;border-radius:12px;margin:16px 0}
+#practiceRows{margin:6px 0 15px;display:grid;gap:4px}
+#practiceRows div{display:flex;justify-content:space-between;padding:6px 9px;border-radius:6px;font:14px Consolas,monospace}
+#practiceRows [aria-current=true]{background:#dbe9ff;color:#103e9f;font-weight:bold}
+#practiceEditor{width:100%;font:600 21px Consolas,monospace;letter-spacing:.1em}
+#missionLab #practiceStatus{font-size:15px;color:#174690;font-weight:600;margin:12px 0}
+#practiceClose{width:100%}
+@media(max-height:755px){
+  #missionLab .lab-scene{padding:12px}
+  #missionLab .lab-card{padding:14px 20px}
+  #missionLab .lab-heading h1{margin:2px 0;font-size:22px}
+  #missionLab .lab-heading svg{height:29px;width:29px}
+  #missionCompose{margin-top:9px}
+  #missionLab .lab-pair{padding-block:8px}
+  #missionLab .lab-pair-title{margin-top:9px}
+  #missionPrepare{margin-top:8px}
+  #missionLab .lab-fields select,#missionText,#missionPreview{padding-block:7px}
+  #missionPanel,#missionSetup{gap:10px}
+}
 .voice-line,.voice-buttons{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .voice-line{justify-content:space-between;color:#143465;font-size:13px}
 #voiceHint{color:#475578;font-size:12px}

@@ -82,7 +82,14 @@
         </svg>
         <h1 data-t="Parcel lookup|查询取件码"></h1>
       </div>
-      <p id="missionGoal"></p>
+      <div id="missionCompose">
+        <label for="missionText" data-t="Type a task or select a parcel below|输入任务，或从下方选择包裹"></label>
+        <div class="lab-command">
+          <input id="missionText" type="text" maxlength="128" spellcheck="false" autocomplete="off" aria-describedby="missionGoal">
+          <button id="missionPreview" data-t="Preview|预览"></button>
+        </div>
+      </div>
+      <p id="missionGoal" role="status"></p>
       <div class="lab-fields">
         <label><span data-t="Sample parcel|测试包裹"></span><select id="missionParcel"></select></label>
         <label><span data-t="Test display|测试屏幕"></span><select id="missionDisplay" disabled></select></label>
@@ -127,8 +134,12 @@
   </div>
   <aside id="missionPanel">
     <div id="missionSetup">
+      <div id="missionPractice">
+        <button id="missionDemo" data-t="Try offline · No key|免密钥离线演练"></button>
+        <p data-t="Simulated page and editor. No uploads, microphone or desktop input.|仅模拟网页和编辑器，不上传、不开麦、不操作桌面。"></p>
+      </div>
       <div class="line">
-        <h2 data-t="Before you start|运行前检查"></h2>
+        <h2 data-t="Live task|运行真实任务"></h2>
         <button id="missionRefresh" data-t="Recheck|重新检查"></button>
       </div>
       <div class="lab-check">
@@ -136,17 +147,9 @@
         <p id="missionPackage"></p>
       </div>
       <div class="lab-check">
-        <button id="missionEdit" hidden></button>
+        <button id="missionSettings" data-t="Services|服务设置"></button>
         <b>DeepSeek Flash</b>
         <p id="missionCredential"></p>
-        <div id="missionEntry" hidden>
-          <label for="missionKey" data-t="DeepSeek API key|DeepSeek API 密钥"></label>
-          <div class="lab-key">
-            <div id="missionSecret"></div>
-            <button id="missionSave" disabled data-t="Save locally|本地保存"></button>
-          </div>
-          <p data-t="Saved in Windows Credential Manager. No online check.|仅存入 Windows 凭据管理器，不在线验证。"></p>
-        </div>
       </div>
       <p id="missionAlert" role="status"></p>
       <label class="lab-consent">
@@ -166,6 +169,10 @@
       </dl>
       <p id="missionReason" role="status"></p>
       <p id="missionTiming" hidden></p>
+      <details id="missionBreakdown" hidden>
+        <summary data-t="Time from approval|批准后的时间线"></summary>
+        <dl id="missionMarks"></dl>
+      </details>
       <div id="missionResult" hidden>
         <b data-t="Notepad readback|记事本回读"></b>
         <output id="missionReadback"></output>
@@ -179,6 +186,54 @@
       <span data-t="or any mouse or keyboard input stops the run. Sent requests may still be billed.|或任何键鼠操作均可停止任务。已发送的请求仍可能计费。"></span>
     </div>
   </aside>
+  <dialog id="practiceDialog" aria-labelledby="practiceTitle">
+    <h2 id="practiceTitle" data-t="Offline rehearsal|离线演练"></h2>
+    <p data-t="Simulation inside this app. No model, microphone or system input.|仅在应用内模拟，不调用模型、麦克风或系统输入。"></p>
+    <div class="sim-sheet">
+      <b data-t="Sample page|模拟网页"></b>
+      <div id="practiceRows"></div>
+      <label for="practiceEditor" data-t="Simulated editor|模拟编辑区"></label>
+      <input id="practiceEditor" readonly autocomplete="off">
+    </div>
+    <p id="practiceStatus" role="status"></p>
+    <button id="practiceClose"></button>
+  </dialog>
+  <dialog id="servicesDialog" aria-labelledby="servicesTitle">
+    <div class="line">
+      <h2 id="servicesTitle" data-t="Task services|任务服务"></h2>
+      <button id="servicesClose" data-t="Done|完成"></button>
+    </div>
+    <h3 data-t="Visual actions|视觉执行"></h3>
+    <b>DeepSeek Flash</b> · <span id="serviceKeyState"></span>
+    <p data-t="api.deepseek.com receives the goal, recent actions and cropped test windows. Up to 8 billable requests per approved task.|api.deepseek.com 接收任务、近期动作和测试窗口裁剪图，每次批准最多 8 次计费请求。"></p>
+    <div class="service-actions">
+      <button id="missionEdit"></button>
+      <button id="missionTest" data-t="Test vision|测试看图"></button>
+      <button id="missionDelete" data-t="Delete key|删除密钥"></button>
+    </div>
+    <div id="missionEntry" hidden>
+      <label for="missionKey" data-t="DeepSeek API key|DeepSeek API 密钥"></label>
+      <div class="lab-key">
+        <div id="missionSecret"></div>
+        <button id="missionSave" disabled data-t="Save locally|本地保存"></button>
+      </div>
+      <p data-t="Stored in Windows Credential Manager. Saving does not send a request.|存入 Windows 凭据管理器，保存时不联网。"></p>
+    </div>
+    <div id="serviceConfirm" hidden>
+      <p id="confirmInfo"></p>
+      <div class="service-actions">
+        <button id="confirmAction"></button>
+        <button id="cancelAction" data-t="Cancel|取消"></button>
+      </div>
+    </div>
+    <p id="serviceMessage" role="status"></p>
+    <h3 data-t="Voice input|语音输入"></h3>
+    <b data-t="Windows Mandarin · on device|Windows 普通话 · 本地识别"></b>
+    <p id="serviceVoice"></p>
+    <button id="serviceVoiceOff" data-t="Turn off voice|关闭语音"></button>
+    <p data-t="Typing works without speech components. Use Enable mic in the task view to listen locally. No speech API key or cloud audio requests.|打字无需语音组件。在任务页点击开启麦克风后才本地聆听，无需语音密钥，不发送云端音频请求。"></p>
+    <p data-t="Qianwen Realtime is an external Codex skill. Its subscription credentials stay outside this app.|千问实时语音由独立的 Codex 技能提供，套餐凭据在应用外管理。"></p>
+  </dialog>
 </main>
 </body>
 </html>

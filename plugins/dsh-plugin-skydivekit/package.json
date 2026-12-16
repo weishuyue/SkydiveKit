@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-skydivekit",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Supervised Windows parcel tasks from the DeepSeek Harness Web command bar",
   "license": "MIT",
   "type": "module",

@@ -14,13 +14,13 @@ from contextlib import ExitStack
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mission import Child, clean_environment
-from mission_guard import Guard
+from mission_guard import Guard, GuardUnavailable
 from mission_host import SessionLock, placements
 from mission_loop import Stop, require
 from mission_windows import Desktop, preflight, root, text, gui, wc, wait_for, inside
 
 
-def trial(display):
+def trial(display, case="focus"):
     c.windll.user32.SetThreadDpiAwarenessContext(c.c_void_p(-4))
     cfg = preflight(display)
     started = time.monotonic()
@@ -43,20 +43,40 @@ def trial(display):
         before = d.observe()
         require(before.note == "" and before.target == "notepad", "target_not_blank")
         d.check()
-        # The decoy uses only the reserved progress area, outside both windows.
+        # The focus decoy uses the reserved strip. The non-activating
+        # occlusion case covers only the bound editor on the selected display.
         sx, sy, sw, sh = placements(cfg[1])[2]
-        decoy = gui.CreateWindowEx(wc.WS_EX_TOOLWINDOW, "STATIC", "SkydiveKit focus test",
+        style = wc.WS_EX_TOOLWINDOW
+        if case == "occlusion":
+            sx, sy = d.edit_rect[0]+10, d.edit_rect[1]+10
+            sw = 360
+            style |= wc.WS_EX_NOACTIVATE | wc.WS_EX_TOPMOST
+        decoy = gui.CreateWindowEx(style, "STATIC", "SkydiveKit focus test",
                                     wc.WS_POPUP, sx, sy, sw, sh, 0, 0, 0, None)
         stack.callback(gui.DestroyWindow, decoy)
         edit = gui.CreateWindowEx(0, "EDIT", "", wc.WS_CHILD | wc.WS_VISIBLE | wc.WS_BORDER,
                                    10, 4, 300, 26, decoy, 0, 0, None)
         require(inside(cfg[1], gui.GetWindowRect(decoy)), "decoy_out_of_bounds")
         g.check()
-        gui.ShowWindow(decoy, wc.SW_SHOW)
-        gui.SetForegroundWindow(decoy)
-        gui.SetFocus(edit)
-        wait_for(g.check, lambda: gui.GetForegroundWindow() == decoy and gui.GetFocus() == edit,
-                 1, "cannot_establish_wrong_focus")
+        original = d.pinned["notepad"][0]
+        if case == "occlusion":
+            gui.ShowWindow(decoy, wc.SW_SHOWNOACTIVATE)
+            require(gui.GetForegroundWindow() == original, "unexpected_focus")
+        else:
+            gui.ShowWindow(decoy, wc.SW_SHOW)
+            gui.SetForegroundWindow(decoy)
+            gui.SetFocus(edit)
+            # The hook should already be latched. Only inspect our own two
+            # windows from here. No guard reset, extra input or new capture.
+            wait_for(lambda: None, lambda: gui.GetForegroundWindow() == decoy and gui.GetFocus() == edit,
+                     1, "cannot_establish_wrong_focus")
+            if case == "return":
+                require(gui.GetForegroundWindow() == decoy and gui.IsWindow(original)
+                        and gui.IsChild(original, d.edit) and gui.GetWindowRect(original) == d.pinned["notepad"][2]
+                        and gui.GetWindowText(original).startswith(d.stem), "unexpected_focus")
+                gui.SetForegroundWindow(original)
+                wait_for(lambda: None, lambda: gui.GetForegroundWindow() == original, 1, "restore_failed")
+                wait_for(lambda: None, g._focus_lost.is_set, 1, "no_focus_event")
         # A second interlock forbids even a test write if the production gate regresses.
         dispatches = []
         def forbidden(*args, **kwargs):
@@ -66,13 +86,15 @@ def trial(display):
         try:
             d.execute({"kind": "type", "text": "ABC123"}, before)
             raise AssertionError("A stale action was accepted")
-        except Stop as stop:
-            require(str(stop) == "foreground_changed", "unexpected_stop")
-        g.check()
-        require(gui.GetForegroundWindow() == decoy and gui.GetFocus() == edit, "unexpected_focus")
+        except (Stop, GuardUnavailable) as stop:
+            reason = str(stop)
+            allowed = {"focus": {"foreground_changed", "focus_lost"}, "return": {"focus_lost"},
+                       "occlusion": {"occluded"}}[case]
+            require(reason in allowed, "unexpected_stop")
+        require(gui.GetForegroundWindow() == (decoy if case == "focus" else original), "unexpected_focus")
         require(not dispatches and text(edit) == text(d.edit) == "", "unexpected_write")
-        return dict(test="actual Windows focus change", proposal="fixed negative case",
-                    cloud_requests=0, stale_action="rejected", reason="foreground_changed",
+        return dict(test=case, proposal="fixed negative case",
+                    cloud_requests=0, stale_action="rejected", reason=reason,
                     original_empty=True, decoy_empty=True, dispatch_calls=0,
                     elapsed_ms=round(1000*(time.monotonic()-started)))
 
@@ -80,8 +102,9 @@ def trial(display):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--display", type=int, required=True)
+    p.add_argument("--case", choices=["focus", "return", "occlusion"], default="focus")
     p.add_argument("--run-isolated-test", action="store_true", required=True)
     args = p.parse_args()
     if sys.stdin.isatty():
         time.sleep(4)
-    print(json.dumps(trial(args.display)))
+    print(json.dumps(trial(args.display, args.case)))

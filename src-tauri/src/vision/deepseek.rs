@@ -6,6 +6,11 @@ use reqwest::{redirect::Policy, Client};
 use serde_json::{json, Value};
 use std::time::Duration;
 
+#[cfg(any(test, feature = "app"))]
+mod probe;
+#[cfg(feature = "app")]
+pub use probe::test_deepseek_key;
+
 const ENDPOINT: &str = "https://api.deepseek.com/chat/completions";
 const MODEL: &str = "deepseek-flash";
 const INSTRUCTIONS: &str = r#"Propose one next action for the user's task in this window.
@@ -113,6 +118,10 @@ async fn send(body: &Value, timeout: Duration) -> Result<Value, String> {
     #[cfg(feature = "app")]
     let key = key.or_else(crate::vault::load);
     let key = key.ok_or("Configure a DeepSeek key first.")?;
+    send_with_key(&key, body, timeout).await
+}
+
+async fn send_with_key(key: &str, body: &Value, timeout: Duration) -> Result<Value, String> {
     let client = Client::builder()
         .https_only(true)
         .no_proxy()

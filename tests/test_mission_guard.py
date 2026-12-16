@@ -19,6 +19,10 @@ class FakeWindows:
         self.ack = True
         self.partial = False
         self.pump_failure = threading.Event()
+        self.foreground = 11
+        self.foreground_callback = None
+        self.documents = {}
+        self.takeover_at = None
 
     def SetThreadDpiAwarenessContext(self, dpi):
         self.dpi.append(dpi)
@@ -42,6 +46,23 @@ class FakeWindows:
     def UnhookWindowsHookEx(self, handle):
         self.removed.append(handle)
         return 1
+
+    def SetWinEventHook(self, first, last, module, callback, pid, tid, flags):
+        if (first, last, module, pid, tid, flags) != (3, 3, None, 0, 0, 0) or self.fail_hook == 3:
+            return 0
+        self.foreground_callback = callback
+        return 35
+
+    def UnhookWinEvent(self, handle):
+        self.removed.append(handle)
+        return 1
+
+    def GetForegroundWindow(self):
+        return self.foreground
+
+    def activate(self, hwnd):
+        self.foreground = hwnd
+        self.foreground_callback(35, 3, hwnd, 0, 0, 0, 0)
 
     def CallNextHookEx(self, *_):
         self.forwarded += 1
@@ -81,6 +102,10 @@ class FakeWindows:
             else:
                 message = {4: 0x100, 6: 0x101}[packet.key.flags]
                 self.event(13, message, packet.key.dwExtraInfo, 16, 0xE7)
+                if message == 0x101:
+                    self.documents[self.foreground] = self.documents.get(self.foreground, "") + chr(packet.key.scan)
+                    if len(self.documents[self.foreground]) == self.takeover_at:
+                        self.event(14, 0x200)
         return count
 
 
@@ -121,6 +146,58 @@ class GuardTests(unittest.TestCase):
                 self.assertRaises(RuntimeError, guard.check)
                 self.assertRaises(RuntimeError, guard.type_text, "X")
         self.assertEqual(self.win.forwarded, 6)
+        self.assertFalse(self.win.sent)
+
+    def test_foreground_transfer_is_one_shot_and_only_between_the_bound_pair(self):
+        with mg.Guard() as guard:
+            guard.bind_foreground(11, 22)
+            for destination in (22, 11):
+                guard.expect_foreground(destination)
+                self.win.activate(destination)
+                guard.confirm_foreground(destination)
+            self.win.activate(22)
+            self.assertRaisesRegex(mg.GuardUnavailable, "^focus_lost$", guard.check)
+        self.assertEqual(self.win.removed, [35, 14, 13])
+        self.win.foreground = 11
+        with mg.Guard() as guard:
+            guard.bind_foreground(11, 22)
+            self.assertRaises(RuntimeError, guard.expect_foreground, 33)
+            self.assertRaises(RuntimeError, guard.check)
+        self.assertFalse(self.win.sent)
+
+    def test_foreign_window_during_an_approved_transfer_cannot_be_ignored(self):
+        with mg.Guard() as guard:
+            guard.bind_foreground(11, 22)
+            guard.expect_foreground(22)
+            self.win.activate(33)
+            self.win.activate(22)
+            self.assertRaisesRegex(mg.GuardUnavailable, "^focus_lost$", guard.confirm_foreground, 22)
+            self.assertRaisesRegex(mg.GuardUnavailable, "^focus_lost$", guard.type_text, "X")
+        self.assertFalse(self.win.sent)
+
+    def test_live_foreground_at_dispatch_blocks_pending_event_or_unconfirmed_transfer(self):
+        with mg.Guard() as guard:
+            guard.bind_foreground(11, 22)
+            self.win.foreground = 33  # asynchronous notification still queued
+            self.assertRaisesRegex(mg.GuardUnavailable, "^focus_lost$", guard.type_text, "X")
+        self.win.foreground = 11
+        with mg.Guard() as guard:
+            guard.bind_foreground(11, 22)
+            guard.expect_foreground(22)
+            self.win.activate(22)  # no successful independent target check yet
+            self.assertRaisesRegex(mg.GuardUnavailable, "^focus_lost$", guard.type_text, "X")
+        self.assertFalse(self.win.sent)
+
+    def test_foreground_watch_fails_closed(self):
+        self.win.fail_hook = 3
+        with mg.Guard() as guard:
+            self.assertRaisesRegex(mg.GuardUnavailable, "^guard_unresponsive$", guard.bind_foreground, 11, 22)
+            self.assertRaises(RuntimeError, guard.type_text, "X")
+        self.win.fail_hook = None
+        self.win.foreground = 33
+        with mg.Guard() as guard:
+            self.assertRaisesRegex(mg.GuardUnavailable, "^focus_lost$", guard.bind_foreground, 11, 22)
+            self.assertRaises(RuntimeError, guard.type_text, "X")
         self.assertFalse(self.win.sent)
 
     def test_held_modifier_and_dead_listener(self):

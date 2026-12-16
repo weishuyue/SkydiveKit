@@ -12,6 +12,9 @@ import time
 
 _DWORD, _WORD, _PTR = c.c_uint32, c.c_uint16, c.c_size_t
 _HOOK = getattr(c, "WINFUNCTYPE", c.CFUNCTYPE)(c.c_ssize_t, c.c_int, _PTR, c.c_ssize_t)
+_WINEVENT = getattr(c, "WINFUNCTYPE", c.CFUNCTYPE)(
+    None, c.c_void_p, _DWORD, c.c_void_p, c.c_int32, c.c_int32, _DWORD, _DWORD)
+_EVENT_SYSTEM_FOREGROUND = 0x0003
 _WH_KEYBOARD_LL, _WH_MOUSE_LL = 13, 14
 _KEY_INJECTED, _MOUSE_INJECTED = 0x10, 0x01
 _MOVE_ABSOLUTE_VIRTUAL = 0x0001 | 0x8000 | 0x4000
@@ -76,6 +79,9 @@ def _win32():
     bind(user.SetThreadDpiAwarenessContext, ptr, ptr)
     bind(user.SetWindowsHookExW, ptr, integer, _HOOK, ptr, _DWORD)
     bind(user.UnhookWindowsHookEx, integer, ptr)
+    bind(user.SetWinEventHook, ptr, _DWORD, _DWORD, ptr, _WINEVENT, _DWORD, _DWORD, _DWORD)
+    bind(user.UnhookWinEvent, integer, ptr)
+    bind(user.GetForegroundWindow, ptr)
     bind(user.CallNextHookEx, c.c_ssize_t, ptr, integer, _PTR, c.c_ssize_t)
     bind(user.PeekMessageW, integer, c.POINTER(_Message), ptr, _DWORD, _DWORD, _DWORD)
     bind(user.MsgWaitForMultipleObjectsEx, _DWORD, _DWORD, ptr, _DWORD, _DWORD, _DWORD)
@@ -97,6 +103,12 @@ class Guard:
         self.tag = secrets.randbelow(0x7fffffff) + 1
         self._stopped = threading.Event()
         self._intervention = threading.Event()
+        self._focus_lost = threading.Event()
+        self._bind_requested = threading.Event()
+        self._focus_ready = threading.Event()
+        self._focus_lock = threading.Lock()
+        self._foreground = self._alternate = self._expected = None
+        self._switched = threading.Event()
         self._ready = threading.Event()
         self._ack = threading.Event()
         self._thread = threading.Thread(target=self._listen, name="mission-guard", daemon=True)
@@ -157,8 +169,58 @@ class Guard:
             return self._user.CallNextHookEx(None, code, message, address)
         return forward
 
+    def _foreground_event(self, hook, event, hwnd, obj, child, thread, tick):
+        # No titles or input data. The event's HWND matters even when the
+        # foreground has already changed back by the time we receive it.
+        try:
+            with self._focus_lock:
+                if hwnd == self._foreground:
+                    return
+                if hwnd and hwnd == self._expected:
+                    self._foreground, self._alternate = hwnd, self._foreground
+                    self._expected = None
+                    self._switched.set()
+                    return
+                self._focus_lost.set()
+                self._stopped.set()
+        except BaseException:
+            self._stopped.set()
+
+    def bind_foreground(self, browser, editor):
+        """Arm once, after setup has verified the new private window pair."""
+        self._verify(None)
+        if self._bind_requested.is_set() or not browser or not editor or browser == editor:
+            self._abort()
+        self._foreground, self._alternate = browser, editor
+        self._bind_requested.set()
+        if not self._focus_ready.wait(_PUMP_TIMEOUT):
+            self._unavailable()
+        self.check()
+        if self._user.GetForegroundWindow() != browser:
+            self._focus_lost.set()
+            self._unavailable()
+
+    def expect_foreground(self, destination):
+        """Allow exactly one transfer to the other bound window."""
+        self._verify(None)
+        with self._focus_lock:
+            if not destination or destination != self._alternate or self._expected or self._switched.is_set():
+                self._abort()
+            self._expected = destination
+
+    def confirm_foreground(self, destination):
+        self._verify(None)
+        if not self._switched.wait(_PUMP_TIMEOUT):
+            self._unavailable()
+        self.check()
+        if self._foreground != destination or self._user.GetForegroundWindow() != destination:
+            self._focus_lost.set()
+            self._unavailable()
+        self._switched.clear()
+        self.check()
+
     def _listen(self):
-        user, handles = self._user, []
+        user, handles, foreground_hook = self._user, [], None
         try:
             msg = _Message()
             user.PeekMessageW(c.byref(msg), None, 0, 0, 0)  # create thread queue
@@ -171,7 +233,17 @@ class Guard:
                     return
                 handles.append(handle)
             self._heartbeat = time.monotonic()
+            foreground_callback = _WINEVENT(self._foreground_event)
             while not self._stopped.is_set():
+                if not foreground_hook and self._bind_requested.is_set():
+                    # Install on the pumping thread only after setup. This
+                    # avoids delivering stale startup events into the task.
+                    foreground_hook = user.SetWinEventHook(
+                        _EVENT_SYSTEM_FOREGROUND, _EVENT_SYSTEM_FOREGROUND, None,
+                        foreground_callback, 0, 0, 0)  # WINEVENT_OUTOFCONTEXT
+                    if not foreground_hook:
+                        return
+                    self._focus_ready.set()
                 # Peek dispatches sent hook notifications. Bounded waits let
                 # shutdown work without a window, thread ID or posted WM_QUIT.
                 if user.MsgWaitForMultipleObjectsEx(0, None, 25, 0x04FF, 4) not in (0, 258):
@@ -188,6 +260,13 @@ class Guard:
         finally:
             self._stopped.set()
             self._ready.set()
+            self._focus_ready.set()
+            if foreground_hook:
+                try:
+                    if not user.UnhookWinEvent(foreground_hook):
+                        self._clean = False
+                except BaseException:
+                    self._clean = False
             for handle in reversed(handles):
                 try:
                     if not user.UnhookWindowsHookEx(handle):
@@ -203,6 +282,8 @@ class Guard:
         self._stopped.set()
         if self._intervention.is_set():
             self._abort()
+        if self._focus_lost.is_set():
+            raise GuardUnavailable("focus_lost")
         raise GuardUnavailable("guard_unresponsive")
 
     def check(self):
@@ -229,6 +310,14 @@ class Guard:
         batch = (_Input * len(packets))(*packets)
         self._ack.clear()
         self.check()
+        if self._bind_requested.is_set():
+            # WinEvents are asynchronous. Verify the live foreground at the
+            # input boundary as well. No input during an unconfirmed transfer.
+            current = self._user.GetForegroundWindow()
+            if current != self._foreground or self._switched.is_set():
+                self._focus_lost.set()
+                self._unavailable()
+            self.check()
         try:
             sent = self._user.SendInput(len(batch), batch, c.sizeof(_Input))
         except BaseException:

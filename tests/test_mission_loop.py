@@ -3,7 +3,11 @@ import json
 import unittest
 from unittest.mock import Mock, call, patch
 
-from scripts import mission_loop as loop
+from scripts import mission_guard as mg, mission_loop as loop
+if __package__:
+    from .test_mission_guard import FakeWindows
+else:
+    from test_mission_guard import FakeWindows
 
 
 GOAL = "Copy the collection code for parcel P-17 into the empty Notepad document."
@@ -196,6 +200,104 @@ class MissionTests(unittest.TestCase):
             self.mission()
         self.windows.execute.assert_not_called()
         self.planner.assert_called_once()
+
+    def test_focus_returns_before_the_old_proposal_but_does_not_restore_approval(self):
+        win = FakeWindows()
+        with patch.object(mg, "_win32", return_value=(win, 123)), mg.Guard() as guard:
+            guard.bind_foreground(11, 22)
+            self.windows.observe.return_value = frame()
+            self.windows.check.side_effect = guard.check
+
+            def late_reply(_):
+                win.activate(33)
+                win.activate(11)
+                self.assertEqual(win.GetForegroundWindow(), 11)
+                return {"action": CLICK}
+
+            self.planner.side_effect = late_reply
+            with self.assertRaisesRegex(mg.GuardUnavailable, "^focus_lost$"):
+                self.mission()
+            self.assertRaisesRegex(mg.GuardUnavailable, "^focus_lost$", guard.click, *win.cursor)
+        self.windows.execute.assert_not_called()
+        self.planner.assert_called_once()
+        self.assertEqual([row["status"] for row in self.log], ["request_started"])
+        self.assertEqual(win.sent, [])
+        self.assertEqual(win.documents, {})
+
+    def test_takeover_after_two_characters_then_fresh_task_cannot_resume_old_write(self):
+        win = FakeWindows()
+        win.documents = {22: "", 33: "", 44: ""}
+
+        def attempt(guard, editor, code, log, planner):
+            frames, actions = fixture()
+            for observation in frames:
+                observation.state["code"] = code
+            actions[4] = dict(WRITE, text=code)
+            planner.side_effect = [{"action": action} for action in actions]
+            win.foreground = 11
+            guard.bind_foreground(11, editor)
+            source = Mock(spec=loop.Observations)
+            source.observe.return_value = frames[0]
+            source.check.side_effect = guard.check
+            following = iter(frames[1:])
+
+            def execute(action, before):
+                after = next(following)
+                if action["kind"] == "click":
+                    guard.click(*win.cursor)
+                elif action["kind"] == "switch":
+                    guard.expect_foreground(editor)
+                    win.activate(editor)
+                    guard.confirm_foreground(editor)
+                else:
+                    guard.type_text(action["text"], verify=lambda: win.GetForegroundWindow() == editor)
+                    after.note = win.documents[editor]
+                return after
+
+            source.execute.side_effect = execute
+            return loop.run(source, planner, GOAL, PARCEL, log)
+
+        with patch.object(mg, "_win32", return_value=(win, 123)):
+            win.takeover_at = 2
+            with mg.Guard() as stopped:
+                with self.assertRaisesRegex(RuntimeError, "Mission stopped by input guard"):
+                    attempt(stopped, 22, CODE, self.log, self.planner)
+                self.assertEqual(win.documents, {22: CODE[:2], 33: "", 44: ""})
+                self.assertEqual(self.planner.call_count, 5)
+                self.assertEqual([row["status"] for row in self.log], ["observed"] * 4 + ["dispatch_unconfirmed"])
+            old_log = self.log.copy()
+            win.takeover_at = None
+            new_log, new_planner = [], Mock()
+            with mg.Guard() as fresh:
+                self.assertRaises(RuntimeError, stopped.type_text, CODE[2:])
+                self.assertEqual(attempt(fresh, 44, "LK9012", new_log, new_planner), "LK9012")
+                self.assertRaises(RuntimeError, stopped.type_text, CODE[2:])
+        self.assertEqual(win.documents, {22: CODE[:2], 33: "", 44: "LK9012"})
+        self.assertEqual(self.log, old_log)
+        self.assertEqual(self.planner.call_count, 5)
+        self.assertEqual(new_planner.call_args_list[0].args[0]["history"], [])
+        self.assertEqual([row["status"] for row in new_log], ["observed"] * 5 + ["verified"])
+
+    def test_takeover_while_host_updates_progress_blocks_request_or_success(self):
+        for stage in ("request", "done"):
+            with self.subTest(stage=stage):
+                frames, actions = fixture()
+                self.windows.check.side_effect = None
+                self.windows.observe.return_value = frames[0]
+                self.windows.execute.side_effect = frames[1:]
+                self.planner.side_effect = [{"action": a} for a in actions]
+                self.log.clear()
+
+                def progress(event):
+                    if event == stage:
+                        self.windows.check.side_effect = loop.Stop("cancelled")
+
+                with self.assertRaisesRegex(loop.Stop, "^cancelled$"):
+                    self.mission(progress=progress)
+                self.assertNotIn("verified", [row["status"] for row in self.log])
+                if stage == "request":
+                    self.planner.assert_not_called()
+                    self.windows.execute.assert_not_called()
 
     def test_done_requires_verified_result_and_five_prior_actions(self):
         self.rejected(frame(target="notepad", note="wrong"), DONE, "result_not_verified")

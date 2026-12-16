@@ -1,13 +1,65 @@
-"""Offline checks of physical work-area geometry. No Win32 calls or host startup."""
+"""Offline checks of work-area geometry and the strip. No native windows."""
+import io
+from contextlib import redirect_stdout
 import sys
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from scripts import mission_loop
 
 # The packaged host imports its sibling directly. Keep that alias local to import.
 with patch.dict(sys.modules, {"mission_loop": mission_loop}):
-    from scripts.mission_host import placements
+    from scripts.mission_host import Host, MissionTiming, placements
+
+
+class StripTests(unittest.TestCase):
+    def host(self, **options):
+        with patch("threading.Thread"):
+            return Host(MissionTiming(0, clock=lambda: 0), **options)
+
+    def test_source_and_audio_are_distinct_from_upload_state(self):
+        desktop = self.host().strip_text("Preparing")
+        for label in ("SkydiveKit", "Desktop", "Chrome", "Notepad", "No upload", "Mic off"):
+            self.assertIn(label, desktop)
+        self.assertNotIn("DeepSeek", desktop)
+        self.assertIn("合成语音 · Mic off", self.host(drill=True).strip_text("Checking"))
+        hosted = self.host(from_harness=True, voice=True)
+        with patch.object(hosted, "show") as show, redirect_stdout(io.StringIO()):
+            hosted.progress("request")
+            text = hosted.strip_text(show.call_args.args[0])
+            for label in ("Harness", "Mic on", "DeepSeek Flash", "Calls 1", "Uploading"):
+                self.assertIn(label, text)
+            hosted.progress("click")
+            self.assertIn("1 步", hosted.strip_text(show.call_args.args[0]))
+
+    def test_stop_never_activates_a_window_or_permits_resume(self):
+        host = self.host()
+        gui = Mock()
+        gui.PumpWaitingMessages.return_value = 0
+        wc = SimpleNamespace(WM_MOUSEACTIVATE=33, MA_NOACTIVATE=3, WM_CLOSE=16,
+                             WM_COMMAND=273, BN_CLICKED=0)
+        with patch.dict(sys.modules, {"win32gui": gui, "win32con": wc}):
+            host.button = 12
+            self.assertEqual(host._window_proc(1, wc.WM_MOUSEACTIVATE, 0, 0), wc.MA_NOACTIVATE)
+            host._window_proc(1, wc.WM_COMMAND, 2, 11)
+            self.assertFalse(host.stop.is_set())
+            host._window_proc(1, wc.WM_COMMAND, 2, host.button)
+            for _ in range(2):
+                with self.assertRaisesRegex(mission_loop.Stop, "^cancelled$"):
+                    host.pump()
+            gui.SetForegroundWindow.assert_not_called()
+
+    def test_close_and_quit_are_also_stop_signals(self):
+        gui = Mock()
+        gui.PumpWaitingMessages.return_value = 1
+        wc = SimpleNamespace(WM_MOUSEACTIVATE=33, WM_CLOSE=16)
+        with patch.dict(sys.modules, {"win32gui": gui, "win32con": wc}):
+            host = self.host()
+            host._window_proc(1, wc.WM_CLOSE, 0, 0)
+            self.assertTrue(host.stop.is_set())
+            with self.assertRaisesRegex(mission_loop.Stop, "^cancelled$"):
+                self.host().pump()
 
 
 class PlacementTests(unittest.TestCase):

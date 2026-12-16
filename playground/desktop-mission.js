@@ -6,6 +6,9 @@
   const pinned = params.has('mission');
   const lab = $('missionLab'), parcel = $('missionParcel'), display = $('missionDisplay');
   const consent = $('missionConsent'), start = $('missionStart'), stop = $('missionStop');
+  const draft = $('missionText'), settings = $('servicesDialog'), practice = $('practiceDialog');
+  let dirty = false, draftIssue = '', composing = false, justComposed = false;
+  let keyAction = '', serviceMessage = '', demoTimer;
   const phases = {
     starting: ['Preparing test windows', '正在准备测试窗口'],
     running: ['Running task', '正在执行任务'],
@@ -51,10 +54,15 @@
     disconnected: ['Status unavailable. Press Esc to take over. Check the test windows before retrying.', '无法获取状态，请按 Esc 接管并核对测试窗口。']
   };
   function reason(code) {
-    if (['focus_lost', 'foreground_changed', 'setup_foreground_changed', 'occluded', 'window_binding_changed'].includes(code)) {
-      return tr('A test window lost focus, moved or was covered. Clear the display and retry.',
-        '测试窗口失焦、移动或被遮挡。请清空测试屏幕后重试。');
-    }
+    if (['setup_timeout', 'browser_timeout','no_browser_window','browser_not_ready'].includes(code))
+      return tr('Setup timed out. Close any Chrome startup prompts and check the test area.', '准备超时，请关闭 Chrome 启动提示并检查测试区域。');
+    if (['occluded','unsafe_hit_test','window_hidden'].includes(code))
+      return tr('A test window is covered. Move floating panels off the test screen.', '测试窗口被遮挡，请移走通知或悬浮面板。');
+    if (['focus_lost','foreground_changed','setup_foreground_changed','browser_not_foreground','editor_not_foreground','focus_transfer_failed'].includes(code))
+      return tr('Focus changed. Check both windows and start a new task. Earlier actions were discarded.',
+        '焦点已切换，旧提议已失效。请检查两个窗口后重新发起任务。');
+    if (['layout_changed','window_binding_changed','display_changed'].includes(code))
+      return tr('The window or display changed. Check placement and select the display again.', '窗口位置或屏幕布局变化，请检查窗口并重新选择显示器。');
     return tr(...(Object.hasOwn(fixes, code) ? fixes[code] : fixes.failed));
   }
 
@@ -68,13 +76,98 @@
   const scope = () => parcel.value + '/' + display.value + '/' + voice.mode + '/' + (voice.epoch || 0);
   const valid = () => parcels.includes(parcel.value) && info?.displays.includes(Number(display.value)) &&
     (!pinned || (parcel.value === params.get('mission') && display.value === params.get('display')));
-  const ready = () => info?.ready && voice.event !== 'loading' && (info.credential || drill()) && valid() && $('missionPair').checked &&
+  const ready = () => !dirty && !composing && !settings.open && !practice.open &&
+    info?.ready && voice.event !== 'loading' && (info.credential || drill()) && valid() && $('missionPair').checked &&
     !checking && !saving && !editing && !disconnected && (pinned ? state?.phase === 'pending' : !state);
 
   function revoke() {
     approved = '';
     consent.checked = false;
   }
+
+  // Only the selected fixture ID crosses IPC. Never forward the user's draft.
+  function preview() {
+    if (pinned || state || lab.hidden || composing || saving || practice.open || settings.open) return;
+    revoke();
+    const text = draft.value.normalize('NFKC').trim();
+    const codes = text.match(/[a-z]{2}-[0-9]{3}/gi) || [];
+    const m = /^(?:查(?:询)?(?:包裹)?\s*|look\s+up\s+(?:parcel\s+)?)([A-Z]{2}-[0-9]{3})[。.!！]?$/i.exec(text);
+    const id = m?.[1].toUpperCase();
+    draftIssue = !codes.length ? 'missing' : codes.length > 1 ? 'multiple' :
+      !m ? 'scope' : !parcels.includes(id) ? 'unknown' : '';
+    dirty = !!draftIssue;
+    if (!dirty) parcel.value = id;
+    paint();
+  }
+  const draftHints = {
+    missing: ['Include a parcel ID, e.g. Look up RK-374.', '请填写包裹编号，例如「查 RK-374」。'],
+    multiple: ['Enter only one parcel ID.', '一次只能查询一个包裹，请保留一个编号。'],
+    scope: ['Only a sample parcel lookup is supported. Try Look up RK-374.', '只支持模拟包裹查询，例如「查 RK-374」。'],
+    unknown: ['Unknown parcel. Choose an ID from the list.', '没有这个测试包裹，请从列表中选择。'],
+    edited: ['Press Enter to preview. This will not start a task.', '按回车预览任务，预览不会启动执行。']
+  };
+  function modified() {
+    if (pinned || state) return;
+    dirty = true;
+    draftIssue = '';
+    revoke();
+    paint();
+  }
+  draft.oninput = modified;
+  draft.addEventListener('compositionstart', () => { composing = true; modified(); });
+  draft.addEventListener('compositionend', () => { composing = false; justComposed = true; modified(); });
+  draft.onkeyup = e => { if (!e.isComposing) justComposed = false; };
+  draft.onblur = () => { composing = justComposed = false; };
+  draft.onkeydown = e => {
+    if (e.isComposing || composing || e.keyCode === 229) return;
+    if (e.key !== 'Enter') { justComposed = false; return; }
+    e.preventDefault();
+    if (justComposed || e.repeat || !e.isTrusted) return;
+    preview();
+  };
+  $('missionPreview').onclick = e => { if (e.isTrusted) preview(); };
+
+  // A keyless rehearsal lives entirely in a local dialog. It cannot publish a
+  // verified desktop status, invoke Tauri, or affect a pending Harness request.
+  function rehearse() {
+    if (pinned || state || dirty || voice.mode || !parcels.includes(parcel.value) ||
+        settings.open || practice.open || saving || lab.hidden) return;
+    revoke();
+    const id = parcel.value, editor = $('practiceEditor'), rows = $('practiceRows');
+    const codes = new Map(parcels.map((name, i) => [name, 'LAB' + (317 + i * 53)]));
+    const index = parcels.indexOf(id);
+    const row = name => {
+      const div = document.createElement('div'), code = document.createElement('span');
+      div.append(name, code);
+      div.dataset.id = name;
+      code.textContent = codes.get(name);
+      return div;
+    };
+    rows.replaceChildren(...[1, 0, 2].map(n => row(parcels[(index+n) % parcels.length])));
+    editor.value = '';
+    $('practiceStatus').textContent = tr('Looking up ', '正在查找 ') + id;
+    $('practiceClose').textContent = tr('Cancel', '取消');
+    practice.showModal();
+    paint();
+    const match = Array.from(rows.children).find(r => r.dataset.id === id);
+    match.setAttribute('aria-current','true');
+    demoTimer = setTimeout(() => {
+      if (!practice.open) return;
+      editor.value = match.lastElementChild.textContent;
+      $('practiceStatus').textContent = tr('Checking the simulated editor…', '正在核对模拟编辑区…');
+      demoTimer = setTimeout(() => {
+        if (!practice.open) return;
+        const ok = match.dataset.id === id && editor.value === codes.get(id);
+        $('practiceStatus').textContent = ok
+          ? tr('Simulation matched · ', '模拟回读一致 · ') + id + ' → ' + editor.value
+          : tr('Simulation mismatch. Nothing was sent.', '模拟回读不一致，未发送任何内容。');
+        $('practiceClose').textContent = tr('Back to preview', '返回预览');
+      }, 520);
+    }, 560);
+  }
+  $('missionDemo').onclick = e => { if (e.isTrusted) rehearse(); };
+  $('practiceClose').onclick = () => practice.close();
+  practice.onclose = () => { clearTimeout(demoTimer); $('practiceEditor').value = ''; paint(); };
 
   function voicePanel(setup) {
     $('voiceBox').hidden = !invoke || !setup;
@@ -142,6 +235,88 @@
     secret.append(key);
   }
 
+  const probeErrors = {
+    auth: ['Key rejected. Check or replace it.', '认证失败，请核对或替换密钥。'],
+    missing: ['No saved key.', '本机未保存密钥。'],
+    balance: ['Check the DeepSeek account balance.', '请检查 DeepSeek 账户余额。'],
+    rate: ['Rate limited. Try later.', '服务限流，请稍后再试。'],
+    timeout: ['Request timed out. Check the network.', '请求超时，请检查网络。'],
+    network: ['Could not connect. Check the network.', '连接失败，请检查网络。'],
+    service: ['Service unavailable. Try later.', '服务暂时不可用，请稍后再试。'],
+    busy: ['Finish the current operation first.', '请等待当前操作结束。'],
+    miss: ['Connected. The target was missed.', '已连接，未命中测试目标。'],
+    invalid: ['Connected. The reply did not pass validation.', '已连接，返回内容未通过验证。']
+  };
+  function renderServices() {
+    $('serviceKeyState').textContent = $('missionCredential').textContent;
+    $('serviceVoice').textContent = voice.mode === 'mic' ? tr('Microphone enabled', '麦克风已开启') :
+      voice.mode ? tr('Synthetic test · Mic off', '合成测试 · 关麦') : tr('Off · Typing available', '语音已关闭 · 可打字');
+    $('serviceVoiceOff').hidden = !voice.mode;
+    $('serviceMessage').textContent = serviceMessage;
+    $('missionEdit').disabled = checking || saving || !invoke;
+    $('missionEdit').textContent = editing ? tr('Cancel','取消') : info?.credential ? tr('Replace','更换密钥') : tr('Add key','配置密钥');
+    $('missionDelete').hidden = $('missionTest').hidden = !info?.credential || editing;
+    $('missionDelete').disabled = $('missionTest').disabled = checking || saving;
+    $('serviceConfirm').hidden = !keyAction;
+    const test = keyAction === 'test';
+    $('confirmInfo').textContent = test ?
+      tr('Send one synthetic image to DeepSeek Flash? One request may be billed. No screen capture or input.',
+        '向 DeepSeek Flash 发送一张合成测试图？可能产生一次请求费用。不截屏，不操作桌面。') :
+      tr('Remove the local DeepSeek key from Windows Credential Manager? This affects other runs on this account.',
+        '从 Windows 凭据管理器删除本机 DeepSeek 密钥？该账户的后续任务需要重新配置。');
+    $('confirmAction').textContent = test ? tr('Send test image','发送测试图') : tr('Confirm deletion','确认删除');
+    $('confirmAction').disabled = saving || checking;
+    $('missionEntry').hidden = !editing;
+    $('missionSave').disabled = checking || saving || !$('missionKey')?.value.trim();
+  }
+  $('missionSettings').onclick = e => {
+    if (!e.isTrusted || !invoke || saving || checking || (state && !pending()) || settings.open) return;
+    revoke();
+    keyAction = serviceMessage = '';
+    settings.showModal();
+    paint();
+  };
+  $('servicesClose').onclick = () => settings.close();
+  settings.onclose = () => { keyAction = ''; editKey(false); paint(); };
+  $('serviceVoiceOff').onclick = e => { if (e.isTrusted && settings.open) changeVoice('off'); };
+  function confirmKey(action) {
+    if (!settings.open || saving || checking || !info?.credential) return;
+    editKey(false);
+    keyAction = action;
+    serviceMessage = '';
+    paint();
+  }
+  $('missionDelete').onclick = e => { if (e.isTrusted) confirmKey('delete'); };
+  $('missionTest').onclick = e => { if (e.isTrusted) confirmKey('test'); };
+  $('cancelAction').onclick = () => confirmKey('');
+  $('confirmAction').onclick = async e => {
+    if (!e.isTrusted || !settings.open || !keyAction || saving || checking || !info?.credential || active()) return;
+    const test = keyAction === 'test';
+    keyAction = '';
+    saving = true;
+    serviceMessage = test ? tr('Testing with a synthetic image…','正在用合成图测试…') : tr('Removing key…','正在删除…');
+    revoke();
+    paint();
+    try {
+      if (test) {
+        const ms = await invoke('mission_test_key', {consent:true});
+        if (!Number.isSafeInteger(ms) || ms < 0) throw 'invalid';
+        serviceMessage = tr('Synthetic target located. No desktop task ran.', '已命中合成图目标，未执行桌面任务。') + ' ' + ms + ' ms';
+      } else {
+        if (!await invoke('mission_delete_key', {confirm:true})) throw 'delete';
+        info.credential = false;
+        serviceMessage = tr('Local key removed.', '本机密钥已删除。');
+      }
+    } catch (error) {
+      if (error === 'missing') info.credential = false;
+      serviceMessage = Object.hasOwn(probeErrors,error) ? tr(...probeErrors[error]) :
+        test ? tr('Test failed. Check the service.', '测试失败，请检查服务。') : tr('Could not remove the key.', '删除密钥失败。');
+    } finally {
+      saving = false;
+      paint();
+    }
+  };
+
   function renderSetup() {
     const unavailable = !invoke || checking || saving;
     $('missionRefresh').disabled = unavailable;
@@ -151,10 +326,8 @@
     $('missionCredential').textContent = info?.credential ? tr('Local key available', '已配置本地密钥')
       : saving ? tr('Saving locally…', '正在本地保存…') : info ? tr('Key required', '需要配置密钥') : '—';
     $('missionCredential').parentElement.classList.toggle('ready', !!info?.credential);
-    $('missionEdit').hidden = !info?.credential || unavailable;
-    $('missionEdit').textContent = editing ? tr('Cancel', '取消') : tr('Replace', '更换');
-    $('missionEntry').hidden = !editing;
-    $('missionSave').disabled = unavailable || !$('missionKey')?.value.trim();
+    $('missionSettings').disabled = unavailable;
+    renderServices();
     let issue = warning;
     if (disconnected) issue = 'disconnected';
     else if (info && !valid() && pinned) issue = 'invalid';
@@ -180,6 +353,22 @@
     if (Number.isSafeInteger(state.voice_ms)) timings.push(tr('Synthetic recognition ','合成音频识别 ') + state.voice_ms + ' ms');
     $('missionTiming').hidden = !timings.length;
     $('missionTiming').textContent = timings.join(' · ');
+    const marks = state.milestones || {};
+    $('missionBreakdown').hidden = !Object.keys(marks).length;
+    const labels = [
+      ['approved','Approved','批准'], ['spawn','Launch','启动进程'], ['python_start','Worker (est.)','执行器（估计）'],
+      ['editor_start','Open Notepad','打开记事本'], ['editor_ready','Editor ready','编辑区就绪'],
+      ['browser_start','Start Chrome','打开浏览器'], ['browser_ready','Page ready','测试页就绪'],
+      ['bound','Bound windows','绑定窗口'], ['first_frame','First frame','首帧'],
+      ['first_action','First action','首次动作'], ['readback','Readback','回读'],
+      ['stop_requested','Stop requested','请求停止'], ['stopped','Worker stopped','执行器停止'], ['finished','Finished','结束']
+    ];
+    $('missionMarks').replaceChildren(...labels.flatMap(([name,en,cn]) => {
+      const label = document.createElement('dt'), value = document.createElement('dd');
+      label.textContent = tr(en,cn);
+      value.textContent = Number.isSafeInteger(marks[name]) ? marks[name]+' ms' : '—';
+      return [label,value];
+    }));
     $('missionReset').hidden = active() || pinned;
     $('missionResult').hidden = !verified;
     $('missionReadback').textContent = verified ? state.readback : '';
@@ -199,9 +388,16 @@
     lab.classList.toggle('active', active());
     $('singleTab').disabled = $('playground').hidden = pinned || active() || saving;
     $('missionPinned').hidden = !pinned;
+    $('missionCompose').hidden = $('missionPractice').hidden = pinned || !setup;
+    draft.disabled = locked;
+    draft.placeholder = tr('Look up RK-374','查 RK-374');
+    draft.setAttribute('aria-invalid', String(!!draftIssue));
+    $('missionPreview').disabled = locked || composing;
+    $('missionDemo').disabled = locked || dirty || !!voice.mode || practice.open || settings.open;
+    $('missionGoal').dataset.error = String(!!draftIssue);
     parcel.disabled = $('missionPair').disabled = locked;
     display.disabled = locked || checking || !info?.displays.length;
-    $('missionGoal').textContent = parcel.value ? tr(
+    $('missionGoal').textContent = dirty ? tr(...draftHints[draftIssue || 'edited']) : parcel.value ? tr(
       'Find the collection code for parcel ' + parcel.value + ' and write only that code in Notepad.',
       '查询 ' + parcel.value + '，只将取件码写入记事本。'
     ) : reason('invalid');
@@ -216,7 +412,10 @@
       $('missionHistory').hidden = true;
       $('missionReadback').textContent = '';
       renderSetup();
-    } else renderProgress();
+    } else {
+      if (settings.open) settings.close();
+      renderProgress();
+    }
   }
 
   async function refresh() {
@@ -238,7 +437,6 @@
       display.value = previous || (!pinned && displays.length === 1 ? String(displays[0]) : '');
       if (!display.value) display.value = '';
       initialDisplay = null;
-      if (!lab.hidden && (!state || pending()) && !info.credential && !drill()) editKey(true);
     } catch {
       display.replaceChildren();
     } finally {
@@ -313,28 +511,40 @@
   $('singleTab').onclick = () => openLab(false);
   $('missionRefresh').onclick = refresh;
   $('missionEdit').onclick = () => {
+    if (!settings.open || saving || checking) return;
+    serviceMessage = keyAction = '';
     editKey(!editing);
     paint();
     $('missionKey')?.focus();
   };
   $('missionSave').onclick = async event => {
-    if (!event.isTrusted || !editing || saving || $('missionSave').disabled) return;
+    if (!event.isTrusted || !settings.open || !editing || saving || $('missionSave').disabled) return;
     const key = $('missionKey').value.trim();
     editKey(false);
     saving = true;
     paint();
     try {
       if (!await invoke('mission_save_key', { key })) throw new Error();
+      serviceMessage = tr('Saved locally. Vision not yet tested.', '已在本机保存，尚未测试看图。');
       saving = false;
       refresh();
     } catch {
       saving = false;
-      if (!state || pending()) editKey(true);
+      if (settings.open && (!state || pending())) editKey(true);
+      serviceMessage = reason('save');
       warning = 'save';
       paint();
     }
   };
-  parcel.onchange = display.onchange = $('missionPair').onchange = () => { revoke(); paint(); };
+  parcel.onchange = () => {
+    if (!pinned && !state) {
+      dirty = false;
+      draftIssue = draft.value = '';
+    }
+    revoke();
+    paint();
+  };
+  display.onchange = $('missionPair').onchange = () => { revoke(); paint(); };
   consent.onchange = event => {
     if (event.isTrusted && ready() && consent.checked) approved = scope();
     else revoke();
@@ -359,7 +569,7 @@
   };
   document.addEventListener('desktop-language', paint);
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !lab.hidden && !e.repeat) stop.onclick();
+    if (e.key === 'Escape' && !lab.hidden && !e.repeat && !e.isComposing && !settings.open && !practice.open) stop.onclick();
   });
   window.addEventListener('focus', () => {
     if (!lab.hidden && invoke && (active() || pending()) && timer) sync('mission_status');

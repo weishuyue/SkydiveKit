@@ -165,7 +165,8 @@ def wait_for(check, read, timeout, reason):
 
 
 class Desktop:
-    def __init__(self, guard, display, cfg):
+    def __init__(self, guard, display, cfg, *, timing=None, pump=None):
+        self.timing, self.pump = timing, pump
         self.guard, self.display, self.cfg = guard, display, cfg
         self.target = None
         self.pinned = {}
@@ -177,6 +178,9 @@ class Desktop:
 
     def check(self):
         self.guard.check()
+        if self.pump:
+            self.pump()
+            self.guard.check()
         require(layout(self.display) == self.cfg, "layout_changed")
         for name, (h, owner, rect) in self.pinned.items():
             require(gui.IsWindow(h) and pid(h) == owner and gui.GetWindowRect(h) == rect and
@@ -300,6 +304,7 @@ class Desktop:
         wait_for(self.check, lambda: gui.GetForegroundWindow() == h, 3, "browser_not_foreground")
         self.edit_rect = gui.GetWindowRect(self.edit)
         self.target, self.bound, self.pointer_owned = "browser", True, False
+        self.guard.bind_foreground(h, self.pinned["notepad"][0])
         self.check()
         require(text(self.edit) == "", "editor_changed")
         self.state = None
@@ -362,7 +367,10 @@ class Desktop:
                 require(box and box[2] - box[0] > 8, "editor_not_painted")
             png = png64(image)
         self.check()
-        return Observation(self.target, png, self.note, self.state["revision"], self.state)
+        frame = Observation(self.target, png, self.note, self.state["revision"], self.state)
+        if self.timing is not None and png:
+            self.timing.mark("first_frame")
+        return frame
 
     def execute(self, action, before):
         self.check()
@@ -431,6 +439,7 @@ class Desktop:
         # No Alt+Tab, blind shortcuts or activation of unrelated windows.
         self.check()
         h = self.pinned[target][0]
+        self.guard.expect_foreground(h)
         if target == "browser":
             self.swapping = True
             self.browser.ask({"op": "focus"})
@@ -459,6 +468,7 @@ class Desktop:
             return (user.GetGUIThreadInfo(0, c.byref(info)) and info.active == h
                     and not info.capture and (target == "browser" or info.focus == self.edit))
         wait_for(self.guard.check, acquired, .85, "focus_transfer_failed")
+        self.guard.confirm_foreground(h)
         self.target, self.swapping = target, False
         self.check()
 

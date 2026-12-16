@@ -24,6 +24,7 @@ mod windows {
         fn CredReadW(name: *const u16, kind: u32, flags: u32, out: *mut *mut Credential) -> i32;
         fn CredFree(ptr: *mut c_void);
         fn CredWriteW(item: *const Credential, flags: u32) -> i32;
+        fn CredDeleteW(name: *const u16, kind: u32, flags: u32) -> i32;
     }
     fn wide(text: &str) -> Vec<u16> {
         text.encode_utf16().chain([0]).collect()
@@ -80,18 +81,46 @@ mod windows {
             alias: null_mut(),
             user: user.as_mut_ptr(),
         };
+        // CredWrite replaces the same generic credential in place. Never delete
+        // a working entry before validating and writing its replacement.
         let saved = unsafe { CredWriteW(&value, 0) != 0 };
         blob.fill(0);
         saved && load().as_deref() == Some(key)
     }
+    pub fn delete() -> bool {
+        const ERROR_NOT_FOUND: i32 = 1168;
+        let name = wide(TARGET);
+        // Treat only an explicitly absent entry as already deleted. Read errors
+        // (or a malformed stored value) do not imply that the vault is empty.
+        let removed = unsafe { CredDeleteW(name.as_ptr(), 1, 0) };
+        removed != 0 || std::io::Error::last_os_error().raw_os_error() == Some(ERROR_NOT_FOUND)
+    }
+
+    #[test]
+    fn replacement_validation_is_local() {
+        assert!(valid("sk-0123456789abcdef"));
+        for key in [
+            "",
+            "sk-short",
+            "not-a-deepseek-key",
+            "sk-0123456789abcdef\n",
+        ] {
+            assert!(!valid(key));
+        }
+        assert!(!valid(&format!("sk-{}", "x".repeat(254))));
+    }
 }
 #[cfg(windows)]
-pub use windows::{load, save};
+pub use windows::{delete, load, save};
 #[cfg(not(windows))]
 pub fn load() -> Option<String> {
     None
 }
 #[cfg(not(windows))]
 pub fn save(_: &str) -> bool {
+    false
+}
+#[cfg(not(windows))]
+pub fn delete() -> bool {
     false
 }
