@@ -204,3 +204,88 @@ test("interruption while returning ignores the late window and never sends anoth
   assert.deepEqual(events, ["pin", "textedit"]);
   assert.equal(requests.length, 2);
 });
+
+test("a local app or title switch anchors before activation and permits an immediate return", async (t) => {
+  for (const [prefix, target] of [
+    ["切换到应用文本编辑", "文本编辑"],
+    ["切换到标题包含临时报告的窗口", "临时报告"],
+  ]) {
+    const focus = (name) => {
+      assert.equal(name, target);
+      events.push("switch");
+      return { verify: () => true };
+    };
+    const { client, events, requests } = setup(t, [back, select], {
+      switchDisplay: assert.fail,
+      focusRunning: focus,
+      focusWindow: focus,
+      pinWindow(beforeSwitch) {
+        assert.equal(beforeSwitch, true);
+        events.push("early pin");
+        return true;
+      },
+      frame() {
+        events.push("frame");
+        return "image";
+      },
+    });
+    client.speech.recognize = async () =>
+      prefix + "然后记住城市名再切回原来的窗口然后全选";
+    await client.ask(null, "clip");
+    assert.deepEqual(events, [
+      "early pin",
+      "switch",
+      "frame",
+      "return",
+      "verify",
+      "frame",
+      "verify",
+      "verify",
+      "primary+a",
+      "frame",
+      "完成",
+    ]);
+    assert.equal(
+      requests[0].messages.at(-1).content[0].text,
+      "记住城市名再切回原来的窗口然后全选",
+    );
+    assert.match(
+      requests[0].messages.at(-1).content[1].text,
+      /pinned before switching/,
+    );
+    assert.doesNotMatch(
+      JSON.stringify(requests[1].messages),
+      /pinned before switching/,
+    );
+    assert.equal(requests.length, 3);
+  }
+});
+test("a failed or interrupted early pin cannot activate another app", async (t) => {
+  for (const cancel of [false, true]) {
+    const { client, events, requests } = setup(t, [], {
+      switchDisplay: assert.fail,
+      focusRunning: assert.fail,
+      frame: assert.fail,
+      pinWindow() {
+        if (cancel) client.interrupt();
+        return cancel;
+      },
+    });
+    await client.ask("切换到应用文本编辑然后读出文档再切回原来的窗口");
+    assert.equal(requests.length, 0);
+    if (cancel) assert.deepEqual(events, []);
+    else assert.match(events[0], /暂停/);
+  }
+});
+test("a failed local destination cannot be returned from or sent to the model", async (t) => {
+  const { client, events, requests } = setup(t, [back], {
+    switchDisplay: assert.fail,
+    focusRunning: () => ({ verify: () => false }),
+    frame: assert.fail,
+  });
+  await client.ask("切换到应用文本编辑然后读出文档再切回原来的窗口");
+  assert.equal(requests.length, 0);
+  assert.equal(events.length, 2);
+  assert.equal(events[0], "pin");
+  assert.match(events[1], /暂停/);
+});

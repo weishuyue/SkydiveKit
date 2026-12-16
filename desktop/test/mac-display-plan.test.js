@@ -35,7 +35,10 @@ test("explicit targets are local and only the remaining request is passed on", (
     "不要" + select,
     "请问怎么" + select,
     "全选",
-    "切换到应用文本编辑然后全选",
+    "切换到应用文本编辑",
+    "不要切换到应用文本编辑然后全选",
+    "switch to app Notes, if it is open",
+    "切换到应用文本编辑，如果方便",
     "switch to monitor 2 if possible",
   ])
     assert.equal(displayPlan(text), undefined);
@@ -87,6 +90,49 @@ function setup(t, options = {}) {
   t.after(() => client.close());
   return { client, seen };
 }
+test("an exact running app and a task do not require a display prefix", async (t) => {
+  for (const [input, name] of [
+    ["切换到应用文本编辑然后全选", "文本编辑"],
+    ["切回應用程式文字編輯，然後全選。", "文字編輯"],
+    ["Switch to app Example Studio, then select all", "Example Studio"],
+  ]) {
+    for (const voice of [false, true]) {
+      const { client, seen } = setup(t);
+      client.speech.recognize = async () => input;
+      if (voice) await client.ask(null, "clip");
+      else await client.ask(input);
+      assert.deepEqual(seen.slice(0, 2), [
+        ["app", name, true],
+        ["act", [{ action: "press", text: "primary+a" }], true],
+      ]);
+      assert.equal(seen[2][0], "done");
+      assert.equal(seen.length, 3);
+    }
+  }
+});
+test("the current display never leaks an app name or sends an earlier view", async (t) => {
+  const { client, seen } = setup(t);
+  await client.ask("切换到应用示例工作室然后告诉我城市名");
+  assert.deepEqual(seen, [
+    ["app", "示例工作室", true],
+    ["frame"],
+    [
+      "request",
+      [
+        { type: "text", text: "告诉我城市名" },
+        { type: "image_url", image_url: { url: "image" } },
+      ],
+    ],
+    ["done", "青岛"],
+  ]);
+  const missing = setup(t, {
+    focusRunning: () => ({ message: "missing" }),
+    frame: assert.fail,
+    act: assert.fail,
+  });
+  await missing.client.ask("切换到应用示例工作室然后全选");
+  assert.deepEqual(missing.seen, [["done", "missing"]]);
+});
 test("spoken and typed plans select in the named window with no model call", async (t) => {
   for (const voice of [true, false]) {
     const { client, seen } = setup(t);

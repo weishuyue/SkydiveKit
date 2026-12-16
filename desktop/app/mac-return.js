@@ -58,15 +58,15 @@ function roundTrip(tool, client) {
         },
       },
     },
-    async pin(signal) {
-      const ok = await client.pinWindow();
+    async pin(signal, beforeSwitch = false) {
+      const ok = await client.pinWindow(beforeSwitch);
       signal.throwIfAborted();
       return ok;
     },
-    async restore(steps, round, signal) {
+    async restore(steps, hasPriorAction, signal) {
       if (
         used ||
-        !round ||
+        !hasPriorAction ||
         steps.length !== 1 ||
         Object.keys(steps[0]).length !== 1
       )

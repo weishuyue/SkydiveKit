@@ -394,16 +394,18 @@ function watchEscape() {
       escapeTime = now;
     });
 }
-async function pinWindow() {
+async function pinWindow(beforeSwitch = false) {
   const { signal, observation } = guard;
+  const { id, bounds } = targetDisplay();
   await observation?.map;
   signal.throwIfAborted();
-  if (!observation?.window || observation !== guard.observation || reviewing())
-    return false;
-  return guard.access.run("pinWindow", {
-    window: observation.window,
-    bounds: targetDisplay().bounds,
-  });
+  if (observation !== guard.observation || reviewing()) return false;
+  const source = beforeSwitch
+    ? await guard.access.run("snapshot")
+    : observation;
+  signal.throwIfAborted();
+  if (!source?.window || targetDisplay().id !== id || reviewing()) return false;
+  return guard.access.run("pinWindow", { window: source.window, bounds });
 }
 async function returnWindow() {
   const { signal, observation } = guard;
@@ -445,10 +447,9 @@ async function focusRunning(name, continuing = false, title, original = false) {
     controller.signal.throwIfAborted();
     if (!snapshot?.window) return {};
     if (
-      original &&
       !(await waitForWindow(
         guard.access,
-        { window, expected },
+        { window: snapshot.window, expected },
         controller.signal,
       ))
     )

@@ -79,9 +79,18 @@ class ChatCompletions {
         this.switchDisplay &&
         this.focusRunning &&
         displayPlan(text, this.language);
+      // A local app or title switch precedes the first model request. Keep
+      // the real starting window without capturing that screen for the model.
+      const routedTrip =
+        plan?.task &&
+        !plan.invalid &&
+        !plan.display &&
+        this.windowTrip?.(plan.task);
       let destination;
       if (plan) {
         this.arm();
+        if (routedTrip && !(await routedTrip.pin(turn.signal, true)))
+          return this.done(routedTrip.stopped);
         destination = await startPlan(this, plan, turn.signal);
         if (turn.signal.aborted) return;
         if (!destination.check) return this.done(destination.message);
@@ -149,7 +158,9 @@ class ChatCompletions {
         audio = null;
       }
       const pointing = !audio && !compare && this.pointing?.(text);
-      const trip = !plan && !pointing && !compare && this.windowTrip?.(text);
+      const trip =
+        routedTrip ||
+        (!plan && !pointing && !compare && this.windowTrip?.(text));
       const available =
         pointing?.tool ?? trip?.tool ?? this.actionTool?.(text) ?? tool;
       const messages = [
@@ -186,12 +197,20 @@ class ChatCompletions {
           this.observe &&
           (pointing ? await this.observe(url, false) : await this.observe(url));
         if (turn.signal.aborted) return;
-        if (!i && trip && !(await trip.pin(turn.signal)))
+        if (!i && !routedTrip && trip && !(await trip.pin(turn.signal)))
           return this.done(trip.stopped);
         const content = [
           i
             ? { type: "text", text: "Updated screen after your actions." }
             : prompt,
+          ...(!i && routedTrip
+            ? [
+                {
+                  type: "text",
+                  text: "The requested local window switch already succeeded. This image shows the destination. The original window was pinned before switching. When ready to go back, use return_window, even on this first call.",
+                },
+              ]
+            : []),
           ...(compare ? earlierFrames(sequence, !!before) : []),
           ...(hint && !pointing ? [{ type: "text", text: hint }] : []),
           { type: "image_url", image_url: { url } },
@@ -323,7 +342,11 @@ class ChatCompletions {
           Array.isArray(steps) &&
           steps[0]?.action === "return_window"
         ) {
-          destination = await trip.restore(steps, i, turn.signal);
+          destination = await trip.restore(
+            steps,
+            i > 0 || !!routedTrip,
+            turn.signal,
+          );
           if (!destination) return this.done(trip.stopped);
           result =
             "Returned to the verified original window. Inspect its current tab and contents.";

@@ -42,6 +42,13 @@ function displayPlan(text, language) {
   const direct = windowTarget(screen, language);
   if (direct) return { ...direct, task: remaining };
   if (!remaining) return;
+  // An app name is resolved locally, even on the current display. Do not
+  // mistake a trailing condition for a command to run after activation.
+  const running = focusTarget(screen, language);
+  if (running) {
+    if (/^(?:如果|假如|除非|若|(?:if|unless)\b)/iu.test(remaining)) return;
+    return { name: running, task: remaining };
+  }
   const display = displayTarget(screen, language);
   if (!display) return;
   const [app, task] = split(remaining);
