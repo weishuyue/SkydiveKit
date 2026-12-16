@@ -52,6 +52,28 @@ async function displayApps(secondary) {
         index++;
         return result;
       },
+      async isolatedImage(round) {
+        // Only the isolated CDP viewport or the single verified RTF
+        // window can become an attachment. The recall question is blind.
+        const { nativeImage } = require("electron");
+        let img;
+        if (round === 0 && index === 1) {
+          await browser.before(null, true);
+          const { data } = await browser.frame();
+          img = nativeImage.createFromBuffer(Buffer.from(data, "base64"));
+        } else if (round === 1 && index === 3) {
+          await editor.verify(text, "selected");
+          img = nativeImage.createFromBuffer(await editor.capture());
+          await editor.verify(text, "selected");
+        } else if (round === 2 && index === 3) {
+          img = nativeImage.createFromBitmap(Buffer.alloc(128 * 128 * 4, 255), {
+            width: 128,
+            height: 128,
+          });
+        } else throw Error("Unexpected display question");
+        assert.ok(!img.isEmpty());
+        return "data:image/jpeg;base64," + img.toJPEG(84).toString("base64");
+      },
       async verify(frame) {
         if (index <= 1) await browser.checkCapture(frame);
         else await view.check(frame, index === 3);

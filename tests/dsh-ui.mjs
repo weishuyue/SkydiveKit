@@ -112,8 +112,9 @@ export async function exercisePanel(url, live, fixture) {
         if (live) {
           assert.match(await state.innerText(), /已连接 DSH/);
           let result, progress;
-          for (let i = 0; i < 300 && !result; i++) {
-            if (process.argv.includes('--cross-app') || process.argv.includes('--changes') || process.argv.includes('--visual-point')) {
+          const questions = process.argv.includes('--display-questions');
+          for (let i = 0; i < (questions ? 530 : 300) && !result; i++) {
+            if (questions || process.argv.includes('--cross-app') || process.argv.includes('--changes') || process.argv.includes('--visual-point')) {
               const step = await readFile(fixture.result.replace(/result$/, 'progress'), 'utf8').catch(() => '');
               if (step && step !== progress && /^[a-z0-9 -]{1,50}$/iu.test(step)) console.log(progress = step);
             }
@@ -121,7 +122,8 @@ export async function exercisePanel(url, live, fixture) {
             if (!result) await page.waitForTimeout(200);
           }
           assert.equal(result, 'pass');
-          console.log(process.argv.includes('--displays') ? 'DSH switched the live share between two monitors, switched Chrome tabs, selected the temporary TextEdit document and stopped by voice without a model request.'
+          console.log(questions ? 'DeepSeek read the isolated Chrome and TextEdit images across two displays and recalled both cities in order with a blank image.'
+            : process.argv.includes('--displays') ? 'DSH switched the live share between two monitors, switched Chrome tabs, selected the temporary TextEdit document and stopped by voice without a model request.'
             : process.argv.includes('--before-speech') && process.argv.includes('--native-screen') ? 'DSH replay verified two Chrome windows in order before speech without uploading screenshots.'
             : process.argv.includes('--before-speech') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' compared blue, orange, blue before speech and excluded the later green frame.'
             : process.argv.includes('--changes') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + (process.argv.includes('--transient') ? ' detected a transient orange circle between identical blue frames.' : ' compared blue and orange frames across one spoken request.')

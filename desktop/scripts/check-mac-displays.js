@@ -1,4 +1,4 @@
-// Real captures never leave the renderer. Return only a marker comparison.
+// Real display captures stay local even in the isolated question test.
 const { app, BrowserWindow, screen, systemPreferences } = require("electron");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -27,6 +27,21 @@ fs.writeFileSync(
   }),
 );
 delete process.env.DEEPSEEK_API_KEY;
+const askCities = process.argv.includes("--display-questions");
+const online = process.argv.includes("--live");
+if (online)
+  assert.ok(askCities && dsh.managed && !process.argv.includes("--replay"));
+if (askCities) assert.ok(withVoice && withApps);
+let phase = "setup",
+  answer;
+function report(name) {
+  phase = name;
+  if (dsh.managed) fs.writeFileSync(path.join(dir, "progress"), phase);
+  else console.log(phase);
+}
+const questions = askCities
+  ? require("./display-questions").questions(online ? dsh.post : null, report)
+  : null;
 let attempts = 0;
 global.fetch = dsh.post = async () => {
   attempts++;
@@ -41,6 +56,15 @@ if (withVoice) {
         key,
         {
           ...hooks,
+          ...(questions
+            ? {
+                async frame(background) {
+                  if (background) return "";
+                  return questions.frame(apps, await hooks.frame());
+                },
+                observe: () => "",
+              }
+            : {}),
           act(steps, local) {
             assert.ok(apps);
             return apps.act(steps, local, hooks.act);
@@ -50,6 +74,7 @@ if (withVoice) {
             return apps.focus(name, hooks.focusRunning);
           },
           done(message) {
+            answer = message;
             completed++;
             hooks.done(message);
           },
@@ -57,9 +82,9 @@ if (withVoice) {
             failed = true;
             hooks.error(message);
           },
-          point: assert.fail,
+          point: questions ? async () => false : assert.fail,
         },
-        global.fetch,
+        questions?.request ?? global.fetch,
       );
       const transcribe = this.speech.transcript.bind(this.speech);
       this.speech.transcript = async (...args) => {
@@ -71,8 +96,8 @@ if (withVoice) {
   };
 }
 require("../app/main");
-async function until(check) {
-  for (let attempt = 0; attempt < 120; attempt++) {
+async function until(check, limit = 120) {
+  for (let attempt = 0; attempt < limit; attempt++) {
     if (await check()) return;
     await wait(50);
   }
@@ -168,7 +193,7 @@ function finish(code) {
   if (dsh.managed)
     fs.writeFileSync(
       path.join(dir, "result"),
-      code ? "display check failed" : "pass",
+      code ? "display check failed at " + phase : "pass",
     );
   else app.exit(code);
 }
@@ -236,22 +261,28 @@ async function voiceCheck(bar, run, displays) {
   await check(primary);
   console.log("Ready on primary display");
   const frame = () => run('media("frame")');
-  const ask = async (text) => {
+  const ask = async (text, question = false) => {
     const before = completed;
     await play(text);
-    await until(() => {
-      if (failed || attempts) throw Error("Unexpected speech route");
-      return completed === before + 1;
-    });
+    await until(
+      () => {
+        if (failed || attempts) throw Error("Unexpected speech route");
+        return completed === before + 1;
+      },
+      question ? 420 : 120,
+    );
     await wait(350);
     assert.ok(
       await run("voice && !busy && stream===micRef && context===contextRef"),
     );
+    if (question) return answer;
     await apps.verify(await frame());
   };
+  const question = (n) => questions?.ask(n, (text) => ask(text, true));
   if (apps) {
     await apps.verify(await frame());
     await ask("切换到第二个标签页。");
+    await question(0);
   }
   for (const [prompt, d] of [
     ["切换到第二个屏幕。", other],
@@ -272,7 +303,11 @@ async function voiceCheck(bar, run, displays) {
     if (apps && d.id === other.id) {
       await ask("切换到应用文本编辑。");
       await ask("请全选当前文档内容。");
-    } else if (apps) await apps.finish(await frame());
+      await question(1);
+    } else if (apps) {
+      await apps.finish(await frame());
+      await question(2);
+    }
     await run("window.oldDisplay=display;true");
     console.log(
       "Verified spoken switch with uninterrupted audio",
@@ -288,6 +323,10 @@ async function voiceCheck(bar, run, displays) {
     ),
   );
   assert.equal(attempts, 0);
+  if (questions) {
+    questions.finish();
+    return;
+  }
   console.log("Verified spoken stop and no model traffic.");
   // Typed local selection must not silently start the mic or an idle capture.
   for (const [target, d] of [
