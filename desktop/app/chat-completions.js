@@ -4,7 +4,7 @@ const { focusTarget } = require("./mac-activate");
 const { VoiceFrames, RecentFrames, earlierFrames } = require("./voice-frames");
 const { Speech } = require("./speech");
 const { readMessage } = require("./chat-stream");
-const { instructions } = require("./realtime");
+const { instructions, singleStepInstructions } = require("./realtime");
 const { tool, validate, LocalCommands } = require("./commands");
 
 class ChatCompletions {
@@ -156,7 +156,9 @@ class ChatCompletions {
         {
           role: "system",
           content:
-            instructions +
+            (available.parameters.properties.steps.maxItems === 1
+              ? singleStepInstructions
+              : instructions) +
             "\n" +
             this.preferences +
             (pointing ? "\n" + pointing.instructions : ""),

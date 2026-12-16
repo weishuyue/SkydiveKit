@@ -89,6 +89,16 @@ test("only explicit user requests enable a turn-local return", () => {
   ])
     assert.ok(!requestsReturn(input));
 });
+test("only the return tool asks for an explicit observation on every action", (t) => {
+  const { client } = setup(t, []);
+  const { parameters } = client.windowTrip(prompt).tool;
+  assert.deepEqual(parameters.required, ["observed", "steps"]);
+  assert.equal(parameters.properties.observed.maxLength, 96);
+  assert.match(parameters.properties.observed.description, /Use "" if none/);
+  assert.deepEqual(client.actionTool("打开文本编辑").parameters.required, [
+    "steps",
+  ]);
+});
 test("the original window is reverified before a fresh model frame and the next input", async (t) => {
   const { client, events, requests } = setup(t, [open, back, select]);
   client.speech.recognize = async () => prompt;
@@ -107,6 +117,8 @@ test("the original window is reverified before a fresh model frame and the next 
   for (const [i, request] of requests.entries()) {
     const { steps } = request.tools[0].function.parameters.properties;
     assert.equal(steps.maxItems, 1);
+    assert.match(request.messages[0].content, /exactly one action per call/);
+    assert.doesNotMatch(request.messages[0].content, /Batch predictable/);
     assert.ok(steps.items.properties.action.enum.includes("return_window"));
     assert.deepEqual(
       request.messages.flatMap((m) =>
@@ -118,6 +130,7 @@ test("the original window is reverified before a fresh model frame and the next 
     );
   }
   await client.ask("打开计算器");
+  assert.match(requests.at(-1).messages[0].content, /Batch predictable/);
   assert.ok(
     !requests
       .at(-1)

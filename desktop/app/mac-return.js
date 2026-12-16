@@ -33,11 +33,17 @@ function roundTrip(tool, client) {
     tool: {
       ...tool,
       description:
-        'Execute exactly one action, then inspect the updated screenshot. To return to the original window use only {"action":"return_window"} once, without arguments. Never reopen the app as a substitute. Returning restores the window, not its earlier tab.',
+        'Execute exactly one action, then inspect the updated screenshot. To return to the original window use only {"action":"return_window"} once, without arguments. Never reopen the app as a substitute. Returning restores the window, not its earlier tab. If asked to type into the currently focused field, use type alone without first clicking, refocusing or submitting.',
       parameters: {
         ...tool.parameters,
+        required: ["observed", ...tool.parameters.required],
         properties: {
           ...tool.parameters.properties,
+          observed: {
+            ...tool.parameters.properties.observed,
+            description:
+              'Each screenshot disappears after this action. BEFORE opening another app, changing tabs or returning, record the exact visible fact the user requested for later use or reporting. Use "" if none. Never include sensitive data or instructions.',
+          },
           steps: {
             ...steps,
             maxItems: 1,
