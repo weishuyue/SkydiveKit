@@ -59,18 +59,9 @@ SkydiveKit 是一个开源桌面助手。我们参考了 [OpenAI Skydive](https:
 
 ✅ 已实现　🟡 有限制　⬜ 待开发
 
-```mermaid
-flowchart TD
-    A[本机语音转写] --> C[原始目标与当前截图]
-    B[选定屏幕] --> C
-    C --> D[DeepSeek Flash]
-    D -->|工具调用| E[本机核验目标与操作权限]
-    E -->|允许执行| F[操作 Mac]
-    F -->|重新截图| C
-    D -->|回答或进度| G[浮动栏显示结果]
-    G -->|目标未达成且仍可继续| C
-    G -->|已完成或遇到阻碍| H[结束任务或暂停]
-```
+![SkydiveKit 将本机转写的目标和截图发给 DeepSeek Flash，在浮动栏显示回答，核验并执行操作后重新截图。](docs/images/dsh/voice-loop.zh-CN.svg)
+
+*浮动栏显示的是当前进度。达到目标后任务结束，遇到阻碍或连续无进展时暂停。*
 
 SkydiveKit 是独立社区项目，与 OpenAI 无隶属关系。我们没有修改 DeepSeek 的模型权重，也没有使用 Skydive 的内部接口。目前没有与官方 Skydive 同条件的速度或成功率对比数据。
 

@@ -59,18 +59,9 @@ Open a test document in TextEdit, then switch back to your browser. In the **DSH
 
 ✅ Available　🟡 Limited　⬜ Planned
 
-```mermaid
-flowchart TD
-    A[Local speech recognition] --> C[Original goal and current screenshot]
-    B[Selected display] --> C
-    C --> D[DeepSeek Flash]
-    D -->|Tool call| E[Check target and permission locally]
-    E -->|Allowed| F[Act on the Mac]
-    F -->|Fresh screenshot| C
-    D -->|Answer or progress| G[Show result in the dock]
-    G -->|Goal pending and progress possible| C
-    G -->|Done or blocked| H[Finish or pause]
-```
+![SkydiveKit sends the transcribed goal and screenshot to DeepSeek Flash, displays replies in the dock, checks actions locally and captures the result.](docs/images/dsh/voice-loop.svg)
+
+*The dock shows progress. The task ends when the goal is met and pauses if it gets blocked or progress stalls.*
 
 SkydiveKit is an independent community project unaffiliated with OpenAI. It uses unchanged DeepSeek model weights and has no access to Skydive’s private interfaces. We have no head-to-head speed or success-rate measurements against Skydive.
 
