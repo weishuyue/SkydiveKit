@@ -112,3 +112,26 @@ test("spoken display selection is local, respects review and ignores completion 
   assert.deepEqual(answers, ["switched", "Listening…"]);
   assert.deepEqual(client.history, []);
 });
+
+test("a pinned display requires the same identity, scale and layout even after reordering", () => {
+  const { originalDisplay } = require("../app/mac-displays");
+  const display = {
+    id: 22,
+    scaleFactor: 2,
+    bounds: { x: -1200, y: 0, width: 1200, height: 900 },
+  };
+  const other = { ...display, id: 5 };
+  assert.equal(
+    originalDisplay([other, display], structuredClone(display)),
+    display,
+  );
+  for (const list of [
+    [],
+    [other],
+    [display, display],
+    [{ ...display, scaleFactor: 1 }],
+    [{ ...display, bounds: { ...display.bounds, x: 0 } }],
+  ])
+    assert.equal(originalDisplay(list, display), undefined);
+  assert.equal(originalDisplay([display], null), undefined);
+});

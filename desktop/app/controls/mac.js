@@ -548,6 +548,7 @@ function createAdapter(lib) {
               return false;
             check();
             origin = { owner, win: retain(win) };
+            if (target.leave) discardSnapshot();
           }
           return true;
         }
@@ -641,9 +642,9 @@ function createAdapter(lib) {
         frontPid,
         expected,
       ),
-    pinWindow: ({ signal, frontPid, window, bounds }) =>
+    pinWindow: ({ signal, frontPid, window, bounds, leave }) =>
       run(
-        { window, windowOnly: true, pin: true, bounds },
+        { window, windowOnly: true, pin: true, bounds, leave },
         false,
         signal,
         frontPid,

@@ -34,7 +34,11 @@ const {
   raiseOriginal,
   waitForWindow,
 } = require("./mac-window-title");
-const { displayTarget, chooseDisplay } = require("./mac-displays");
+const {
+  displayTarget,
+  chooseDisplay,
+  originalDisplay,
+} = require("./mac-displays");
 const { focusTarget, activateTarget } = require("./mac-activate");
 const { LocalCommands, folders, programs, validate } = require("./commands");
 const Live = require("./realtime");
@@ -185,29 +189,31 @@ async function switchDisplay(target, continuing = false) {
     return continuing ? { ready: false, message } : message;
   }
   const { display, number, same } = choice;
-  if (!same) {
-    // Speech onset and typed submissions interrupt the previous turn before
-    // this local command. Discard control identities and relative commands too.
-    shortcuts.reset();
-    guard.reset();
-    barDisplay = display.id;
-    position(bar.getBounds().height);
-    if (screen.getDisplayMatching(bar.getBounds()).id !== display.id) {
-      barDisplay = screen.getDisplayMatching(bar.getBounds()).id;
-      throw Error(tr("Display changed. Ask again."));
-    }
-    // Speech preparation may have hidden the bar. Keep Stop reachable
-    // while the new capture is waiting for a video track.
-    visibility?.restore();
-    const token = epoch;
-    await media("switchDisplay", voice);
-    if (token !== epoch || targetDisplay().id !== display.id)
-      throw Error("Cancelled");
-  }
+  if (!same) await moveCapture(display, continuing && !!guard.pinnedDisplay);
   if (continuing) return { ready: true };
   return zh
     ? "浮动栏已在屏幕 " + number + "，前台应用未切换。"
     : "Bar on display " + number + ". App focus unchanged.";
+}
+async function moveCapture(display, keepOrigin) {
+  // Keep the AX worker only during a user-requested round trip. The old
+  // display's cached frame and control targets must not follow the bar.
+  shortcuts.reset();
+  if (keepOrigin) guard.clearObservation();
+  else guard.reset();
+  barDisplay = display.id;
+  position(bar.getBounds().height);
+  if (screen.getDisplayMatching(bar.getBounds()).id !== display.id) {
+    barDisplay = screen.getDisplayMatching(bar.getBounds()).id;
+    throw Error(tr("Display changed. Ask again."));
+  }
+  // Speech preparation may have hidden the bar. Keep Stop reachable
+  // while the new capture is waiting for a video track.
+  visibility?.restore();
+  const token = epoch;
+  await media("switchDisplay", voice);
+  if (token !== epoch || targetDisplay().id !== display.id)
+    throw Error("Cancelled");
 }
 const guard = new Guard({
   access: platformAccess(),
@@ -396,7 +402,7 @@ function watchEscape() {
 }
 async function pinWindow(beforeSwitch = false) {
   const { signal, observation } = guard;
-  const { id, bounds } = targetDisplay();
+  const { id, bounds, scaleFactor } = targetDisplay();
   await observation?.map;
   signal.throwIfAborted();
   if (observation !== guard.observation || reviewing()) return false;
@@ -405,7 +411,15 @@ async function pinWindow(beforeSwitch = false) {
     : observation;
   signal.throwIfAborted();
   if (!source?.window || targetDisplay().id !== id || reviewing()) return false;
-  return guard.access.run("pinWindow", { window: source.window, bounds });
+  const pinned = await guard.access.run("pinWindow", {
+    window: source.window,
+    bounds,
+    leave: beforeSwitch,
+  });
+  signal.throwIfAborted();
+  if (!pinned || targetDisplay().id !== id) return false;
+  guard.pinnedDisplay = { id, bounds: { ...bounds }, scaleFactor };
+  return true;
 }
 async function returnWindow() {
   const { signal, observation } = guard;
@@ -415,7 +429,12 @@ async function returnWindow() {
     return;
   await guard.verifyWindow(observation, signal);
   signal.throwIfAborted();
-  return focusRunning(null, true, undefined, true);
+  const original = originalDisplay(
+    screen.getAllDisplays(),
+    guard.pinnedDisplay,
+  );
+  if (!original) return;
+  return focusRunning(null, true, undefined, original);
 }
 let focusRequest;
 async function focusRunning(name, continuing = false, title, original = false) {
@@ -423,7 +442,7 @@ async function focusRunning(name, continuing = false, title, original = false) {
     throw Error("Cancelled");
   const controller = (focusRequest = new AbortController());
   try {
-    const { id, bounds } = targetDisplay();
+    const { id, bounds } = original || targetDisplay();
     const language = languageCode(config.language);
     const { message, pid, window } = original
       ? await raiseOriginal(bounds, guard.access, controller.signal, language)
@@ -454,6 +473,18 @@ async function focusRunning(name, continuing = false, title, original = false) {
       ))
     )
       return {};
+    controller.signal.throwIfAborted();
+    if (original && targetDisplay().id !== id) {
+      // The original window has surfaced on its own display. Only now
+      // replace the active capture. Verify focus again before the next frame.
+      const display = originalDisplay(
+        screen.getAllDisplays(),
+        guard.pinnedDisplay,
+      );
+      if (!display || display.id !== id || reviewing()) return {};
+      await moveCapture(display, true);
+      controller.signal.throwIfAborted();
+    }
     const token = epoch;
     return {
       message,

@@ -289,3 +289,45 @@ test("a failed local destination cannot be returned from or sent to the model", 
   assert.equal(events[0], "pin");
   assert.match(events[1], /暂停/);
 });
+
+test("a spoken cross-display return pins before the display changes, without exposing a display selector", async (t) => {
+  const { client, events, requests } = setup(t, [back, select], {
+    switchDisplay(n, more) {
+      assert.equal(n, 2);
+      assert.ok(more);
+      events.push("switch");
+      return { ready: true };
+    },
+    focusRunning(name) {
+      assert.equal(name, "文本编辑");
+      events.push("focus");
+      return { verify: () => true };
+    },
+  });
+  client.speech.recognize = async () =>
+    "切换到第二个屏幕然后切换到应用文本编辑然后记住城市名再切回原来的窗口然后全选";
+  await client.ask(null, "clip");
+  assert.deepEqual(events.slice(0, 4), ["pin", "switch", "focus", "return"]);
+  assert.ok(events.includes("primary+a"));
+  const params =
+    requests[0].tools[0].function.parameters.properties.steps.items.properties;
+  assert.ok(params.action.enum.includes("return_window"));
+  assert.ok(!params.action.enum.includes("display"));
+  assert.ok(!JSON.stringify(requests).includes("第二个屏幕"));
+});
+test("an interrupted cross-screen plan never activates another application or returns", async (t) => {
+  const { client, events, requests } = setup(t, [back], {
+    switchDisplay() {
+      client.interrupt();
+      return { ready: true };
+    },
+    focusRunning: assert.fail,
+    returnWindow: assert.fail,
+    frame: assert.fail,
+  });
+  await client.ask(
+    "切换到第二个屏幕然后切换到应用文本编辑然后记住城市名再切回原来的窗口",
+  );
+  assert.deepEqual(events, ["pin"]);
+  assert.equal(requests.length, 0);
+});

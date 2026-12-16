@@ -82,10 +82,7 @@ class ChatCompletions {
       // A local app or title switch precedes the first model request. Keep
       // the real starting window without capturing that screen for the model.
       const routedTrip =
-        plan?.task &&
-        !plan.invalid &&
-        !plan.display &&
-        this.windowTrip?.(plan.task);
+        plan?.task && !plan.invalid && this.windowTrip?.(plan.task);
       let destination;
       if (plan) {
         this.arm();

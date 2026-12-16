@@ -637,3 +637,20 @@ test("a limited app is distinguished from a timeout and must keep the same verif
   request.window = snapshot().window;
   assert.equal(ax.typingTarget(request), false);
 });
+
+test("leaving a display invalidates the source snapshot without losing the pinned window", (t) => {
+  const { ax, target, args } = windowLookup(t);
+  const initial = ax.snapshot(args);
+  const source = { ...args, window: initial.window };
+  assert.ok(ax.pinWindow({ ...source, leave: true }));
+  assert.equal(ax.focused(source), false);
+  ax.app.AXFocusedWindow = target;
+  assert.ok(ax.snapshot(args));
+  const match = ax.findWindow({
+    ...args,
+    source: args.frontPid,
+    original: true,
+    query: undefined,
+  });
+  assert.equal(match.status, "found");
+});

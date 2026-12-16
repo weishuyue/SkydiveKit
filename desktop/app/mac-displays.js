@@ -48,4 +48,21 @@ function chooseDisplay(displays, primary, current, target) {
   if (!ordered[index]) return;
   return { display: ordered[index], number: index + 1, same: index === from };
 }
-module.exports = { displayTarget, chooseDisplay };
+// Returns never resolve by ordinal. Display enumeration can change while
+// the model is working, and matching geometry alone is not an identity.
+function originalDisplay(displays, pinned) {
+  if (!pinned?.bounds || !Number.isInteger(pinned.id)) return;
+  const matches = displays.filter((d) => d.id === pinned.id);
+  if (matches.length !== 1) return;
+  const [display] = matches;
+  if (
+    ["x", "y", "width", "height"].every(
+      (key) =>
+        Number.isFinite(pinned.bounds[key]) &&
+        display.bounds[key] === pinned.bounds[key],
+    ) &&
+    display.scaleFactor === pinned.scaleFactor
+  )
+    return display;
+}
+module.exports = { displayTarget, chooseDisplay, originalDisplay };

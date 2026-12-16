@@ -596,3 +596,24 @@ test("a window-only proposal still requires review and cannot survive an observa
     /target changed/,
   );
 });
+
+test("an explicit display round trip keeps only the pinned origin until stop", async () => {
+  const { guard } = setup();
+  const signal = guard.signal;
+  const pinned = (guard.pinnedDisplay = { id: 2, bounds });
+  await guard.observe("first", true);
+  guard.cached = { frame: "old", at: performance.now() };
+  guard.retry = guard.attempt = "action";
+  guard.unverified = true;
+  guard.clearObservation();
+  assert.equal(guard.signal, signal);
+  assert.equal(guard.pinnedDisplay, pinned);
+  assert.equal(guard.takeFrame(), null);
+  assert.equal(guard.observation, null);
+  assert.equal(guard.retry, null);
+  assert.equal(guard.attempt, null);
+  assert.equal(guard.unverified, false);
+  guard.reset();
+  assert.ok(signal.aborted);
+  assert.equal(guard.pinnedDisplay, null);
+});

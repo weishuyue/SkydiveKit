@@ -74,6 +74,10 @@ class Guard {
     this.controller?.abort();
     this.controller = new AbortController();
     this.access.close();
+    this.pinnedDisplay = null;
+    this.clearObservation();
+  }
+  clearObservation() {
     this.observation = this.retry = this.cached = this.attempt = null;
     this.unverified = false;
   }
