@@ -31,7 +31,11 @@ function macAdapter() {
     old.once("exit", () => clearTimeout(timeout));
   }
   function invoke(method, { signal, check, ...target }) {
-    if (signal.aborted || (!worker && method !== "snapshot")) return null;
+    if (
+      signal.aborted ||
+      (!worker && method !== "snapshot" && method !== "findWindow")
+    )
+      return null;
     if (!worker) {
       worker = new Worker(require.resolve("./worker"), {
         env: {},
@@ -68,6 +72,8 @@ function macAdapter() {
   }
   return {
     close,
+    findWindow: (options) => invoke("findWindow", options),
+    raiseWindow: (options) => invoke("raiseWindow", options),
     snapshot: (options) => invoke("snapshot", options),
     focused: (options) => invoke("focused", options),
     matches: (options) => invoke("matches", options),
@@ -93,7 +99,12 @@ class Access {
     const { signal } = controller;
     const timer = setTimeout(
       () => controller.abort(),
-      this.limit ?? (method === "snapshot" ? 310 : 520),
+      this.limit ??
+        (["findWindow", "raiseWindow"].includes(method)
+          ? 1500
+          : method === "snapshot"
+            ? 310
+            : 520),
     );
     try {
       const result = await this.adapter[method]({ ...target, signal });
