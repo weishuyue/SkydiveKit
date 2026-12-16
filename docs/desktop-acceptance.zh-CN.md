@@ -1,6 +1,6 @@
 # Mac 桌面语音验收记录
 
-2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.29.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
+2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.30.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
 
 本轮以 [OpenSky 桌面版](https://github.com/saadkamal/opensky/tree/a838a07d1c24d1f1a445f79e7a1f7fa44fb6ddb8) 和 [Skydive 公开介绍](https://openai.com/index/meet-skydive/) 为对照。运行步骤见[桌面说明](../desktop/README.md)。实际控制操作限定在本次创建的窗口和系统计算器。语音来自 macOS 合成的普通话音频。
 
@@ -21,7 +21,8 @@
 | 原生屏幕采集与窗口切换 | 通过插件回放 | 保留真实的显示器采集和桌面执行，只替换麦克风和模型。检查切换前后交给模型替身的两张实际桌面截图，每次在临时窗口内检测 12 个背景采样点，至少 8 个符合目标颜色。另核对系统窗口标题及停止后流的释放。未上传桌面 |
 | 按应用名切换 | 通过插件回放 | 真实桌面上从临时 Chrome 发出不存在的应用名，Chrome 仍保持前台。合成语音“切换到应用计算器”使先前启动的同一计算器进程回到前台，模型请求数保持不变。最初在系统状态刷新前曾误报未能确认，改为处理窗口事件后核对进程 ID，通过复测 |
 | 本地语音指向 | 独立桌面和 DSH 0.29 插件回放通过 | 临时 Chrome 开启网页辅助功能，向第二个窗口添加“静音”按钮。合成语音“请指出静音按钮”经本机转写，直接在系统浮层标记，未触发模型请求、点击或焦点变更。用网页按钮中心和实际浮层内容坐标独立比对，修复前偏右约 222 点、偏下约 38 点，修复后两轴误差均小于 1 点 |
-| 默认 Chrome 网页控件 | 未通过本地匹配 | 未指定 `--force-renderer-accessibility` 时，本次临时 Chrome 的辅助功能树没有提供网页按钮，不能保证离线指向。未向模型发送个人桌面测试兜底效果 |
+| 默认 Chrome 网页控件 | DeepSeek 看图定位通过 | 临时 Chrome 未指定 `--force-renderer-accessibility`，辅助功能树没有提供网页按钮。合成语音“请指出静音按钮”经本地识别，DSH 发送一次请求，交给真实 DeepSeek 的只有临时网页视口和空白背景。模型从四个按钮中选中静音，系统浮层箭头落在按钮内，焦点未变，网页点击数为零。说“停止”后采集结束。不能据此保证默认 Chrome 离线指向 |
+| 目标区域变化 | 回放通过 | 获取画面后，同一网页把“静音”从下方移到上方，模型替身返回原坐标。显示前检查画面变化，拒绝旧坐标，未出现箭头。对照组目标不动时正常显示 |
 | 两台显示器 | 通过 | 1512 × 982 和 2560 × 1440。实测采集色块、旧流停止和浮层内容区域与整个显示器边界一致，一次共享一块屏幕 |
 | 语音识别 | 合成语音部分通过 | 300 毫秒的句中停顿不再切开指令。X-ASR 在本机实时解码，未测真人口音、远场和环境噪声 |
 | 0.24 流式普通话跨应用 | 通过 | 打包的 DSH 侧栏与真实 DeepSeek 完成五次请求。滚动独立 Chrome、读到“海棠”、启动计算器、复查、追问，最后语音撤回真实确认框。另在本机已安装的 desktop 配置中验证启动、权限状态和退出 |
@@ -51,6 +52,9 @@ X-ASR 将“请在 Chrome 里面查找 OpenAI”的最后一个词听成了“OP
 ```sh
 node --test tests/dsh-*.test.mjs
 node tests/dsh-smoke.mjs --packed --ui --desktop
+node tests/dsh-smoke.mjs --packed --ui --desktop --visual-point --replay
+node tests/dsh-smoke.mjs --packed --ui --desktop --visual-point --replay --moved-point
+node tests/dsh-smoke.mjs --packed --ui --desktop --visual-point --live
 node tests/dsh-smoke.mjs --packed --ui --desktop --changes --replay
 node tests/dsh-smoke.mjs --packed --ui --desktop --changes --live
 node tests/dsh-smoke.mjs --packed --ui --desktop --changes --transient --live
@@ -64,7 +68,7 @@ node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --windows
 node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --windows --native-screen
 ```
 
-带有 `--cross-app` 或 `--calculator` 的用例需要先退出计算器。`--replay` 使用固定模型回复。`--changes` 只用合成画布，`--cross-app` 会操作真实测试窗口。跨应用检查还会移动鼠标，打开临时 Chrome，并将测试页视口放在空白背景上供模型选择滚动位置和读取新内容。使用 `--cross-app` 时最多发起五次请求。加 `--tabs` 后在同一临时窗口创建两个标签页，第一步改为让模型按 ⌘2，随后读出第二页的城市名。测试先核对两个页面的浏览器窗口 ID，再通过 macOS 辅助功能核对临时进程当前窗口的标题。改用 `--windows` 时先确认测试页面在两个不同窗口，再通过系统标题验证切换结果。只检查该进程，标题不发给模型。`--native-screen` 仅限 `--windows --replay`，会在临时 Chrome 启用网页辅助功能并测量语音指向误差。会采集真实屏幕，在测试入口内禁用模型管道和直接 API 请求。其余测试向独立 Electron 测试入口注入合成麦克风和隔离的测试画面，使用正式 DSH 插件、模型管道、音频处理、动作执行器和确认框。仅允许启动一次计算器，不允许派发文字。
+`--visual-point` 打开一个独立的 Chrome 窗口，移动鼠标并播放合成语音。在线用例仅提交测试页，以按钮边界核验箭头落点。加 `--moved-point` 仅用于回放，测试回答前移动按钮。带有 `--cross-app` 或 `--calculator` 的用例需要先退出计算器。`--replay` 使用固定模型回复。`--changes` 只用合成画布，`--cross-app` 会操作真实测试窗口。跨应用检查还会移动鼠标，打开临时 Chrome，并将测试页视口放在空白背景上供模型选择滚动位置和读取新内容。使用 `--cross-app` 时最多发起五次请求。加 `--tabs` 后在同一临时窗口创建两个标签页，第一步改为让模型按 ⌘2，随后读出第二页的城市名。测试先核对两个页面的浏览器窗口 ID，再通过 macOS 辅助功能核对临时进程当前窗口的标题。改用 `--windows` 时先确认测试页面在两个不同窗口，再通过系统标题验证切换结果。只检查该进程，标题不发给模型。`--native-screen` 仅限 `--windows --replay`，会在临时 Chrome 启用网页辅助功能并测量语音指向误差。会采集真实屏幕，在测试入口内禁用模型管道和直接 API 请求。其余测试向独立 Electron 测试入口注入合成麦克风和隔离的测试画面，使用正式 DSH 插件、模型管道、音频处理、动作执行器和确认框。仅允许启动一次计算器，不允许派发文字。
 
 ## 回归测试退出
 
