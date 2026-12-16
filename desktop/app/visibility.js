@@ -1,6 +1,7 @@
 // Only restore a window we parked ourselves. User-initiated hides take priority.
 class Visibility {
-  constructor(win) {
+  constructor(win, workspace = null) {
+    this.workspace = workspace;
     this.win = win;
   }
   park(point) {
@@ -15,6 +16,18 @@ class Visibility {
         point.y >= b.y + b.height
       )
         return false;
+    }
+    if (this.workspace) {
+      if (!point) return false;
+      const area = this.workspace();
+      const b = this.win.getBounds();
+      const top = area.y + 6,
+        bottom = area.y + area.height - b.height - 6;
+      const y = point.y < area.y + area.height / 2 ? bottom : top;
+      if (point.y >= y && point.y < y + b.height)
+        throw Error("Paused · Dock covers the target.");
+      this.win.setPosition(b.x, y, false);
+      return true;
     }
     this.parked = true;
     this.win.hide();

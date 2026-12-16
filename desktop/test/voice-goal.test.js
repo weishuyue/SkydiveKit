@@ -1,0 +1,93 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { goalFor, summary, evaluate } = require("../app/voice-goal");
+const { DeepSeek } = require("../app/vercel");
+test("a spoken target stays anchored through smaller milestones and high scores", () => {
+  const goal = goalFor("请帮我玩2048，合成五百一十二。");
+  assert.equal(goal.threshold, 512);
+  assert.equal(summary("请帮我玩2048，合成五百一十二。"), "合成 512 方块");
+  assert.equal(
+    evaluate(goal, "还没到128，现在最大块是**64**，分数812").next,
+    "当前 64",
+  );
+  assert.ok(evaluate(goal, "DONE: 合成128 CURRENT=128").next);
+  assert.ok(evaluate(goal, "DONE: 合成了512 CURRENT=512").done);
+  assert.equal(goalFor("怎么合成512？"), undefined);
+  assert.equal(goalFor("打开计算器"), undefined);
+  assert.ok(evaluate(goal, "BLOCKED: 游戏结束").pause);
+});
+test("a progress-only answer and 20 tool rounds cannot retire a 512 goal", async () => {
+  let calls = 0,
+    moves = 0,
+    answer;
+  const client = new DeepSeek(
+    "",
+    {
+      arm() {},
+      cancel() {},
+      status() {},
+      trackGoal() {},
+      error: assert.fail,
+      frame: () => "fresh" + calls,
+      act: () => {
+        moves++;
+        return "changed";
+      },
+      done: (t) => (answer = t),
+    },
+    async (_, options) => {
+      const { messages } = JSON.parse(options.body);
+      assert.match(messages[0].content, /target is 512/);
+      assert.ok(messages.length < 32);
+      calls++;
+      const message =
+        calls === 3
+          ? { content: "还没到128，最大块是 **64**" }
+          : calls === 24
+            ? { content: "DONE: 已合成512 CURRENT=512" }
+            : {
+                tool_calls: [
+                  {
+                    id: "step-" + calls,
+                    type: "function",
+                    function: {
+                      name: "desktop",
+                      arguments: JSON.stringify({
+                        steps: [{ action: "press", text: "down" }],
+                      }),
+                    },
+                  },
+                ],
+              };
+      return Response.json({ choices: [{ message }] });
+    },
+  );
+  await client.ask("玩2048直到合成512");
+  assert.equal(moves, 22);
+  assert.equal(answer, "已合成512");
+  assert.equal(client.history.length, 2);
+  client.close();
+});
+test("the DSH dock never hides while planning and moves aside only when obstructing input", () => {
+  const { Visibility } = require("../app/visibility");
+  const positions = [];
+  const bar = {
+    isDestroyed: () => false,
+    isVisible: () => true,
+    isFocused: () => false,
+    hide: assert.fail,
+    getBounds: () => ({ x: 220, y: 10, width: 360, height: 100 }),
+    setPosition: (x, y) => positions.push([x, y]),
+  };
+  const visibility = new Visibility(bar, () => ({
+    x: 0,
+    y: 0,
+    width: 800,
+    height: 600,
+  }));
+  assert.equal(visibility.park(), false);
+  assert.equal(visibility.park({ x: 10, y: 30 }), false);
+  assert.equal(visibility.park({ x: 341, y: 30 }), true);
+  assert.deepEqual(positions, [[220, 494]]);
+  visibility.restore();
+});

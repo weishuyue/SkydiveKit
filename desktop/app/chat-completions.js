@@ -58,7 +58,7 @@ class ChatCompletions {
     this.onPause?.();
     return this.done(message);
   }
-  async ask(text, audio, pending) {
+  async ask(text, audio, pending, resuming = false) {
     if (this.closed) return;
     this.turn?.abort();
     const { label } = this.constructor;
@@ -179,6 +179,15 @@ class ChatCompletions {
         (!plan && !pointing && !compare && this.windowTrip?.(text));
       const available =
         pointing?.tool ?? trip?.tool ?? this.actionTool?.(text) ?? tool;
+      const goals = require("./voice-goal");
+      const goal =
+        this.trackGoal &&
+        !compare &&
+        !pointing &&
+        !trip &&
+        !plan &&
+        goals.goalFor(text);
+      if (goal) this.trackGoal(text);
       const messages = [
         {
           role: "system",
@@ -189,7 +198,8 @@ class ChatCompletions {
             ) +
             "\n" +
             this.preferences +
-            (pointing ? "\n" + pointing.instructions : ""),
+            (pointing ? "\n" + pointing.instructions : "") +
+            (goal ? goals.guide(goal, resuming) : ""),
         },
         ...this.history,
       ];
@@ -202,13 +212,27 @@ class ChatCompletions {
       const seen = new Set();
       let refreshed = false;
       let skipped = false;
-      for (let i = 0; i < 20; i++) {
+      const prefix = messages.length;
+      for (let i = 0; i < (goal ? 512 : 20); i++) {
+        if (goal) {
+          this.progress?.("第 " + (goal.rounds + 1) + " 步");
+          // Keep the original instruction and trim only complete tool exchanges.
+          if (messages.length > prefix + 18) messages.splice(prefix + 3, 3);
+        }
         this.arm();
         this.status("Looking…");
         phase = "screen";
         const url = before ? before.at(-1) : await this.frame();
         if (turn.signal.aborted) return;
         phase = "action";
+        if (goal) {
+          if (!url) throw Error("No current screen. Paused.");
+          if (goal.rounds && goal.previous === url) goal.unchanged++;
+          else goal.unchanged = 0;
+          if (goal.unchanged >= 3)
+            return this.pause("画面连续没有变化，已暂停。");
+          goal.previous = url;
+        }
         const sequence = before ?? (compare && preview.comparison(url));
         if (compare && (!sequence || sequence.length < 2))
           return this.done(this.comparisonStatus(!!sequence));
@@ -221,12 +245,14 @@ class ChatCompletions {
         if (!i && !routedTrip && trip && !(await trip.pin(turn.signal)))
           return this.pause(trip.stopped);
         const content = [
-          i
+          messages.length > prefix
             ? {
                 type: "text",
                 text: skipped
                   ? "Fresh screen. Previous click was not sent."
-                  : "Updated screen after your actions.",
+                  : goal
+                    ? "Fresh screen. Continue the original goal: " + text
+                    : "Updated screen after your actions.",
               }
             : prompt,
           ...(!i && routedTrip
@@ -306,6 +332,17 @@ class ChatCompletions {
           if (trip && !trip.returned) return this.pause(trip.stopped);
           if (typeof message.content !== "string" || !message.content.trim())
             throw Error("No answer from this model.");
+          if (goal) {
+            const verdict = goals.evaluate(goal, message.content);
+            if (verdict.pause) return this.pause(verdict.pause);
+            if (verdict.next) {
+              this.progress?.(verdict.next);
+              messages.pop();
+              continue;
+            }
+            message.content = verdict.done;
+            this.progress?.("已完成");
+          }
           this.history = [
             ...this.history,
             { role: "user", content: text || "Previous spoken request" },
@@ -389,6 +426,10 @@ class ChatCompletions {
           skipped = false;
           try {
             result = await this.act(checked);
+            if (goal) {
+              goal.rounds++;
+              goal.stalled = 0;
+            }
           } catch (error) {
             if (
               error.code !== "CLICK_NOT_SENT" ||
@@ -413,6 +454,7 @@ class ChatCompletions {
           content: result || "Executed",
         });
       }
+      if (goal) return this.pause("已达到本轮执行上限，点击开始可继续目标。");
       throw Error("Paused after 20 steps.");
     } catch (e) {
       if (turn.signal.aborted) return;
