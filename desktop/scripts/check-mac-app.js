@@ -205,15 +205,20 @@ provider.DeepSeek = class extends DeepSeek {
           }
           if (changes || stage === "focus" || stage === "point")
             throw Error("Unexpected desktop action");
-          if (stage === "previous" || stage === "next") {
-            assert.ok(windows && replay && local && scrolled);
-            const reverse = stage === "previous";
-            assert.deepEqual(steps, [
-              {
-                action: "press",
-                text: reverse ? "primary+shift+grave" : "primary+grave",
-              },
-            ]);
+          if (["previous", "next", "first-tab", "second-tab"].includes(stage)) {
+            assert.ok((windows || tabs) && replay && local && scrolled);
+            const reverse = stage === "previous" || stage === "first-tab";
+            const expected = tabs
+              ? {
+                  previous: "ctrl+shift+tab",
+                  next: "ctrl+tab",
+                  "first-tab": "primary+1",
+                  "second-tab": "primary+2",
+                }[stage]
+              : reverse
+                ? "primary+shift+grave"
+                : "primary+grave";
+            assert.deepEqual(steps, [{ action: "press", text: expected }]);
             await browser.before(steps[0], reverse);
             const result = await callbacks.act(steps, true);
             await browser.after(reverse);
@@ -281,7 +286,16 @@ provider.DeepSeek = class extends DeepSeek {
         },
       },
       async (url, options) => {
-        if (["previous", "next", "focus", "point"].includes(stage))
+        if (
+          [
+            "previous",
+            "next",
+            "first-tab",
+            "second-tab",
+            "focus",
+            "point",
+          ].includes(stage)
+        )
           throw Error("Unexpected model request for local command");
         if (!calls)
           console.log(
@@ -603,12 +617,18 @@ async function runCheck() {
       assert.equal(calls, 2);
     } else await ask("向下滚动。");
     assert.ok(scrolled);
-    if (windows && replay) {
+    if ((windows || tabs) && replay) {
       stage = "previous";
-      await ask("上一个窗口。");
+      await ask(tabs ? "上一个标签页。" : "上一个窗口。");
       stage = "next";
-      await ask("下一个窗口。");
-      assert.equal(attempted, 3);
+      await ask(tabs ? "下一个标签页。" : "下一个窗口。");
+      if (tabs) {
+        stage = "first-tab";
+        await ask("切换到第一个标签页。");
+        stage = "second-tab";
+        await ask("切换到第二个标签页。");
+      }
+      assert.equal(attempted, tabs ? 5 : 3);
       assert.equal(calls, 2);
       progress("local-roundtrip");
       if (nativeScreen) {
