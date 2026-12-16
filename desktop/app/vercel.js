@@ -1,9 +1,9 @@
-const ChatCompletions = require("./chat-completions");
+const { WhisperGateway } = require("./whisper-gateway");
+const { DeepSeek: OpenSkyDeepSeek } = require("./deepseek");
 const { pointTarget, cleanName } = require("./controls/map");
 const { tool } = require("./commands");
 const { requestsReturn, roundTrip } = require("./mac-return");
 const { normalizeWindowChord } = require("./mac-windows");
-const { ready, transcribe } = require("./local-services");
 const { normalizeBaseUrl } = require("./gateway-url");
 
 const base = "https://ai-gateway.vercel.sh/v1";
@@ -28,20 +28,6 @@ async function gatewayModels(request = fetch) {
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
-class WhisperGateway extends ChatCompletions {
-  static rate = 16000;
-
-  constructor(...args) {
-    super(...args);
-    this.speech.useLocalTranscription(
-      (audio, signal) => transcribe(audio, this.request, signal, this.language),
-      this.constructor.pauseBlocks,
-    );
-  }
-  voiceReady() {
-    return ready("whisper", this.request);
-  }
-}
 // Map exact localized app IDs only. The existing tool validator still
 // enforces its whitelist, coordinate bounds and action limits afterwards.
 const macApps = new Map(
@@ -116,7 +102,7 @@ const desktopTool = {
   },
 };
 
-class DeepSeek extends WhisperGateway {
+class DeepSeek extends OpenSkyDeepSeek {
   windowTrip(text) {
     if (
       this.constructor.macWindows &&
@@ -148,12 +134,9 @@ class DeepSeek extends WhisperGateway {
     };
   }
   static macWindows = process.platform === "darwin";
-  static stream = true;
-  static label = "DeepSeek";
   // A Mandarin clause boundary can contain 300 ms of silence. Keep the
   // command and its qualifier in one turn before sending a frame.
   static pauseBlocks = 22;
-  static endpoint = "https://api.deepseek.com/chat/completions";
 
   constructor(key, callbacks, request) {
     super(key, callbacks, request);
@@ -275,7 +258,7 @@ class DeepSeek extends WhisperGateway {
   }
 
   options() {
-    return { thinking: { type: "disabled" }, max_tokens: 2048 };
+    return { ...super.options(), max_tokens: 2048 };
   }
 }
 
