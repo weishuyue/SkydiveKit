@@ -1,6 +1,6 @@
 # Mac 桌面语音验收记录
 
-2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.36.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
+2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.37.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
 
 本轮以 [OpenSky 桌面版](https://github.com/saadkamal/opensky/tree/a838a07d1c24d1f1a445f79e7a1f7fa44fb6ddb8) 和 [Skydive 公开介绍](https://openai.com/index/meet-skydive/) 为对照。运行步骤见[桌面说明](../desktop/README.md)。实际控制操作限定在本次创建的窗口和系统计算器。语音来自 macOS 合成的普通话音频。
 
@@ -11,6 +11,7 @@
 | 独立密钥及 DSH 模型通道 | 通过 | 两条路径均真实调用 DeepSeek，蓝圆变绿使用合成画面，点击仅检查模型坐标 |
 | 说话启动应用 | 通过 | DSH 发出模型请求，macOS 确认系统计算器成为前台。复查画面由测试程序依据前台状态绘制 |
 | 取消待确认操作 | 通过 | 真实确认框显示后播放“停止”，确认框关闭、写入次数为零，音频流和画面流释放 |
+| 真实流式回答期间改口 | 0.37 DSH 真实 DeepSeek 通过 | 在北京测试页面用合成普通话要求长回答。浮动栏显示第一段文字且未抢焦点，停止按钮可见。第二句中断推理，按标题切换到杭州窗口并全选。新请求不含第一轮对话和答案，读到杭州，随后切回并停止。该次从发出模型请求到收到首段为 799 毫秒，确认浮动栏文字为 838 毫秒。从主进程收到连续四个响音块的第一个到本地取消信号为 64 毫秒。单次数据，不含真人拾音和服务端停止时长。 |
 | 打断后忽略迟到的操作 | 通过插件回放 | `--changes --replay` 在真实浮动栏中先说启动计算器，再改口问颜色。第二句开始时旧请求已中止，比较结果返回后再送入迟到的启动指令，动作派发次数为零。两轮模型回复均为脚本生成 |
 | 窗口切换时拦截旧操作 | 通过 | 针对窗口 A 准备的滚动在 B 成为前台后被拦截，随后对 B 发出的独立指令成功执行。没有可用窗口标识时退回画面比对 |
 | 原生滚动 | 通过 | 窗口 A 从 0 滚到 715，追问“再滚动一点”后到 953。切到窗口 B 滚到 715，窗口 A 仍在 953 |
@@ -83,6 +84,8 @@ node tests/dsh-smoke.mjs --packed --ui --desktop --display-questions --live
 node tests/dsh-smoke.mjs --packed --ui --desktop --displays --combined
 node tests/dsh-smoke.mjs --packed --ui --desktop --titles
 node tests/dsh-smoke.mjs --packed --ui --desktop --titles --live
+node tests/dsh-smoke.mjs --packed --ui --desktop --titles --interrupt
+node tests/dsh-smoke.mjs --packed --ui --desktop --titles --interrupt --live
 node tests/dsh-smoke.mjs --packed --ui --desktop --displays --combined --document-title
 node tests/dsh-smoke.mjs --packed --ui --desktop --display-questions --live --combined
 node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --tabs --editor
@@ -97,6 +100,8 @@ node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --windows 
 `--visual-point` 打开一个独立的 Chrome 窗口，移动鼠标并播放合成语音。在线用例仅提交测试页，以按钮边界核验箭头落点。加 `--moved-point` 仅用于回放，测试回答前移动按钮。`--native-screen --before-speech` 单独验证开口前的窗口变化，不启动计算器。除 `--editor` 外，其余带有 `--cross-app` 或 `--calculator` 的用例需要先退出计算器。`--replay` 使用固定模型回复。`--changes` 只用合成画布，`--cross-app` 会操作真实测试窗口。跨应用检查还会移动鼠标，打开临时 Chrome，并将测试页视口放在空白背景上供模型选择滚动位置和读取新内容。使用 `--cross-app` 时最多发起五次请求。加 `--tabs` 后在同一临时窗口创建两个标签页，第一步改为让模型按 ⌘2，随后读出第二页的城市名。测试先核对两个页面的浏览器窗口 ID，再通过 macOS 辅助功能核对临时进程当前窗口的标题。改用 `--windows` 时先确认测试页面在两个不同窗口，再通过系统标题验证切换结果。只检查该进程，标题不发给模型。`--native-screen` 只允许在 `--replay` 配合 `--windows` 或 `--tabs --editor` 时使用。`--windows` 不带 `--before-speech` 时会在临时 Chrome 启用网页辅助功能并测量语音指向误差。会采集真实屏幕，在测试入口内禁用模型管道和直接 API 请求。其余测试向独立 Electron 测试入口注入合成麦克风和隔离的测试画面，使用正式 DSH 插件、模型管道、音频处理、动作执行器和确认框。仅允许启动一次计算器，不允许派发文字。
 
 ## 跨应用验收范围
+
+用 `--titles --interrupt` 检查回答过程中打断、切窗、全选和下一轮读图。默认使用保持打开的本地流，添加 `--live` 后用两次真实 DeepSeek 请求，分别发送两个临时网页的视口。显示器采集只在本机核对。首段时间以收到非空文字为准，显示时间以轮询确认浮动栏可见且呈现文字为准。
 
 单屏可运行 `--titles`，需要 Chrome、屏幕录制、辅助功能权限和本地语音识别。加 `--live` 会将两张临时网页图片和一张空白图片经 DSH 发送给 DeepSeek。测试前请不要移动鼠标或切走测试窗口。`--displays --combined --document-title` 在双屏环境中验证按标题切换到副屏的临时文档。
 
