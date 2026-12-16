@@ -9,6 +9,8 @@
   <a href="README.md">English</a>
 </p>
 
+**macOS** · [DeepSeek Harness 桌面语音插件](plugins/dsh-skydivekit/README.md) · [桌面运行时](desktop/README.md)
+
 [![滑翔伞飞过高山湖泊。Squoosh 实测画面中，图片宽高为 1200 × 750，MozJPEG 画质为 85](examples/squoosh/preview.jpg)](examples/squoosh/README.md#中文)
 
 **“把这张插画缩到 1200 像素宽，控制在 200 kB 以内。”**<br>
@@ -88,7 +90,7 @@ cargo run --release
 | 本地指令 | Rust 解析单条明确指令，截图留在应用中 | 默认可用 |
 | 按文字定位 | Windows OCR 在本机识别画面，只为唯一匹配的标签建议点击 | 需要系统 OCR 语言包。可打开[测试图](src-tauri/tests/fixtures/ocr.png)，输入 `SKYDIVE` 试用 |
 | Ollama | 当前截图和任务发往本机 `127.0.0.1:11434` | 安装 [Ollama](https://ollama.com/)，运行 `ollama pull qwen3-vl:4b`，使用已下载的视觉模型 |
-| DeepSeek Flash · 实验性 | 每次明确同意后，通过 Chat Completions 将选定截图和任务发往 [DeepSeek 视觉接口](https://api-docs.deepseek.com/zh-cn/guides/vision/) | 选择 `deepseek-flash`，在应用进程环境中配置 `DEEPSEEK_API_KEY`。可能产生 API 费用。[实测与限制](docs/validation.zh-CN.md) |
+| DeepSeek Flash · 实验性 | 每次明确同意后，通过 Chat Completions 将选定截图和任务发往 [DeepSeek 视觉接口](https://api-docs.deepseek.com/zh-cn/guides/vision/) | 选择 `deepseek-flash`，在应用进程环境中配置 `DEEPSEEK_API_KEY`。可能产生 API 费用。[实测与限制](docs/validation.zh-CN.md) · [合成图定位测试](docs/deepseek-grounding.md) |
 | OpenAI | 每次勾选同意后，才将截图和指令发往 Responses API | 在启动应用的环境中设置 `OPENAI_API_KEY`，选择账号有权限的视觉模型，可能产生费用 |
 
 **同意上传这一帧和批准执行这一步，需要分别确认。** 请求云端模型前先核对截图中有哪些内容。收到建议后，再检查点击位置、输入文字或按键。请通过本地密钥管理器或启动器将密钥注入应用进程，避免把密钥写入命令行、仓库文件、提示词或截图。

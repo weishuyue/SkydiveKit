@@ -1,0 +1,1690 @@
+const {
+  app,
+  BrowserWindow,
+  globalShortcut,
+  dialog,
+  Notification,
+  ipcMain,
+  screen,
+  desktopCapturer,
+  session,
+  systemPreferences,
+  safeStorage,
+  clipboard,
+  ClipboardItem,
+  nativeImage,
+  shell,
+  Menu,
+  Tray,
+} = require("electron");
+const fs = require("node:fs");
+const path = require("node:path");
+const { execFile } = require("node:child_process");
+const { promisify } = require("node:util");
+const { setTimeout: delay } = require("node:timers/promises");
+const {
+  languageCatalog,
+  languageCode,
+  languageInstructions,
+  whisperLanguage,
+} = require("./languages");
+const { dictation } = require("./mac-dictation");
+const { displayPlan } = require("./mac-display-plan");
+const {
+  raiseByTitle,
+  raiseOriginal,
+  waitForWindow,
+} = require("./mac-window-title");
+const {
+  displayTarget,
+  chooseDisplay,
+  originalDisplay,
+} = require("./mac-displays");
+const { focusTarget, activateTarget } = require("./mac-activate");
+const { LocalCommands, folders, programs, validate } = require("./commands");
+const Live = require("./realtime");
+const { Gemini } = require("./gemini");
+const LocalVision = require("./local-vision");
+const MiniCPM = require("./minicpm");
+const { DeepSeek, Vercel, CustomGateway, gatewayModels } = require("./vercel");
+const { ready, discover, localSetup } = require("./local-services");
+const { Subscription, Server } = require("./codex");
+const { OpenRouter, catalog } = require("./openrouter");
+const {
+  availableKey,
+  modelSettings,
+  credentials,
+  readKey,
+  saveConfig,
+  codexModels,
+  liveModels,
+  defaults,
+} = require("./providers");
+const { Updates } = require("./updates");
+const {
+  permissions,
+  requestMicrophone,
+  requestDesktopAccess,
+} = require("./permissions");
+const { compact, BarBounds } = require("./bar-bounds");
+const { Visibility, watchActiveWindow } = require("./visibility");
+const { reviewMode } = require("./controls/approval");
+const { Guard, needsReview } = require("./controls/guard");
+const { platformAccess } = require("./controls/platform");
+const { pointTarget } = require("./controls/map");
+const {
+  approve,
+  patchMatches,
+  reviewing,
+  reviewCount,
+} = require("./controls/review");
+const {
+  pointerMode,
+  movedDuringAction,
+  watchMovement,
+  alignWindowsPointer,
+} = require("./input-guard");
+const { language, translate } = require("./i18n");
+let locale = "en";
+const tr = (text, values) => translate(locale, text, values);
+let visibility;
+const provider = () => config.provider || availableKey(config) || "deepseek";
+let auth;
+async function account(login) {
+  auth?.close("Sign-in cancelled.");
+  const client = (auth = new Server());
+  try {
+    const list = async () =>
+      codexModels((await client.request("model/list")).data);
+    if (await client.account()) return await list();
+    if (!login) return [];
+    const { authUrl, loginId } = await client.request("account/login/start", {
+      type: "chatgpt",
+    });
+    const url = new URL(authUrl);
+    if (url.origin !== "https://auth.openai.com")
+      throw Error("Unexpected sign-in location.");
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(Error("Sign-in timed out. Try again.")),
+        180000,
+      );
+      client.onError = (message) => {
+        clearTimeout(timer);
+        reject(Error(message));
+      };
+      client.onEvent = ({ method, params }) => {
+        if (method !== "account/login/completed" || params.loginId !== loginId)
+          return;
+        clearTimeout(timer);
+        if (params.success) resolve(true);
+        else reject(Error("Sign-in was cancelled."));
+      };
+      shell.openExternal(authUrl).catch((e) => {
+        clearTimeout(timer);
+        reject(e);
+      });
+    });
+    return await list();
+  } finally {
+    client.close();
+    if (auth === client) auth = null;
+  }
+}
+ipcMain.handle("account", (_, login) => account(login));
+const shortcuts = new LocalCommands();
+const linux = process.platform === "linux";
+const driver = linux ? require("./linux").linux() : require("./native");
+// Keep overlay bounds and input transparency under XWayland. Hyprland handles
+// actual input and capture, including native Wayland clients.
+if (driver.hypr) app.commandLine.appendSwitch("ozone-platform", "x11");
+const mac = process.platform === "darwin";
+let bar,
+  overlay,
+  tray,
+  live,
+  voice = false,
+  busy = false,
+  epoch = 0,
+  previous,
+  escapeTime = 0,
+  escapeTimer,
+  idleTimer,
+  clearMarks,
+  stopActiveWatch;
+let config = {},
+  configPath,
+  shortcut;
+const ui = (name, data) =>
+  bar && !bar.isDestroyed() && bar.webContents.send("ui", name, data);
+const status = (text) => ui("status", text);
+// Dragging the bar across displays ends sharing. An explicit local switch
+// replaces only the display stream after the old turn has been interrupted.
+let barDisplay;
+function targetDisplay() {
+  if (mac && provider() === "deepseek" && barDisplay !== undefined) {
+    const selected = screen.getAllDisplays().find((d) => d.id === barDisplay);
+    if (!selected) throw Error(tr("Display changed. Ask again."));
+    return selected;
+  }
+  return screen.getPrimaryDisplay();
+}
+const dsh = require("./dsh");
+const hosted = () => dsh.managed && provider() === "deepseek";
+const apiKey = () =>
+  hosted() ? null : readKey(provider(), config, safeStorage);
+// One-click "all" includes the local shortcuts normally exempt from review.
+async function reviewNavigation(details) {
+  const { signal } = guard;
+  disarm();
+  const allowed = await approve(
+    { step: { action: "navigation", text: details }, signal },
+    tr,
+    locale,
+    targetDisplay(),
+  );
+  signal.throwIfAborted();
+  if (!allowed) throw Error("Paused · Action cancelled.");
+  await delay(85);
+  signal.throwIfAborted();
+}
+function reviewEach() {
+  return dsh.oneClick && config.reviewMode !== "never";
+}
+async function switchDisplay(target, continuing = false) {
+  if (
+    !mac ||
+    provider() !== "deepseek" ||
+    reviewing() ||
+    executing !== undefined
+  )
+    throw Error("Cancelled");
+  const zh = languageCode(config.language)?.startsWith("zh");
+  const choice = chooseDisplay(
+    screen.getAllDisplays(),
+    screen.getPrimaryDisplay().id,
+    targetDisplay().id,
+    target,
+  );
+  if (!choice) {
+    const message = zh
+      ? "找不到唯一的目标屏幕，未切换。"
+      : "No unique display matches. Screen unchanged.";
+    return continuing ? { ready: false, message } : message;
+  }
+  const { display, number, same } = choice;
+  if (!same && reviewEach()) await reviewNavigation("切换到屏幕 " + number);
+  if (!same) await moveCapture(display, continuing && !!guard.pinnedDisplay);
+  if (continuing) return { ready: true };
+  return zh
+    ? "浮动栏已在屏幕 " + number + "，前台应用未切换。"
+    : "Bar on display " + number + ". App focus unchanged.";
+}
+async function moveCapture(display, keepOrigin) {
+  // Keep the AX worker only during a user-requested round trip. The old
+  // display's cached frame and control targets must not follow the bar.
+  shortcuts.reset();
+  if (keepOrigin) guard.clearObservation();
+  else guard.reset();
+  barDisplay = display.id;
+  position(bar.getBounds().height);
+  if (screen.getDisplayMatching(bar.getBounds()).id !== display.id) {
+    barDisplay = screen.getDisplayMatching(bar.getBounds()).id;
+    throw Error(tr("Display changed. Ask again."));
+  }
+  // Speech preparation may have hidden the bar. Keep Stop reachable
+  // while the new capture is waiting for a video track.
+  visibility?.restore();
+  const token = epoch;
+  await media("switchDisplay", voice);
+  if (token !== epoch || targetDisplay().id !== display.id)
+    throw Error("Cancelled");
+}
+const guard = new Guard({
+  access: platformAccess(),
+  reviewMode: () => config.reviewMode,
+  checkWindow: () => mac && provider() === "deepseek",
+  bounds: () => {
+    if (
+      driver.hypr ||
+      (mac && !systemPreferences.isTrustedAccessibilityClient(false))
+    )
+      return null;
+    const display = targetDisplay();
+    if (mac) return display.bounds;
+    if (linux && display.scaleFactor !== 1) return null;
+    return linux
+      ? display.bounds
+      : screen.dipToScreenRect(null, display.bounds);
+  },
+  showLabel: mark,
+  read: () => media("frame"),
+  approve: (proposal) => approve(proposal, tr, locale, targetDisplay()),
+  patchMatches,
+});
+const permissionState = () =>
+  permissions(process.platform, systemPreferences, driver.hypr);
+const updates = new Updates({
+  tr,
+  app,
+  dialog,
+  shell,
+  Notification,
+  busy: () => busy || voice,
+  beforeRestart: () => stop(),
+  progress: (text) => {
+    tray?.setToolTip(text || (voice ? listeningTip() : "Opensky"));
+    ui("updateProgress", text);
+  },
+});
+ipcMain.handle("checkUpdates", () => updates.check());
+// Like update checks, pointer tolerance is available without a provider.
+ipcMain.handle("pointerMode", (_, mode) => {
+  if (mode !== pointerMode(mode)) throw Error("Unknown pointer tolerance.");
+  const next = { ...config, pointerMode: mode };
+  fs.writeFileSync(configPath, JSON.stringify(next), { mode: 0o600 });
+  config = next;
+});
+ipcMain.handle("automaticUpdates", (_, enabled) => {
+  const next = { ...config, automaticUpdates: enabled === true };
+  fs.writeFileSync(configPath, JSON.stringify(next), { mode: 0o600 });
+  config = next;
+  updates.schedule(next.automaticUpdates);
+});
+function settings() {
+  return {
+    version: app.getVersion(),
+    packaged: app.isPackaged,
+    automaticUpdates: !!config.automaticUpdates,
+    provider: provider(),
+    locale,
+    fallbackProvider: availableKey(config) || "deepseek",
+    defaults,
+    models: modelSettings(config),
+    liveModels,
+    credentials: {
+      ...credentials(config),
+      ...(dsh.managed
+        ? {
+            deepseek: {
+              env: dsh.keychain ? "macOS Keychain" : "DSH",
+              saved: false,
+            },
+          }
+        : {}),
+    },
+    customBaseUrl: config.customBaseUrl || "",
+    language: languageCode(config.language),
+    languages: languageCatalog(),
+    preferences: config.preferences || "",
+    slow: !!config.slow,
+    shareControls: config.shareControls === true,
+    recallBeforeSpeech: config.recallBeforeSpeech === true,
+    pointerMode: pointerMode(config.pointerMode),
+    reviewMode: reviewMode(config.reviewMode),
+    speed: config.speed || "",
+    shortcut,
+    autoListen: !!config.autoListen,
+    localVoice: !!config.localVoice,
+    onboarded: dsh.oneClick || !!config.onboarded,
+    oneClick: dsh.oneClick,
+    dockIcon: dsh.oneClick ? config.dockIcon : undefined,
+    platform: process.platform,
+    hypr: !!driver.hypr,
+    permissions: permissionState(),
+  };
+}
+ipcMain.handle("gatewayModels", async (_, id) => {
+  const [models, speech] = await Promise.all([
+    id === "vercel" ? gatewayModels().catch(() => []) : [],
+    id === "deepseek" && require("./local-whisper").python()
+      ? true
+      : ready("whisper").then(
+          () => true,
+          () => false,
+        ),
+  ]);
+  const streaming =
+    id === "deepseek" && !!require("./streaming-asr").runtime("zh-Hans");
+  return { models, speech, streaming };
+});
+let routerList;
+ipcMain.handle("routerModels", async () => {
+  routerList = await catalog();
+  return routerList;
+});
+const openMicrophone = () =>
+  shell.openExternal(
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+  );
+ipcMain.handle("permissions", async (_, action) => {
+  if (action === "input" && mac) {
+    systemPreferences.isTrustedAccessibilityClient(true);
+    if (!systemPreferences.isTrustedAccessibilityClient(false))
+      shell.openExternal(
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+      );
+  }
+  if (action === "screen" && mac)
+    shell.openExternal(
+      "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+    );
+  if (action === "mic" && mac)
+    await requestMicrophone(systemPreferences, openMicrophone);
+  if (action === "mic" && process.platform === "win32")
+    shell.openExternal("ms-settings:privacy-microphone");
+  if (action === "help" && linux)
+    shell.openExternal(
+      "https://github.com/saadkamal/opensky/blob/main/docs/linux.md",
+    );
+  return permissionState();
+});
+ipcMain.handle("testScreen", async () => {
+  if (driver.hypr) {
+    const output = await driver.monitor();
+    if (!(await driver.screenshot(output.name)).length)
+      throw Error("No screen image from grim.");
+    return true;
+  }
+  return false;
+});
+const layout = new BarBounds();
+let showingSettings = false;
+function position(height) {
+  bar.setBounds(
+    layout.place(targetDisplay().workArea, null, height, showingSettings),
+  );
+}
+function show() {
+  if (!bar || bar.isDestroyed()) return;
+  if (visibility) visibility.parked = false;
+  if (!bar.isFocused()) previous = driver.active?.();
+  bar.show();
+  bar.focus();
+  ui("focus");
+}
+async function release() {
+  if (!bar || bar.isDestroyed() || !bar.isFocused()) return;
+  if (driver.hypr) {
+    await driver.release();
+    return;
+  }
+  if (linux) {
+    bar.hide();
+    bar.showInactive();
+    return;
+  }
+  bar.blur();
+  if (previous) driver.focus?.(previous);
+}
+function watchEscape() {
+  if (!globalShortcut.isRegistered("Escape"))
+    globalShortcut.register("Escape", () => {
+      const now = Date.now();
+      if (now - escapeTime < 1000) {
+        stop();
+        bar.hide();
+      } else {
+        stop();
+        watchEscape();
+        clearTimeout(escapeTimer);
+        escapeTimer = setTimeout(() => {
+          if (!busy && !voice) globalShortcut.unregister("Escape");
+        }, 1050);
+        status(tr("Paused · Esc again to close"));
+      }
+      escapeTime = now;
+    });
+}
+async function pinWindow(beforeSwitch = false) {
+  const { signal, observation } = guard;
+  const { id, bounds, scaleFactor } = targetDisplay();
+  await observation?.map;
+  signal.throwIfAborted();
+  if (observation !== guard.observation || reviewing()) return false;
+  const source = beforeSwitch
+    ? await guard.access.run("snapshot")
+    : observation;
+  signal.throwIfAborted();
+  if (!source?.window || targetDisplay().id !== id || reviewing()) return false;
+  const pinned = await guard.access.run("pinWindow", {
+    window: source.window,
+    bounds,
+    leave: beforeSwitch,
+  });
+  signal.throwIfAborted();
+  if (!pinned || targetDisplay().id !== id) return false;
+  guard.pinnedDisplay = { id, bounds: { ...bounds }, scaleFactor };
+  return true;
+}
+async function returnWindow() {
+  const { signal, observation } = guard;
+  await observation?.map;
+  signal.throwIfAborted();
+  if (!observation?.window || observation !== guard.observation || reviewing())
+    return;
+  await guard.verifyWindow(observation, signal);
+  signal.throwIfAborted();
+  const original = originalDisplay(
+    screen.getAllDisplays(),
+    guard.pinnedDisplay,
+  );
+  if (!original) return;
+  return focusRunning(null, true, undefined, original);
+}
+let focusRequest;
+async function focusRunning(name, continuing = false, title, original = false) {
+  if (reviewing() || !mac || provider() !== "deepseek")
+    throw Error("Cancelled");
+  if (reviewEach())
+    await reviewNavigation(
+      original ? "返回原窗口" : "切换到 " + (title || name),
+    );
+  const controller = (focusRequest = new AbortController());
+  try {
+    const { id, bounds } = original || targetDisplay();
+    const language = languageCode(config.language);
+    const { message, pid, window } = original
+      ? await raiseOriginal(bounds, guard.access, controller.signal, language)
+      : title
+        ? await raiseByTitle(
+            title,
+            bounds,
+            guard.access,
+            controller.signal,
+            language,
+          )
+        : await activateTarget(name, language, controller.signal);
+    if (!continuing) return message;
+    if (!pid) return { message };
+    const expected = { pid, bounds, title };
+    // Allow the newly activated app to draw before observing or dispatching.
+    await delay(180, undefined, { signal: controller.signal });
+    const snapshot = window
+      ? { window }
+      : await guard.access.run("snapshot", { expected });
+    controller.signal.throwIfAborted();
+    if (!snapshot?.window) return {};
+    if (
+      !(await waitForWindow(
+        guard.access,
+        { window: snapshot.window, expected },
+        controller.signal,
+      ))
+    )
+      return {};
+    controller.signal.throwIfAborted();
+    if (original && targetDisplay().id !== id) {
+      // The original window has surfaced on its own display. Only now
+      // replace the active capture. Verify focus again before the next frame.
+      const display = originalDisplay(
+        screen.getAllDisplays(),
+        guard.pinnedDisplay,
+      );
+      if (!display || display.id !== id || reviewing()) return {};
+      await moveCapture(display, true);
+      controller.signal.throwIfAborted();
+    }
+    const token = epoch;
+    return {
+      message,
+      async verify() {
+        await guard.observation?.map;
+        if (token !== epoch || targetDisplay().id !== id || reviewing())
+          return false;
+        const focused = await guard.access.run("focused", {
+          window: snapshot.window,
+          expected,
+        });
+        return (
+          !!focused &&
+          token === epoch &&
+          !reviewing() &&
+          targetDisplay().id === id
+        );
+      },
+    };
+  } finally {
+    if (focusRequest === controller) focusRequest = null;
+  }
+}
+function cancel() {
+  focusRequest?.abort();
+  guard.reset();
+  disarm();
+  epoch++;
+  ui("cancel");
+  if (overlay && !overlay.isDestroyed()) {
+    overlay.hide();
+    overlay.webContents.send("clear");
+  }
+}
+let editingVoiceSettings = false;
+let turnPaused = false,
+  manualPause = false,
+  currentQuestion = "",
+  resumable = "";
+function archiveAnswer(answer) {
+  if (!currentQuestion) return;
+  dsh.dialogue(currentQuestion, answer || "已中断");
+  currentQuestion = "";
+}
+function newInstruction(text) {
+  archiveAnswer("已被新指令打断");
+  currentQuestion = text;
+  resumable = "";
+  ui("goal", require("./voice-goal").summary(text));
+}
+function pauseTurn(code = "action") {
+  if (!voice || turnPaused || provider() !== "deepseek") return;
+  turnPaused = true;
+  ui("paused", true);
+  dsh.voiceState("paused " + code);
+}
+function resumeListening() {
+  if (!turnPaused) return;
+  turnPaused = false;
+  ui("paused", false);
+  dsh.voiceState("resumed");
+}
+function stop(message = "", reason, pauseForSettings = false) {
+  if (pauseForSettings) {
+    editingVoiceSettings = true;
+    reportedListening = false;
+    dsh.voiceState("paused settings");
+  } else if (reason) dsh.voiceState("failed " + reason);
+  else if (voice || editingVoiceSettings)
+    dsh.voiceState(message ? "failed session" : "stopped");
+  if (!pauseForSettings) editingVoiceSettings = false;
+  shortcuts.reset();
+  clearTimeout(idleTimer);
+  clearTimeout(escapeTimer);
+  cancel();
+  live?.close();
+  live = null;
+  archiveAnswer("已停止");
+  resumable = "";
+  manualPause = turnPaused = voice = busy = false;
+  visibility?.restore();
+  tray?.setToolTip("Opensky");
+  globalShortcut.unregister("Escape");
+  ui("reset");
+  status(message);
+}
+function listeningTip() {
+  return liveModels[provider()] || provider() === "minicpm"
+    ? tr("Opensky · Sharing screen and microphone")
+    : tr("Opensky · Listening");
+}
+function finish(message) {
+  if (guard.unverified && !turnPaused) {
+    pauseTurn();
+    message = tr("No visible change. Check the result before continuing.");
+  }
+  guard.reset();
+  visibility?.restore();
+  tray?.setToolTip(voice ? listeningTip() : "Opensky");
+  disarm();
+  busy = false;
+  if (!turnPaused) resumable = "";
+  if (message !== "Listening…") archiveAnswer(message);
+  status(message);
+  ui("busy", false);
+  if (!voice) {
+    globalShortcut.unregister("Escape");
+    ui("release");
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      live?.close();
+      live = null;
+    }, 90000);
+  }
+}
+// Only monitor physical input while a model is deciding what to do.
+const cursor = () =>
+  driver.hypr ? driver.cursor() : screen.getCursorScreenPoint();
+let monitor;
+function disarm() {
+  clearInterval(monitor);
+  monitor = null;
+}
+function arm() {
+  disarm();
+  const moved = watchMovement(config.pointerMode);
+  let reading = false;
+  const id = (monitor = setInterval(
+    async () => {
+      if (reading) return;
+      reading = true;
+      let current;
+      try {
+        current = await cursor();
+      } catch (e) {
+        if (id === monitor) stop(e.message, "input");
+        return;
+      } finally {
+        reading = false;
+      }
+      if (id !== monitor) return;
+      if (bar.isDestroyed()) return disarm();
+      if (moved(current) || driver.typing() || bar.isFocused()) {
+        if (live) live.interrupt();
+        else if (focusRequest) cancel();
+        pauseTurn();
+        finish(tr("Paused · You took control"));
+      }
+    },
+    driver.hypr ? 140 : 45,
+  ));
+}
+let requestId = 0;
+const requests = new Map();
+ipcMain.on("result", (_, id, value, error) => requests.get(id)?.(value, error));
+async function media(kind, arg) {
+  if (driver.hypr && kind !== "record") {
+    const output = await driver.monitor();
+    let img = nativeImage.createFromBuffer(
+      await driver.screenshot(output.name),
+    );
+    if (img.isEmpty()) throw Error("No screen image from grim.");
+    const { width, height } = img.getSize();
+    if (kind === "crop") {
+      const x = Math.floor((width * arg.x) / 1000),
+        y = Math.floor((height * arg.y) / 1000);
+      return img
+        .crop({
+          x,
+          y,
+          width: Math.max(1, Math.floor((width * arg.w) / 1000)),
+          height: Math.max(1, Math.floor((height * arg.h) / 1000)),
+        })
+        .toDataURL();
+    }
+    if (Math.max(width, height) > 1440)
+      img = img.resize(width >= height ? { width: 1440 } : { height: 1440 });
+    return "data:image/jpeg;base64," + img.toJPEG(78).toString("base64");
+  }
+  return new Promise((resolve, reject) => {
+    const id = ++requestId;
+    const timer = setTimeout(
+      () => requests.get(id)?.(null, "Screen capture timed out."),
+      25000,
+    );
+    requests.set(id, (value, error) => {
+      clearTimeout(timer);
+      requests.delete(id);
+      if (error) reject(Error(error));
+      else resolve(value);
+    });
+    if (dsh.oneClick && kind === "frame" && bar.isVisible()) {
+      const b = bar.getBounds(),
+        area = targetDisplay().bounds;
+      arg = {
+        dock: [
+          (b.x - area.x) / area.width,
+          (b.y - area.y) / area.height,
+          b.width / area.width,
+          Math.max(b.height, 148) / area.height,
+        ],
+      };
+    }
+    ui("media", { id, kind, arg });
+  });
+}
+function mark(s) {
+  if (!overlay || overlay.isDestroyed()) return;
+  if (!overlay.isVisible()) overlay.setBounds(targetDisplay().bounds);
+  overlay.showInactive();
+  overlay.webContents.send("mark", s);
+  clearTimeout(clearMarks);
+  clearMarks = setTimeout(() => {
+    if (!overlay.isDestroyed()) {
+      overlay.hide();
+      overlay.webContents.send("clear");
+    }
+  }, 7000);
+}
+async function openProgram(name) {
+  if (folders.includes(name)) {
+    const error = await shell.openPath(app.getPath(name));
+    if (error) throw Error("Could not open the " + name + " folder.");
+    return;
+  }
+  if (linux) return driver.launch(name);
+  const target = programs[name][mac ? 0 : 1];
+  if (mac) await promisify(execFile)("/usr/bin/open", ["-a", target]);
+  else if (target.endsWith(".exe"))
+    await new Promise((resolve, reject) => {
+      const child = require("node:child_process").spawn(target, [], {
+        detached: true,
+        stdio: "ignore",
+      });
+      child.once("error", reject);
+      child.once("spawn", () => {
+        child.unref();
+        resolve();
+      });
+    });
+  else await shell.openExternal(target);
+}
+let executing;
+async function act(steps, localOnly = false) {
+  validate(steps, mac && provider() === "deepseek");
+  if (executing === epoch || reviewing())
+    throw Error("Paused · Another action is pending.");
+  const token = (executing = epoch);
+  try {
+    return await execute(steps, localOnly);
+  } finally {
+    if (executing === token) executing = undefined;
+  }
+}
+async function execute(steps, localOnly) {
+  disarm();
+  if (!localOnly) shortcuts.reset();
+  const token = epoch;
+  const bounds = driver.hypr ? await driver.monitor() : targetDisplay().bounds;
+  const mode = pointerMode(config.pointerMode);
+  let last = await cursor(),
+    result = "";
+  const check = async (reviewed = false) => {
+    const current = await cursor();
+    if (reviewed) last = current;
+    if (token !== epoch) throw Error("Cancelled");
+    if (
+      movedDuringAction(mode, last, current) ||
+      bar.isFocused() ||
+      driver.typing()
+    )
+      throw Error("Paused · You took control");
+    return current;
+  };
+  for (const [index, step] of steps.entries()) {
+    let s = step;
+    const a = s.action;
+    if (token !== epoch) throw Error("Cancelled");
+    const pointerInput = a.includes("click") || a === "scroll";
+    let observed;
+    if (!["label", "line", "box", "open", "record"].includes(a))
+      observed = await check();
+    status(tr(a.replaceAll("_", " ") + "…"));
+    // Approval may move the pointer. Preserve the original destination for
+    // model clicks that omitted a position. Explicit built-in commands keep
+    // their existing behavior, including the local scroll shortcut.
+    if (!localOnly && a.includes("click") && s.x == null) {
+      const x = ((last.x - bounds.x) * 1000) / bounds.width,
+        y = ((last.y - bounds.y) * 1000) / bounds.height;
+      if (!(x >= 0 && y >= 0 && x < 1000 && y < 1000))
+        throw Error("Pointer outside the selected display.");
+      s = { ...s, x, y };
+    }
+    if (
+      reviewEach() &&
+      !needsReview(s) &&
+      ["open", "press", "scroll", "move"].includes(a)
+    ) {
+      const label = {
+        open: "打开",
+        press: "按键",
+        scroll: "滚动",
+        move: "移动鼠标",
+      }[a];
+      await reviewNavigation(
+        label + " · " + (s.text ?? s.dy ?? [s.x, s.y].join(", ")),
+      );
+      await check(true);
+    }
+    const before = localOnly ? {} : await guard.before(s, check);
+    if (token !== epoch) throw Error("Cancelled");
+    const verify = async () => {
+      if (localOnly) return;
+      if (token !== epoch) throw Error("Cancelled");
+      const feedback = await guard.after(s, index < steps.length - 1);
+      if (feedback) result = [result, feedback].filter(Boolean).join(" ");
+    };
+    if (before.pressed) {
+      await delay(55);
+      await verify();
+      if (guard.unverified) break;
+      continue;
+    }
+    if (["label", "box", "line"].includes(a)) {
+      mark(s);
+      continue;
+    }
+    if (a === "copy_region") {
+      const data = await media("crop", s);
+      await check();
+      const prefix = "data:image/png;base64,";
+      if (!data.startsWith(prefix)) throw Error("Expected a PNG screenshot");
+      const image = new Blob(
+        [Buffer.from(data.slice(prefix.length), "base64")],
+        {
+          type: "image/png",
+        },
+      );
+      await clipboard.write([new ClipboardItem({ "image/png": image })]);
+      result = localOnly ? tr("Screenshot copied") : "Screenshot copied";
+      continue;
+    }
+    if (a === "record") {
+      const data = await media("record", s.seconds);
+      if (token !== epoch) return;
+      const file = path.join(
+        app.getPath("videos"),
+        "Opensky-" + Date.now() + ".webm",
+      );
+      await fs.promises.writeFile(file, Buffer.from(data));
+      result = localOnly
+        ? tr("Saved {file}", { file })
+        : "Saved " + path.basename(file);
+      continue;
+    }
+    if (a === "open") {
+      await openProgram(s.text);
+      if (!localOnly) await delay(220);
+      await verify();
+      if (guard.unverified) break;
+      continue;
+    }
+    if (a === "wait") {
+      await delay(400);
+      continue;
+    }
+    if (mac && !systemPreferences.isTrustedAccessibilityClient(false))
+      throw Error("Allow Accessibility in Settings to control apps.");
+    if (s.x != null && (a === "move" || pointerInput)) {
+      const p = {
+        x:
+          bounds.x +
+          Math.min(bounds.width - 1, Math.round((s.x * bounds.width) / 1000)),
+        y:
+          bounds.y +
+          Math.min(bounds.height - 1, Math.round((s.y * bounds.height) / 1000)),
+      };
+      const start = last;
+      const frames = config.slow ? 16 : 1;
+      for (let i = 1; i <= frames; i++) {
+        await check();
+        last = {
+          x: Math.round(start.x + ((p.x - start.x) * i) / frames),
+          y: Math.round(start.y + ((p.y - start.y) * i) / frames),
+        };
+        await driver.move(
+          mac || driver.hypr ? last : screen.dipToScreenPoint(last),
+        );
+        if (frames > 1) await delay(12);
+      }
+      if (a.includes("click")) await delay(15);
+      if (
+        a.includes("click") ||
+        (a === "scroll" && process.platform === "win32")
+      )
+        observed = await check();
+    }
+    if (pointerInput) {
+      if (visibility.park(last)) {
+        await delay(35);
+        observed = await check();
+      }
+      if (process.platform === "win32")
+        alignWindowsPointer(last, observed, screen, driver.move, mode);
+    }
+    if (a.includes("click")) {
+      if (!localOnly) {
+        await guard.recheck(before, s);
+        const current = await check();
+        if (process.platform === "win32")
+          alignWindowsPointer(last, current, screen, driver.move, mode);
+      }
+      await driver.click(
+        last,
+        a === "right_click" ? "right" : "left",
+        a === "double_click" ? 2 : 1,
+      );
+    }
+    if (a === "scroll") {
+      await check();
+      await driver.scroll(s.dy, mac ? last : undefined);
+    }
+    if (a === "press") {
+      // Otherwise our global stop shortcut intercepts Escape before it
+      // reaches the active app (e.g. leaving a text box in Excalidraw).
+      const sendEscape =
+        s.text.trim().toLowerCase() === "escape" &&
+        globalShortcut.isRegistered("Escape");
+      if (sendEscape) globalShortcut.unregister("Escape");
+      try {
+        await driver.press(s.text);
+      } finally {
+        if (sendEscape && token === epoch && (busy || voice)) watchEscape();
+      }
+    }
+    if (a === "type" && before.typing) {
+      await guard.typeReviewed(before.typing, s.text, check, (chunk) =>
+        driver.type(chunk),
+      );
+    } else if (a === "type") {
+      for (const chunk of linux ? [s.text] : s.text.match(/.{1,60}/gsu)) {
+        await check();
+        await driver.type(chunk);
+        await delay(12);
+      }
+    }
+    if (!localOnly) await delay(config.slow ? 250 : 55);
+    await verify();
+    if (guard.unverified) break;
+  }
+  return result;
+}
+function configured() {
+  return Boolean(config.provider || availableKey(config));
+}
+function connect() {
+  if (!configured())
+    throw Error(
+      tr(
+        "Choose a connection in Settings and save before sharing your screen.",
+      ),
+    );
+  clearTimeout(idleTimer);
+  if (live) return live;
+  const mode = provider();
+  const key = apiKey();
+  if (mode === "deepseek" && !key && !hosted())
+    throw Error(tr("Enter your DeepSeek API key."));
+  if (mode === "vercel" && !key)
+    throw Error(tr("Add your Vercel AI Gateway API key in Settings."));
+  if (mode === "openrouter" && !key)
+    throw Error(tr("Add your OpenRouter API key in Settings."));
+  if (mode === "api" && !key)
+    throw Error(
+      tr("Add an OpenAI API key in Settings for voice and screen requests."),
+    );
+  const Client = {
+    chatgpt: Subscription,
+    api: Live,
+    gemini: Gemini,
+    routerlive: Gemini,
+    ollama: LocalVision,
+    studio: LocalVision,
+    minicpm: MiniCPM,
+    openrouter: OpenRouter,
+    deepseek: DeepSeek,
+    vercel: Vercel,
+    custom: CustomGateway,
+  }[mode];
+  let settled;
+  function prepare() {
+    if (visibility.park()) {
+      tray.setToolTip(voice ? listeningTip() : tr("Opensky · Working"));
+      settled = delay(55);
+    }
+  }
+  return (live = new Client(
+    key,
+    {
+      prepare,
+      provider: mode,
+      model: modelSettings(config)[mode],
+      ...(mode === "custom" ? { baseUrl: config.customBaseUrl } : {}),
+      speed: config.speed,
+      selected: (model) => ui("model", model),
+      audioEnabled: !!config.routerAudio,
+      localVoice: mode === "chatgpt" && !!config.localVoice,
+      language: languageCode(config.language),
+      preferences: [languageInstructions(config.language), config.preferences]
+        .filter(Boolean)
+        .join("\n"),
+      cancel,
+      ...(mode === "deepseek"
+        ? {
+            reviewing,
+            unattended: reviewMode(config.reviewMode) === "never",
+            recoverTurn(phase, error) {
+              if (!dsh.oneClick || !voice) return;
+              const notice = require("./voice-failure").turnNotice(
+                phase,
+                error,
+              );
+              if (!notice) return;
+              if (
+                error.code === "ACTION_CANCELLED" ||
+                error.message === "Paused · Action cancelled."
+              )
+                resumable = "";
+              pauseTurn(notice.code);
+              return notice.text;
+            },
+            onSpeech() {
+              if (dsh.oneClick || turnPaused) void release();
+            },
+            onTranscript(text) {
+              resumeListening();
+              if (!dsh.oneClick) return;
+              if (
+                resumable &&
+                /^(?:继续|继续执行|接着做|接着玩|恢复|resume|continue)[。！.!]?$/iu.test(
+                  text.trim(),
+                )
+              ) {
+                currentQuestion ||= resumable;
+                return resumable;
+              }
+              newInstruction(text);
+            },
+            trackGoal: dsh.oneClick
+              ? (text) => {
+                  resumable = text;
+                  ui("goal", require("./voice-goal").summary(text));
+                }
+              : undefined,
+            progress: (value) => ui("progress", value),
+            onPause: () => pauseTurn(),
+            showPending: () => visibility?.restore(),
+            prepareAction: () => {
+              prepare();
+              return settled;
+            },
+            endVoice: () => stop(),
+            voiceFrames: !driver.hypr,
+            recallBeforeSpeech: config.recallBeforeSpeech === true,
+            pinWindow: mac ? pinWindow : undefined,
+            returnWindow: mac ? returnWindow : undefined,
+            focusRunning: mac ? focusRunning : undefined,
+            focusWindow: mac
+              ? (title) => focusRunning(null, true, title)
+              : undefined,
+            switchDisplay: mac ? switchDisplay : undefined,
+            frameThumbnail: (url) =>
+              nativeImage
+                .createFromDataURL(url)
+                .resize({ width: 160, height: 90, quality: "good" })
+                .toBitmap(),
+          }
+        : {}),
+      shortcuts,
+      observe: (frame, share = true) =>
+        guard.observe(frame, share && config.shareControls === true),
+      point: (text) => guard.point(text, config.language),
+      act: (steps, localOnly) =>
+        act(steps, !!localOnly && !steps.some((s) => needsReview(s))),
+      done: finish,
+      preview: () => visibility?.restore(),
+      error: (message, phase) => {
+        const connection =
+          hosted() &&
+          /^DSH (DeepSeek request failed|connection unavailable)/.test(message);
+        const official =
+          dsh.keychain &&
+          /^DeepSeek official (HTTP (\d{3})|network failure)/.exec(message);
+        const reason = official
+          ? { 401: "auth", 402: "balance", 429: "limit" }[official[2]] ||
+            "official"
+          : connection
+            ? "provider"
+            : undefined;
+        const failure =
+          dsh.oneClick && voice
+            ? require("./voice-failure").fatalReason(phase, message)
+            : undefined;
+        stop(message, reason || failure);
+        if (
+          mode === "chatgpt" &&
+          /Sign in with ChatGPT|available ChatGPT vision model|Codex CLI/.test(
+            message,
+          )
+        )
+          ui("reconnect");
+      },
+      status: (text) => {
+        busy = true;
+        ui("busy", true);
+        watchEscape();
+        status(text);
+      },
+      frame: async (background = false) => {
+        const token = epoch;
+        // Keep the sharing indicator and Stop button visible between commands.
+        if (background !== true) prepare();
+        await settled;
+        if (token !== epoch || reviewing()) return "";
+        const count = reviewCount();
+        const frame =
+          (background !== true && guard.takeFrame()) || (await media("frame"));
+        return token === epoch && count === reviewCount() && !reviewing()
+          ? frame
+          : "";
+      },
+      arm,
+    },
+    ...(hosted() ? [dsh.post] : []),
+  ));
+}
+// A DSH click grants a single start for this launch, never a saved preference.
+let pendingStart = dsh.oneClick;
+ipcMain.handle("settings", async (event, edit = false) => {
+  if (edit && event.sender === bar.webContents) {
+    // The parent quits on "stopped". Release capture while keeping its pipe
+    // available until the user explicitly resumes or ends the session.
+    if (dsh.oneClick && (!voice || !reportedListening))
+      throw Error("Wait until listening starts.");
+    stop("", undefined, dsh.oneClick);
+    return settings();
+  }
+  if (!pendingStart || event.sender !== bar.webContents) return settings();
+  pendingStart = false;
+  if (!(await dsh.ready)) return settings();
+  return { ...settings(), onboarded: true, startVoiceOnce: true };
+});
+ipcMain.handle("localModels", (_, id) => discover(id));
+ipcMain.handle("localSetup", () => localSetup());
+ipcMain.handle("localGuide", () =>
+  shell.openExternal(
+    "https://github.com/saadkamal/opensky/blob/main/docs/local.md",
+  ),
+);
+ipcMain.handle("getKey", (_, id) => {
+  if (id === "deepseek")
+    return shell.openExternal("https://platform.deepseek.com/api_keys");
+  if (id === "vercel")
+    return shell.openExternal(
+      "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys&title=AI+Gateway+API+Keys",
+    );
+  if (id === "gemini")
+    return shell.openExternal("https://aistudio.google.com/apikey");
+  if (id === "routerlive" || id === "openrouter")
+    return shell.openExternal("https://openrouter.ai/settings/keys");
+  if (id === "api")
+    return shell.openExternal("https://platform.openai.com/api-keys");
+});
+ipcMain.handle("save", (event, prefs) => {
+  if (event.sender !== bar.webContents) throw Error("Unknown settings window.");
+  if (dsh.oneClick) {
+    if (!editingVoiceSettings) throw Error("Open settings first.");
+    // Keep the managed connection and credentials outside this form.
+    const next = { ...config, reviewMode: reviewMode(prefs.reviewMode) };
+    fs.writeFileSync(configPath, JSON.stringify(next), { mode: 0o600 });
+    config = next;
+    return settings();
+  }
+  if (
+    dsh.managed &&
+    prefs.provider === "deepseek" &&
+    (prefs.key || prefs.remove)
+  )
+    throw Error("DeepSeek is managed by DSH.");
+  const next = saveConfig(
+    config,
+    prefs,
+    safeStorage,
+    dsh.managed ? { ...process.env, DEEPSEEK_API_KEY: "DSH" } : process.env,
+  );
+  if (prefs.provider === "openrouter") {
+    const entry = routerList?.find((m) => m.id === prefs.model);
+    next.routerAudio = entry?.audio ?? prefs.model === defaults.openrouter;
+    if (!next.routerAudio) next.autoListen = false;
+  }
+  fs.writeFileSync(configPath, JSON.stringify(next), { mode: 0o600 });
+  config = next;
+  stop();
+  return settings();
+});
+ipcMain.on("resize", (event, height, settings) => {
+  if (
+    !bar ||
+    bar.isDestroyed() ||
+    event.sender !== bar.webContents ||
+    !Number.isFinite(height) ||
+    typeof settings !== "boolean"
+  )
+    return;
+  showingSettings = settings;
+  const bounds = bar.getBounds();
+  const area = screen.getDisplayMatching(bounds).workArea;
+  const next = layout.place(area, bounds, height, settings);
+  if (Object.keys(next).some((key) => next[key] !== bounds[key]))
+    bar.setBounds(next);
+});
+ipcMain.on("pause", (event) => {
+  if (
+    !dsh.oneClick ||
+    event.sender !== bar.webContents ||
+    !voice ||
+    manualPause
+  )
+    return;
+  manualPause = true;
+  live?.interrupt();
+  busy = false;
+  turnPaused = true;
+  ui("busy", false);
+  ui("paused", true);
+  ui("muted", true);
+  status("麦克风和共享已暂停");
+  dsh.voiceState("paused manual");
+  void release();
+});
+ipcMain.on("resume", async (event) => {
+  if (event.sender !== bar.webContents || !turnPaused || busy || !voice) return;
+  await release();
+  if (!turnPaused || busy || !voice) return;
+  // Resume only an explicit goal. Discard all queued inputs and read a fresh frame.
+  const goal = resumable;
+  manualPause = false;
+  ui("muted", false);
+  resumeListening();
+  status(tr("Listening…"));
+  if (goal && live) {
+    currentQuestion ||= goal;
+    const token = epoch;
+    await delay(350);
+    if (token === epoch && voice && !turnPaused && live && !busy)
+      await live.ask(goal, null, null, true);
+  }
+});
+ipcMain.on("stop", (event, failure) => {
+  if (event.sender !== bar.webContents) return;
+  stop("", ["asr", "mic", "screen"].includes(failure) ? failure : undefined);
+});
+ipcMain.on("hide", (event) => {
+  if (event.sender !== bar.webContents) return;
+  if (dsh.oneClick && !voice) dsh.voiceState("stopped");
+  stop();
+  if (!bar.isDestroyed()) bar.hide();
+});
+let reportedListening = false;
+ipcMain.on("audio", (event, bytes) => {
+  if (event.sender !== bar.webContents) return;
+  if (dsh.oneClick && voice && !reportedListening && bytes?.byteLength) {
+    reportedListening = true;
+    dsh.voiceState("listening");
+  }
+  if (voice && !manualPause && (!reviewing() || live instanceof DeepSeek))
+    live?.audio(bytes);
+});
+ipcMain.handle("voice", async (_, automatic = false) => {
+  const requested = epoch;
+  if (
+    (["studio", "ollama", "vercel", "custom", "deepseek"].includes(
+      provider(),
+    ) ||
+      (provider() === "chatgpt" && config.localVoice)) &&
+    !whisperLanguage(config.language)
+  )
+    throw Error(
+      "Whisper cannot transcribe this language. Use text or change your connection or language.",
+    );
+  if (provider() === "api" && !apiKey())
+    throw Error("Add an OpenAI API key in Settings first.");
+  if (mac)
+    await requestMicrophone(
+      systemPreferences,
+      automatic ? null : openMicrophone,
+    );
+  if (requested !== epoch) return;
+  let client;
+  try {
+    client = connect();
+  } catch (e) {
+    if (provider() === "chatgpt") ui("reconnect");
+    throw e;
+  }
+  if (requested !== epoch) return;
+  if (client.voiceReady) {
+    watchEscape();
+    ui("busy", true);
+    status(
+      provider() === "chatgpt" && !config.localVoice
+        ? tr("Connecting to ChatGPT…")
+        : liveModels[provider()]
+          ? tr("Connecting to Gemini Live…")
+          : provider() === "openrouter"
+            ? tr("Preparing OpenRouter…")
+            : provider() === "minicpm"
+              ? tr("Loading MiniCPM Live…")
+              : provider() === "deepseek" &&
+                  require("./streaming-asr").runtime(
+                    languageCode(config.language),
+                  )
+                ? tr("Starting X-ASR…")
+                : tr("Checking local Whisper…"),
+    );
+    await client.voiceReady();
+  }
+  if (requested !== epoch) return;
+  await release();
+  if (requested !== epoch) return;
+  editingVoiceSettings = false;
+  voice = true;
+  ui("busy", false);
+  tray.setToolTip(listeningTip());
+  watchEscape();
+  status(tr("Listening…"));
+  return { capture: !driver.hypr, rate: client.rate || 24000 };
+});
+// Prepare the local CLI during typing. No microphone, frames or prompt are sent.
+ipcMain.on("warm", () => {
+  if (!configured() || provider() !== "chatgpt" || live || busy || voice)
+    return;
+  try {
+    const candidate = connect();
+    const report = candidate.error;
+    candidate.error = (message) => {
+      if (busy || voice) report(message);
+      else if (live === candidate) {
+        live = null;
+        if (
+          /Sign in with ChatGPT|available ChatGPT vision model|Codex CLI/.test(
+            message,
+          )
+        )
+          ui("reconnect");
+      }
+    };
+    idleTimer = setTimeout(() => {
+      if (live === candidate) {
+        candidate.close();
+        live = null;
+      }
+    }, 90000);
+  } catch (e) {
+    if (/Codex CLI/.test(e.message)) ui("reconnect");
+  }
+});
+ipcMain.on("command", async (_, input) => {
+  if (dsh.oneClick) return;
+  if (!input.trim()) return;
+  const step = shortcuts.match(
+    input,
+    config.language,
+    mac && provider() === "deepseek",
+  );
+  const display =
+    !step &&
+    mac &&
+    provider() === "deepseek" &&
+    displayTarget(input, languageCode(config.language));
+  const focus =
+    !step &&
+    mac &&
+    provider() === "deepseek" &&
+    focusTarget(input, languageCode(config.language));
+  const target = !step && pointTarget(input, config.language);
+  if (!step && !focus && !display && !configured() && !target) {
+    ui("setup", input);
+    return;
+  }
+  if (live) live.interrupt();
+  else cancel();
+  resumeListening();
+  watchEscape();
+  clearTimeout(idleTimer);
+  const token = epoch;
+  busy = true;
+  ui("busy", true);
+  try {
+    await release();
+    if (token !== epoch) return;
+
+    if (
+      mac &&
+      provider() === "deepseek" &&
+      (displayPlan(input, languageCode(config.language)) ||
+        dictation(input, languageCode(config.language)))
+    ) {
+      const client = connect();
+      await client.ask(input);
+      return;
+    }
+    if (display) {
+      const result = await switchDisplay(display);
+      if (token === epoch) finish(result);
+      return;
+    }
+    if (focus) {
+      arm();
+      const result = await focusRunning(focus);
+      if (token === epoch) finish(result);
+      return;
+    }
+    if (step) {
+      if (!["label", "open", "record"].includes(step.action)) await delay(35);
+      if (token !== epoch) return;
+      const result = await act([step], !needsReview(step));
+      if (token === epoch) {
+        shortcuts.completed(step);
+        finish(result || tr("Done"));
+      }
+    } else {
+      if (target) {
+        arm();
+        status(tr("Looking…"));
+      }
+      if (await guard.point(input, config.language)) {
+        if (token === epoch) finish(tr("Marked"));
+        return;
+      }
+      if (token !== epoch) return;
+      if (!configured()) {
+        finish(tr("Couldn’t match a control in the active window."));
+        ui("setup", input);
+        return;
+      }
+      const client = connect();
+      const request = client.ask(input);
+      // Realtime starts its own epoch synchronously inside ask().
+      const requestEpoch = epoch;
+      await request.catch((e) => {
+        if (requestEpoch === epoch) client.fail(e.message);
+      });
+    }
+  } catch (e) {
+    if (token === epoch) stop(e.message, "action");
+  }
+});
+function windowFor(file, options) {
+  const win = new BrowserWindow({
+    frame: false,
+    transparent: true,
+    resizable: false,
+    hasShadow: false,
+    show: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      sandbox: true,
+      contextIsolation: true,
+      backgroundThrottling: false,
+    },
+    ...options,
+  });
+  win.setAlwaysOnTop(true, "floating");
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (e) => e.preventDefault());
+  win.loadFile(path.join(__dirname, file + ".html"));
+  return win;
+}
+function cleanup() {
+  guard.reset();
+  epoch++;
+  disarm();
+  stopActiveWatch?.();
+  stopActiveWatch = null;
+  clearTimeout(idleTimer);
+  clearTimeout(escapeTimer);
+  clearTimeout(clearMarks);
+  updates.schedule(false);
+  live?.close();
+  live = null;
+  auth?.close();
+  auth = null;
+}
+if (!app.requestSingleInstanceLock() || process.argv.includes("--stop"))
+  app.quit();
+else
+  app.whenReady().then(() => {
+    locale = language(app.getPreferredSystemLanguages()[0] || app.getLocale());
+    configPath = path.join(app.getPath("userData"), "preferences.json");
+    if (fs.existsSync(configPath)) {
+      try {
+        const saved = JSON.parse(fs.readFileSync(configPath, "utf8"));
+        if (saved && typeof saved === "object") config = saved;
+      } catch {
+        console.warn("Could not read preferences. Using defaults.");
+      }
+    }
+    const fromDsh = process.env.SKYDIVEKIT_DSH === "1";
+    if (fromDsh) {
+      config.provider = "deepseek";
+      if (dsh.oneClick && config.reviewMode !== "never")
+        config.reviewMode = "all";
+      config.language ??= "zh-Hans";
+      config.autoListen = false;
+    }
+    session.defaultSession.setDisplayMediaRequestHandler(
+      async (req, callback) => {
+        if (req.frame !== bar.webContents.mainFrame) return callback({});
+        try {
+          const selected = targetDisplay().id;
+          const before = epoch;
+          const sources = await desktopCapturer.getSources({
+            types: ["screen"],
+            thumbnailSize: { width: 0, height: 0 },
+          });
+          if (selected !== targetDisplay().id || before !== epoch)
+            return callback({});
+          const video =
+            sources.find((s) => s.display_id === String(selected)) ||
+            (sources.length === 1 &&
+            (!(mac && provider() === "deepseek") ||
+              screen.getAllDisplays().length === 1)
+              ? sources[0]
+              : null);
+          callback(video ? { video } : {});
+        } catch {
+          callback({});
+        }
+      },
+    );
+    overlay = windowFor("overlay", {
+      focusable: false,
+      // macOS otherwise constrains the origin to the desktop work area.
+      // Pointing coordinates refer to the entire captured display.
+      ...(mac && provider() === "deepseek"
+        ? { enableLargerThanScreen: true }
+        : {}),
+      ...targetDisplay().bounds,
+    });
+    overlay.setIgnoreMouseEvents(true);
+    bar = windowFor("bar", {
+      ...compact,
+      ...(mac ? { type: "panel" } : {}),
+    });
+    visibility = new Visibility(
+      bar,
+      dsh.oneClick ? () => targetDisplay().workArea : null,
+    );
+    if (mac && dsh.oneClick) {
+      bar.setAlwaysOnTop(true, "screen-saver");
+      bar.setVisibleOnAllWorkspaces(true, {
+        visibleOnFullScreen: true,
+        skipTransformProcessType: true,
+      });
+    }
+    position(compact.height);
+    if (mac) {
+      barDisplay = screen.getDisplayMatching(bar.getBounds()).id;
+      bar.on("move", () => {
+        if (bar.isDestroyed()) return;
+        const next = screen.getDisplayMatching(bar.getBounds()).id;
+        if (barDisplay === next) return;
+        barDisplay = next;
+        if (provider() === "deepseek")
+          stop(tr("Display changed. Ask again."), "display");
+      });
+    }
+    if (process.platform === "win32")
+      stopActiveWatch = watchActiveWindow(bar, () => {
+        previous = driver.active();
+      });
+    const toggle = () => {
+      if (bar.isFocused()) {
+        stop();
+        bar.hide();
+      } else show();
+    };
+    shortcut = globalShortcut.register("Control+Space", toggle)
+      ? "Ctrl + Space"
+      : globalShortcut.register("Alt+Space", toggle)
+        ? "Alt + Space"
+        : tr("Tray only");
+    tray = new Tray(
+      nativeImage
+        .createFromPath(path.join(__dirname, "../assets/tray.png"))
+        .resize({ width: 18, height: 18 }),
+    );
+    tray.setToolTip("Opensky");
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: tr("Show Opensky"), click: show },
+        { label: tr("Stop"), click: () => stop() },
+        { label: tr("Check for Updates…"), click: () => updates.check() },
+        { type: "separator" },
+        { label: tr("Quit Opensky"), click: () => app.quit() },
+      ]),
+    );
+    tray.on("click", show);
+    updates.schedule(config.automaticUpdates);
+    app.on("activate", show);
+    app.on("second-instance", (_, argv) => {
+      if (argv.includes("--stop")) {
+        stop();
+        if (!bar.isDestroyed()) bar.hide();
+      } else show();
+    });
+    function resetDisplay() {
+      if (bar.isDestroyed()) return;
+      if (mac) barDisplay = screen.getDisplayMatching(bar.getBounds()).id;
+      if (busy || reviewing() || (mac && provider() === "deepseek"))
+        stop(tr("Display changed. Ask again."), "display");
+      position(bar.getBounds().height);
+    }
+    screen.on("display-metrics-changed", resetDisplay);
+    if (mac) screen.on("display-removed", resetDisplay);
+    bar.once("ready-to-show", () => {
+      show();
+      if (fromDsh)
+        dsh
+          .attach({
+            quit: () => app.quit(),
+            show,
+            permissions: permissionState,
+            requestAccess: mac
+              ? (progress, signal) =>
+                  requestDesktopAccess(
+                    systemPreferences,
+                    (pane) =>
+                      shell.openExternal(
+                        "x-apple.systempreferences:com.apple.preference.security?Privacy_" +
+                          pane,
+                      ),
+                    desktopCapturer,
+                    { progress, signal },
+                  )
+              : null,
+            configured: Boolean(availableKey(config) === "deepseek"),
+          })
+          .catch(() => app.quit());
+    });
+    bar.on("closed", () => {
+      cleanup();
+      app.quit();
+    });
+  });
+app.on("will-quit", () => {
+  cleanup();
+  globalShortcut.unregisterAll();
+});

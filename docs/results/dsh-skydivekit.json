@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-16",
+  "bundle": "dsh-skydivekit@0.1.0",
+  "host": "0.2.2-rc.5",
+  "provider": "deepseek-official",
+  "model": "deepseek-flash",
+  "size": 24,
+  "trials": [
+    {
+      "id": "check-24",
+      "elapsed_ms": 2511,
+      "observed": {
+        "kind": "suggestion",
+        "x": 354,
+        "y": 305
+      }
+    },
+    {
+      "id": "download-24",
+      "elapsed_ms": 1348,
+      "observed": {
+        "kind": "suggestion",
+        "x": 1786,
+        "y": 598
+      }
+    },
+    {
+      "id": "star-24",
+      "elapsed_ms": 1894,
+      "observed": {
+        "kind": "suggestion",
+        "x": 1738,
+        "y": 825
+      }
+    },
+    {
+      "id": "more-24",
+      "elapsed_ms": 1626,
+      "observed": {
+        "kind": "suggestion",
+        "x": 1835,
+        "y": 942
+      }
+    },
+    {
+      "id": "absent-row",
+      "elapsed_ms": 737,
+      "observed": {
+        "kind": "stop",
+        "stage": "point"
+      }
+    },
+    {
+      "id": "absent-control",
+      "elapsed_ms": 504,
+      "observed": {
+        "kind": "stop",
+        "stage": "point"
+      }
+    }
+  ]
+}

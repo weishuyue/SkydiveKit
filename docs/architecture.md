@@ -2,6 +2,10 @@
 
 [OpenAI describes Skydive](https://openai.com/index/meet-skydive/) as a continuous video and voice interface. SkydiveKit examines what can be validated at the boundary between seeing a target and acting on it. It uses a narrower observation model so that every decision can be inspected.
 
+## macOS voice control
+
+The [DSH plugin](../plugins/dsh-skydivekit/README.md) starts a separate [Electron runtime](../desktop/README.md) derived from [OpenSky](https://github.com/saadkamal/opensky). Its local recognizer transcribes speech. Built-in commands can run locally. For visual tasks, DeepSeek Flash receives text and selected frames and can return structured desktop actions. The [controller](../desktop/app/main.js) and [action checks](../desktop/app/controls/guard.js) run on the Mac. The [goal tracker](../desktop/app/voice-goal.js) keeps the original target across observations and checks reported values against numeric targets. A model report can still misread the screen.
+
 ## Windows task lab
 
 The [v0.2 lab](mission.md) is a separate command-line entry point. It runs a Rust visual planner in a child process. A Python supervisor owns two verified Windows bindings, an input interlock, a local verifier and a bounded action history. A Playwright helper exposes a single private page and reports trusted input and page revisions. The model sees only the task, current crop, history, feedback and verified editor text. The policy rejects writes unless the result equals the code actually revealed for the requested parcel. No model output can extend the authorization.
@@ -40,7 +44,7 @@ sequenceDiagram
 
 - [Controller](../src-tauri/src/lib.rs) assigns a new ticket for each capture. Stop and recapture invalidate older work. A model result cannot arm a different ticket. A ticket expires 120 seconds after capture, including model time. Each dispatch attempt consumes it, even on error.
 - [Vision](../src-tauri/src/vision.rs) asks for one structured action. Ollama uses a 0–1000 grid mapped into the image. OpenAI and DeepSeek Flash use source pixels. Rust validates the proposed action before review. Providers receive no direct input controls.
-- [DeepSeek's vision guide](https://api-docs.deepseek.com/zh-cn/guides/vision/) documents the image interface. The experimental adapter selects `deepseek-flash` at `https://api.deepseek.com/chat/completions` and requests `detail: original`. [Windows trials](validation.md) cover live proposals, approval through the released app, input and readback failures.
+- [DeepSeek's vision guide](https://api-docs.deepseek.com/zh-cn/guides/vision/) documents the image interface. The experimental adapter selects `deepseek-flash` at `https://api.deepseek.com/chat/completions` and requests `detail: original`. [Windows trials](validation.md) cover live proposals, approval through the released app, input and readback failures. The [separate adapter test](deepseek-grounding.md#english) measures coordinate accuracy on synthetic images without dispatching input.
 - [Windows](../src-tauri/src/desktop/win.rs) reads the visible part of the foreground client area on one monitor, respecting physical pixel coordinates. It compares the window handle, process, title, rectangle and RGB pixels, checks for covering windows and checks input focus before sending events. It does not use the clipboard.
 - [Drift check](../src-tauri/src/desktop.rs) rejects any pixel change within 24 pixels on each axis of a click or scroll target. Elsewhere it tolerates a single changed bounding box no larger than 3 × 40 pixels to accommodate a blinking caret. That exception applies to the whole image for keyboard input.
 - The action set is a left click, a single line of up to 512 characters, Tab, Enter, Escape, Backspace, arrow keys, or a vertical scroll at the center. A model can also return a message and stop. No action follows automatically.

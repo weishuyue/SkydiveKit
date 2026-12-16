@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh"><meta charset="utf-8">
+<title>远山自然社</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f4;color:#174841;font:19px system-ui}
+header{padding:24px 40px;background:#143f3a;color:white;display:flex;align-items:center;justify-content:space-between}
+section{background:white;margin:24px 40px;padding:24px 32px;border-radius:16px}
+input,select,textarea,button{font:inherit;padding:9px;border:1px solid #87aba0;border-radius:9px}
+h2{font-size:21px;margin:0 0 18px}b{font-size:24px}p{color:#57746f}
+label{display:block}input[type=text],select,textarea{display:block;width:100%;margin:8px 0 20px}
+fieldset{border:1px solid #abcac3;margin:8px 0 0;padding:16px;border-radius:10px}
+fieldset label{display:inline-block;margin-right:42px}input[type=radio],input[type=checkbox]{width:22px;height:22px;vertical-align:middle;accent-color:#127865}
+button{margin:16px 12px 0 0;background:#156e60;color:white}button[type=button]{background:white;color:#156e60}
+[popover]{border:1px solid #5c8a7c;border-radius:14px;background:#e4f5ed;color:#104738;padding:24px 40px;box-shadow:0 6px 40px #13242125}
+</style>
+<header><b>远山自然社　／　观鸟日</b><span>报名草稿</span></header>
+<form action="/must-not-submit">
+<section>
+<label for="visit">出发时段</label><select required id="visit"><option value="">请选择时段</option><option>清晨</option><option>午后</option><option disabled>傍晚</option></select>
+<label>队员代号<input type="text" maxlength="12" required></label>
+<fieldset><legend>交通方式</legend><label><input type="radio" name="ride" checked>自行前往</label><label><input type="radio" name="ride">集体大巴</label></fieldset>
+</section>
+<section><h2>活动偏好</h2>
+<label>补充说明<textarea maxlength="32" rows="2"></textarea></label>
+<label><input type="checkbox">借用望远镜</label>
+<button type="button" popovertarget="memo" popovertargetaction="show">装备提示</button>
+<button type="submit">提交报名</button>
+<div id="memo" popover>建议携带水壶，穿防滑鞋。</div>
+</section>
+</form></html>

@@ -1,0 +1,68 @@
+{
+  "name": "dsh-skydivekit",
+  "version": "0.48.0",
+  "description": "在 DeepSeek Harness 侧栏启动 Mac 桌面语音。普通话本机转写，使用 DeepSeek 读屏和操作窗口。需配套桌面运行时。",
+  "homepage": "https://github.com/weishuyue/SkydiveKit/releases/tag/dsh-v0.47.0",
+  "type": "module",
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "desktop.js",
+    "desktop-model.js",
+    "grounding.js",
+    "library.js",
+    "form-page.js",
+    "form.js",
+    "sandbox.js",
+    "samples.js",
+    "accessibility.js",
+    "goals.js",
+    "web.js",
+    "harness.js",
+    "mac.js",
+    "mac-control.swift",
+    "control.js",
+    "explore.js",
+    "public-site.js",
+    "reader.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "deepseek-LICENSE.txt",
+    "voice.py",
+    "client.js"
+  ],
+  "icon": "icon.svg",
+  "license": "MIT",
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek",
+    "skydivekit",
+    "computer-use"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/weishuyue/SkydiveKit.git",
+    "directory": "plugins/dsh-skydivekit"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
+    }
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  }
+}
