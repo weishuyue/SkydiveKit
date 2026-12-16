@@ -33,6 +33,15 @@ module.exports = function dialogue({ play, stop, run, live }) {
       super(key, {
         ...callbacks,
         act: assert.fail,
+        cancel() {
+          // A user takeover cancels the real request. Record that outcome
+          // instead of waiting for an answer that can never arrive.
+          if (stage === 'first answer' || stage === 'follow-up answer' || stage === 'long response') {
+            stage = 'cancelled at ' + stage;
+            setTimeout(() => play(stop), 500);
+          }
+          callbacks.cancel();
+        },
         observe: () => '',
         point: () => false,
         async frame(background) {

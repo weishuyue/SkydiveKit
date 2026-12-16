@@ -149,7 +149,12 @@ export async function exercisePanel(url, live, fixture) {
               await pane.getByText('正在聆听', { exact: true }).waitFor();
               console.log('A malformed reply kept the same microphone session open for the next question.');
             }
-            await launch.waitFor({ timeout: dialogue ? 70000 : 15000 });
+            try {
+              await launch.waitFor({ timeout: dialogue ? 70000 : 15000 });
+            } catch (error) {
+              const status = await readFile(fixture.result.replace(/result$/, 'voice-state'), 'utf8').catch(() => 'unknown');
+              throw Error('Waiting for spoken stop, last voice state was ' + status, { cause: error });
+            }
             if (dialogue) {
               assert.equal(await readFile(fixture.result, 'utf8'), 'blue interrupted green stopped');
               console.log((process.argv.includes('--keychain') ? 'Keychain DeepSeek' : live ? 'Live DeepSeek' : 'Offline replay') + ' confirmed first answer, interruption, updated screen, previous answer recall and spoken stop.');

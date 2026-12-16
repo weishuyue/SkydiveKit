@@ -57,7 +57,11 @@ ipcMain.handle = (name, fn) => {
 require('../desktop/app/main');
 ipcMain.handle = handle;
 const report = dsh.voiceState;
+// Only fixed protocol states, never transcripts, keys, or images.
+const lastState = join(dir, 'voice-state');
 dsh.voiceState = state => {
+  if (/^(?:listening|resumed|stopped|(?:paused|failed) [a-z]+)$/.test(state))
+    writeFileSync(lastState, state);
   if (state === 'listening') {
     if (dialogue) session.start();
     else if (!launchApp && !existsSync(lost)) {
