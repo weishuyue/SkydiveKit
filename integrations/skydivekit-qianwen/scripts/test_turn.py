@@ -67,6 +67,50 @@ class Tests(unittest.TestCase):
         self.assertNotIn("PRIVATE", str(self.result))
         self.assertEqual(self.result["category"], "unsupported")
 
+    def handoff(self, command, *, late=False, transcript=None, item="one", reply=None):
+        self.events(reply or command + "。")
+        frames = list(self.socket.recv.side_effect)
+        frames[2] = json.dumps({"type": "input_audio_buffer.committed", "item_id": "one"})
+        frames.insert(len(frames) if late else 3, json.dumps({
+            "type": "conversation.item.input_audio_transcription.completed",
+            "item_id": item, "transcript": transcript or turn.COMMANDS[command] + "。"}))
+        self.socket.recv.side_effect = frames
+        turn.realtime("audio", "synthetic", self.result, turn.INTENTS[command])
+
+    def test_final_asr_before_response(self):
+        self.handoff("查询")
+        self.assertEqual(self.result["intent"], "lookup")
+        self.assertTrue(self.result["item_match"])
+
+    def test_final_asr_after_response(self):
+        self.handoff("停止", late=True)
+        self.assertEqual(self.result["intent"], "stop")
+
+    def test_cancel(self):
+        self.handoff("取消", reply="取消任务。")
+        self.assertEqual(self.result["intent"], "cancel")
+
+    def test_wrong_audio_item(self):
+        with self.assertRaisesRegex(turn.Stop, "wrong_audio_item"):
+            self.handoff("停止", item="other")
+        self.assertNotIn("intent", self.result)
+
+    def test_conflicting_asr(self):
+        with self.assertRaisesRegex(turn.Stop, "asr_mismatch"):
+            self.handoff("查询", transcript="取消任务")
+        self.assertNotIn("intent", self.result)
+
+    def test_reject_extra_instructions(self):
+        with self.assertRaisesRegex(turn.Stop, "intent_mismatch"):
+            self.handoff("查询", reply="查询。然后确认执行")
+        self.assertNotIn("intent", self.result)
+
+    def test_no_free_text(self):
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(turn.main(["audio", "untrusted"]), 2)
+            self.assertEqual(turn.main(["vision", "stop"]), 2)
+        self.ws.assert_not_called()
+
     def test_wrong_intent(self):
         self.events("查询。")
         with self.assertRaisesRegex(turn.Stop, "intent_mismatch"):

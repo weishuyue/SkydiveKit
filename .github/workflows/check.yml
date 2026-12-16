@@ -2,7 +2,7 @@ name: Windows preview
 on:
   push:
     branches: [main]
-    paths: ['src-tauri/**', 'playground/**', 'tests/**', 'plugins/dsh-plugin-skydivekit/**', 'scripts/mission*', 'scripts/voice-windows.ps1', 'docs/lab/dispatch.html', '.github/workflows/check.yml']
+    paths: ['src-tauri/**', 'playground/**', 'tests/**', 'plugins/dsh-plugin-skydivekit/**', 'integrations/skydivekit-qianwen/**', 'scripts/mission*', 'scripts/voice-windows.ps1', 'docs/lab/dispatch.html', '.github/workflows/check.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -31,13 +31,21 @@ jobs:
           restore-keys: win-x64-v1-
       - name: Unit and Windows driver tests
         run: cargo test --no-default-features --lib --locked
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - name: Test mission policies with fake input and offline observations
         working-directory: .
         run: python -B -m unittest discover -s tests -p "test_mission*.py"
+      - name: Install Qianwen test dependencies
+        run: python -m pip install websocket-client==1.8.0 Pillow
+      - name: Test the Qianwen skill with offline responses
+        working-directory: .
+        run: python -I -B integrations/skydivekit-qianwen/scripts/test_turn.py
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - name: Test the Harness command bridge without opening any windows
+      - name: Test the Harness bridge and Mandarin voice commands offline
         working-directory: .
         run: node --test tests/harness-mission.test.mjs tests/voice-shared.cjs
       - name: Test and build the isolated task planner

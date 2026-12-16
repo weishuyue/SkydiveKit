@@ -22,7 +22,8 @@ API = "/compatible-mode/v1"
 MODELS = {"vision": "qwen3.8-flash", "audio": "qwen-audio-3.0-realtime-plus",
           "omni": "qwen3.8-omni-flash-realtime"}
 COLORS = {"红": "#ef2020", "蓝": "#1854ed", "黄": "#ffe500", "绿": "#0ab23f"}
-COMMANDS = {"停止": "停止任务", "查询": "查询包裹"}
+COMMANDS = {"停止": "停止任务", "查询": "查询包裹", "取消": "取消任务"}
+INTENTS = {"查询": "lookup", "停止": "stop", "取消": "cancel"}
 SPEECH = r"""
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Speech
@@ -139,7 +140,7 @@ def vision(auth, result):
         connection.close()
 
 
-def receive(ws, until, deadline, result, text, command):
+def receive(ws, until, deadline, result, text, command, turn=None):
     for _ in range(512):
         left = deadline - time.monotonic()
         if left <= 0:
@@ -179,7 +180,13 @@ def receive(ws, until, deadline, result, text, command):
             raise Stop("provider_error")
         if not event:
             raise Stop("missing_event_type")
+        if event == "conversation.item.input_audio_transcription.failed" and command:
+            raise Stop("asr_failed")
         if event == "conversation.item.input_audio_transcription.completed" and command:
+            if turn is not None:
+                if "asr" in turn:
+                    raise Stop("duplicate_asr")
+                turn["asr"] = data.get("item_id")
             result["asr_match"] = matches(data["transcript"], command)
         if event == "response.audio.delta":
             pcm = base64.b64decode(data["delta"], validate=True)
@@ -189,6 +196,10 @@ def receive(ws, until, deadline, result, text, command):
         if event == "response.audio_transcript.delta":
             text.append(data["delta"])
         if event == "response.audio_transcript.done" and data.get("transcript"):
+            if turn is not None:
+                if "reply" in turn:
+                    raise Stop("duplicate_reply")
+                turn["reply"] = data["transcript"]
             text[:] = [data["transcript"]]
         if event == until:
             return data
@@ -197,17 +208,24 @@ def receive(ws, until, deadline, result, text, command):
     raise Stop("event_limit")
 
 
-def realtime(mode, auth, result):
+def realtime(mode, auth, result, fixture=None):
     omni = mode == "omni"
     result["phase"] = "fixture"
-    command = None if omni else secrets.choice(tuple(COMMANDS))
+    turn = None
+    if fixture is not None:
+        if mode != "audio" or fixture not in INTENTS.values():
+            raise Stop("unknown_fixture")
+        command = next(k for k, v in INTENTS.items() if v == fixture)
+        turn = {}
+    else:
+        command = None if omni else secrets.choice(tuple(COMMANDS))
     audio = synthesize(QUESTION if omni else COMMANDS[command])
     if omni:
         image, expected = image_fixture()
         instructions = "请按语音要求看图作答。只回答一种颜色。"
     else:
         expected = command
-        instructions = "听取中文命令。查询包裹只回答查询，停止任务只回答停止。不要说其他内容。"
+        instructions = "听取中文命令。查询包裹只回答查询，停止任务只回答停止，取消任务只回答取消。不要说其他内容。"
     result.update(phase="handshake", session_created=False, session_updated=False,
                   input_audio_ms=0, output_audio_bytes=0, audio_chunks=0, response_completed=False)
     text = []
@@ -215,7 +233,7 @@ def realtime(mode, auth, result):
 
     def wait_for(event):
         result["phase"] = event
-        return receive(ws, event, deadline, result, text, command)
+        return receive(ws, event, deadline, result, text, command, turn)
 
     def send(event, **fields):
         ws.send(json.dumps(dict(type=event, **fields)))
@@ -254,7 +272,7 @@ def realtime(mode, auth, result):
                 result["images_sent"] = 1
             time.sleep(len(chunk) / 32000)
         send("input_audio_buffer.commit")
-        wait_for("input_audio_buffer.committed")
+        committed = wait_for("input_audio_buffer.committed")
         send("response.create")
         response = wait_for("response.done")["response"]
         if response["status"] != "completed":
@@ -266,11 +284,28 @@ def realtime(mode, auth, result):
             raise Stop("no_audio_stream")
         if not match:
             raise Stop("color_mismatch" if omni else "intent_mismatch")
+        if turn is not None:
+            # The final ASR event may arrive after response.done. Accept only a
+            # final reply that agrees with the same committed audio item.
+            if "asr" not in turn:
+                wait_for("conversation.item.input_audio_transcription.completed")
+            item = committed.get("item_id")
+            if not isinstance(item, str) or not item or item != turn["asr"]:
+                raise Stop("wrong_audio_item")
+            if not result.get("asr_match"):
+                raise Stop("asr_mismatch")
+            detected = [v for k, v in INTENTS.items() if matches(turn.get("reply", ""), k)]
+            if detected != [fixture]:
+                raise Stop("final_intent_mismatch")
+            if time.monotonic() > deadline:
+                raise Stop("timeout")
+            result["intent"] = detected[0]
+            result["item_match"] = True
     finally:
         ws.close(timeout=1)
 
 
-def single_turn(mode, result):
+def single_turn(mode, result, fixture=None):
     if sys.platform != "win32":
         raise Stop("requires_windows")
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -285,13 +320,16 @@ def single_turn(mode, result):
         if mode == "vision":
             vision(auth, result)
         else:
-            realtime(mode, auth, result)
+            realtime(mode, auth, result, fixture)
     finally:
         kernel.CloseHandle(ctypes.c_void_p(handle))
 
 
 def main(args):
-    if len(args) != 1 or args[0] not in MODELS:
+    fixture = None
+    if len(args) == 2 and args[0] == "audio" and args[1] in INTENTS.values():
+        fixture = args[1]
+    elif len(args) != 1 or args[0] not in MODELS:
         print('{"verified":false,"reason":"choose_one_of_vision_audio_omni"}')
         return 2
     mode = args[0]
@@ -299,7 +337,7 @@ def main(args):
     started = time.monotonic()
     result = dict(mode=mode, model=MODELS[mode], verified=False, phase="preflight", images_sent=0)
     try:
-        single_turn(mode, result)
+        single_turn(mode, result, fixture)
         result.update(verified=True, phase="complete")
     except Stop as exc:
         result["reason"] = str(exc)
