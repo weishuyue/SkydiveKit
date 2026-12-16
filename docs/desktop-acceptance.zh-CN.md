@@ -1,6 +1,6 @@
 # Mac 桌面语音验收记录
 
-2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.30.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
+2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.31.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
 
 本轮以 [OpenSky 桌面版](https://github.com/saadkamal/opensky/tree/a838a07d1c24d1f1a445f79e7a1f7fa44fb6ddb8) 和 [Skydive 公开介绍](https://openai.com/index/meet-skydive/) 为对照。运行步骤见[桌面说明](../desktop/README.md)。实际控制操作限定在本次创建的窗口和系统计算器。语音来自 macOS 合成的普通话音频。
 
@@ -16,6 +16,7 @@
 | 原生滚动 | 通过 | 窗口 A 从 0 滚到 715，追问“再滚动一点”后到 953。切到窗口 B 滚到 715，窗口 A 仍在 953 |
 | 浏览器滚动和读屏 | 通过 | 原生手势滚动独立 Chrome，模型从新视口读到“海棠”。仅提交测试页面，未提交私人桌面 |
 | 跨标签页快捷键 | 通过 | DSH 0.25 插件接入真实 DeepSeek。播放“请用快捷键切换到浏览器的第二个标签页然后告诉我城市名”，实测系统 ⌘2、生效后的前台标题及模型回答“苏州”，再启动计算器并追问应用名，最后语音撤回输入提议 |
+| 本地切换标签页 | 独立桌面与 DSH 0.31 插件回放通过 | 用合成普通话依次播放“上一个标签页”“下一个标签页”“切换到第一个标签页”“切换到第二个标签页”。Chrome 实际收到四个快捷键，每一步通过 macOS 前台窗口标题核验。四句合计新增模型请求为零。另有第八个和最后一个标签页的指令映射单元测试 |
 | 同一应用切换窗口 | 通过 | 合成语音要求切换到当前应用的下一个窗口并读城市名。真实 DeepSeek 通过打包的 DSH 插件发送 macOS 快捷键。用两个不同的 Chrome 窗口 ID 和系统前台标题核验，模型从新画面读出“杭州”，随后启动计算器、追问并撤回操作 |
 | 本地切换窗口 | 通过插件回放 | 切到第二个窗口后再说“上一个窗口”“下一个窗口”。macOS 辅助功能验证两次真实焦点变更，这两句没有触发模型调用 |
 | 原生屏幕采集与窗口切换 | 通过插件回放 | 保留真实的显示器采集和桌面执行，只替换麦克风和模型。检查切换前后交给模型替身的两张实际桌面截图，每次在临时窗口内检测 12 个背景采样点，至少 8 个符合目标颜色。另核对系统窗口标题及停止后流的释放。未上传桌面 |
@@ -63,6 +64,7 @@ node tests/dsh-smoke.mjs --packed --ui --desktop --live
 node tests/dsh-smoke.mjs --packed --ui --desktop --live --calculator
 node tests/dsh-smoke.mjs --packed --ui --desktop --live --cross-app
 node tests/dsh-smoke.mjs --packed --ui --desktop --live --cross-app --tabs
+node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --tabs
 node tests/dsh-smoke.mjs --packed --ui --desktop --live --cross-app --windows
 node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --windows
 node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --windows --native-screen
