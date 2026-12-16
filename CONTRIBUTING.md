@@ -8,6 +8,8 @@ For a reproducible bug report, include your OS, display scaling, browser or WebV
 
 Use fictional inbox content. Exported traces can include everything you typed. Remove sensitive information before posting. Never attach API keys or screenshots of real accounts.
 
+For speech issues, include the language, input source (synthetic or microphone), expected action, observed stage and stop code. Omit recordings, transcripts and raw service logs. The [offline checks](docs/maintenance.md#checks) cover the Harness bridge, Mandarin commands and mocked Qianwen responses. The optional Windows check uses synthesized speech.
+
 Keep proposed actions separate from dispatch. Include tests for cancellation, stale input and invalid data whenever extending the action protocol. For new model adapters, include offline response fixtures covering a valid action, refusal and malformed data.
 
 ## Small contributions
@@ -23,6 +25,8 @@ In a pull request, explain what changed, list the checks you ran and flag anythi
 先运行[基础测试](README.md#run-the-tests)或[多步任务检查](docs/maintenance.md)。浏览器实验台可直接从本地文件打开。修改 Windows 原生代码时，先用模拟输入测试，再考虑在专用空白窗口中进行受监督的真机验证。
 
 问题报告请附系统版本、屏幕缩放、浏览器或 WebView2 版本、控制方式、模型名称、最短复现步骤和实际结果。若旧授权未失效，请说明从截图到批准期间发生了什么变化。请用虚构数据，导出的记录可能包含完整输入。不要公开密钥、私人窗口截图或账户信息。
+
+语音问题请注明语言、输入来源（合成语音或麦克风）、预期动作、实际阶段和停止原因码。请勿上传录音、转写文本或原始服务日志。[离线检查](docs/maintenance.md#checks)覆盖 Harness 插件桥接、普通话指令与千问模拟响应。可选的 Windows 本地检查使用合成语音。
 
 可从一个小改动开始。
 

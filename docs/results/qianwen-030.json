@@ -1,0 +1,71 @@
+{
+  "date": "2026-12-16",
+  "via": "Interactive Codex agent using Qianwen AI Platform Token Plan",
+  "source": "integrations/skydivekit-qianwen/scripts/turn.py",
+  "billing": "Existing subscription credits only. No fallback to a standard endpoint. Elapsed times include local fixture preparation.",
+  "inputs": "In-memory Mandarin synthesis and random geometry on a white background. No desktop capture or microphone.",
+  "attempts": [
+    {
+      "mode": "audio",
+      "model": "qwen-audio-3.0-realtime-plus",
+      "verified": true,
+      "phase": "complete",
+      "images_sent": 0,
+      "session_created": true,
+      "session_updated": true,
+      "input_audio_ms": 1675,
+      "output_audio_bytes": 57600,
+      "audio_chunks": 3,
+      "response_completed": true,
+      "http_status": 101,
+      "asr_match": true,
+      "intent_match": true,
+      "elapsed_ms": 9680
+    },
+    {
+      "mode": "omni",
+      "model": "qwen3.8-omni-flash-realtime",
+      "verified": false,
+      "phase": "session.created",
+      "images_sent": 0,
+      "session_created": false,
+      "session_updated": false,
+      "input_audio_ms": 0,
+      "output_audio_bytes": 0,
+      "audio_chunks": 0,
+      "response_completed": false,
+      "http_status": 101,
+      "reason": "unexpected_response_or_runtime",
+      "elapsed_ms": 9819
+    },
+    {
+      "mode": "vision",
+      "model": "qwen3.8-flash",
+      "verified": true,
+      "phase": "complete",
+      "images_sent": 1,
+      "http_status": 200,
+      "color_match": true,
+      "elapsed_ms": 1849
+    },
+    {
+      "mode": "omni",
+      "model": "qwen3.8-omni-flash-realtime",
+      "verified": false,
+      "phase": "session.created",
+      "images_sent": 0,
+      "session_created": false,
+      "session_updated": false,
+      "input_audio_ms": 0,
+      "output_audio_bytes": 0,
+      "audio_chunks": 0,
+      "response_completed": false,
+      "http_status": 101,
+      "error_code": "InvalidParameter",
+      "category": "unavailable",
+      "reason": "provider_error",
+      "elapsed_ms": 9638
+    }
+  ],
+  "notes": "The initial Omni error was not classified by the parser. A separate diagnostic run recognized a gateway error before session creation. No Omni media was sent. The provider did not prove whether other endpoints or subscriptions can use this model."
+}

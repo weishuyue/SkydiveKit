@@ -7,9 +7,10 @@
 | Stage | Work and evidence |
 | --- | --- |
 | 0.2.1 preview | [Publish all launches](desktop-021.md), including setup failures. Keep the supported scope to a single fictional lookup. |
-| Next patch | Identify generic setup errors without collecting titles. Check focus loss during a pending request and a partial write. Exercise the Web chat entry and single-monitor setup on isolated test machines. |
+| 0.3.0 preview | [Measure setup separately](desktop-030.md), report the last stage and test the local Mandarin stop path with synthesized speech. Keep voice drills separate from online completions. |
+| Next patch | Measure false stops with opt-in, nonprivate speech. Check focus loss during a pending request and a partial write. Exercise the Web chat entry and single-monitor setup on isolated test machines. |
 | Next scenario | Accept a second synthetic task only with a separate result checker and a wrong-destination regression. Compare repeated runs on a frozen build before making reliability claims. |
-| 0.3 exploration | Evaluate a Qianwen real-time perception adapter behind the same input guard. Access, latency and costs are unverified. Keep streaming disabled by default. |
+| Streaming research | [Interactive Qianwen tests](qianwen-030.md) passed for separate audio and still-image inputs. The joint session failed before media transfer. Require an authorized application endpoint and a separate interruption test before enabling desktop streaming. |
 
 For every release, attach the raw synthetic case table, record unknown outcomes separately, run the checks below and re-download the published files to compare their digests. Treat any unintended write as a reason to suspend the affected scenario while reproducing it offline.
 
@@ -43,11 +44,12 @@ Publish failures alongside successes. Keep only test IDs, seeds, stage, fixed re
 
 ## Checks
 
-Run from the repository root. Use Python 3.10+, Node.js 22 and a Rust toolchain for the relevant suites. Install Playwright and Chromium once if needed. These setup commands may download dependencies. You can point `CHROME_PATH` at an installed Chrome executable and skip the Chromium download.
+Run from the repository root. Use Python 3.10+, Node.js 22 and a Rust toolchain for the relevant suites. Activate a virtual environment for Qianwen because `python -I` ignores user-site packages. Setup may download dependencies. You can point `CHROME_PATH` at an installed Chrome executable and skip the Chromium download.
 
-在仓库根目录执行。按测试范围准备 Python 3.10+、Node.js 22 和 Rust 工具链。首次安装 Playwright 与 Chromium 可能需要联网。若已将 `CHROME_PATH` 指向本机 Chrome，可跳过 Chromium 下载。
+在仓库根目录执行。按测试范围准备 Python 3.10+、Node.js 22 和 Rust 工具链。千问测试使用的 `python -I` 不加载用户级安装包，请先激活虚拟环境。首次安装依赖可能需要联网。若已将 `CHROME_PATH` 指向本机 Chrome，可跳过 Chromium 下载。
 
 ```sh
+python -m pip install websocket-client==1.8.0 Pillow
 npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1
 npx playwright install chromium
 ```
@@ -58,6 +60,8 @@ The following tests use synthetic inputs, mocked IPC or offline replay. They req
 
 ```sh
 python -B -m unittest discover -s tests -p "test_mission*.py"
+python -I -B integrations/skydivekit-qianwen/scripts/test_turn.py
+node --test tests/harness-mission.test.mjs tests/voice-shared.cjs
 cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features --lib
 cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features --example mission
 node tests/dispatch.cjs
@@ -66,11 +70,22 @@ node tests/desktop.mjs
 node tests/desktop-mission.cjs
 ```
 
+**Optional Windows speech check.** With local zh-CN synthesis and recognition installed, run this in PowerShell. It uses synthetic Mandarin without microphone input, playback or online requests. Record skipped tests separately.
+
+**可选的 Windows 本地语音检查**　安装简体中文语音合成与识别组件后，在 PowerShell 中执行。仅使用合成普通话，不启用麦克风、不播放、不联网。跳过的测试请单独记录。
+
+```powershell
+$previousSpeechOptIn = $env:SKYDIVEKIT_TEST_SPEECH
+$env:SKYDIVEKIT_TEST_SPEECH = '1'
+try { python -I -B tests/test_voice_windows.py -v }
+finally { $env:SKYDIVEKIT_TEST_SPEECH = $previousSpeechOptIn }
+```
+
 For optional live work, read the [Windows guide](mission.md) first. Use only the dedicated display and disposable windows. Live input and billable requests require explicit authorization.
 
 ## 维护多步任务
 
-**优先顺序**　[0.2.1 预览版](desktop-021.md)先公开单场景全部记录。下一补丁优先细化启动错误，回归等待期间失焦和写入中断，再补测独立单屏和 Harness 聊天页面。第二个场景要有独立验证器、错目标反例和同一构建的重复试验。0.3 仅探索千问实时感知接口，权限、延时、费用尚未核实，默认不启用流式输入。
+**优先顺序**　[0.2.1 预览版](desktop-021.md)保留单场景启动记录。[0.3.0](desktop-030.md)单列准备耗时、停止阶段和普通话合成音频打断演练。下一补丁优先用获授权的非私密语音评估误停，回归等待期间失焦和写入中断，再补测独立单屏和 Harness 聊天页面。第二个场景要有独立验证器、错目标反例和同一构建的重复试验。[千问交互测试](qianwen-030.md)分别通过语音和单帧图像验证，联合会话未建立。接入桌面流式输入前需取得适用的应用接口授权，并单独验证打断。
 
 每次发版同时公开合成用例、汇总结果与未确定项，运行离线检查后回验公开下载文件。发现误写即暂停受影响的场景，先用离线样例复现。
 

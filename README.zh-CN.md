@@ -2,15 +2,19 @@
 
 **受 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 启发的独立开源电脑操作实验，使用 Rust + Tauri 构建。**
 
-[**下载 Windows x64 预览版**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.2.1/SkydiveKit-0.2.1-windows-x64.zip) · [校验值](https://github.com/weishuyue/SkydiveKit/releases/download/v0.2.1/SHA256SUMS.txt) · [快速上手](docs/quickstart.zh-CN.md) · [Harness 插件](plugins/dsh-plugin-skydivekit/README.md#中文) · [免安装模拟体验](https://weishuyue.github.io/SkydiveKit/) · [English](README.md)
+[**下载 Windows x64 预览版**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SkydiveKit-0.3.0-windows-x64.zip) · [校验值](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SHA256SUMS.txt) · [快速上手](docs/quickstart.zh-CN.md) · [Harness 插件](plugins/dsh-plugin-skydivekit/README.md#中文) · [免安装模拟体验](https://weishuyue.github.io/SkydiveKit/) · [English](README.md)
 
-**把网页里的取件码写进记事本，怎么知道它写对了？** 在 v0.2.1 里，从客户端或 DeepSeek Harness 发起一次模拟包裹查询。本机批准后，DeepSeek Flash 每次看一帧，自行提出下一步。本地程序把目标包裹、网页展示的取件码和记事本实际文字逐一比对，匹配后才返回结果。
+**一句“查询包裹”，怎么知道助手写对了？** v0.3.0 支持从千问实时语音实验、Windows 客户端或 DeepSeek Harness 发起模拟查询。本机批准后，DeepSeek Flash 每次看一帧，决定下一步操作。程序把目标包裹、网页展示的取件码和记事本实际文字逐一比对，匹配后才返回结果。
 
-[![同一个模拟任务的两次 Windows 真机实测，正常完成时回读 YDH49R，外部鼠标介入后停止](docs/results/desktop-021-zh.png)](docs/desktop-021.md)
+[![三次独立真机运行，查询后回读、运行中打断、Windows 本地打断演练](docs/results/desktop-030-zh.png)](docs/desktop-030.md#中文)
 
-**同一任务，两次实测。** A 用了 5 个动作、6 次请求和 19.52 秒。B 在第一轮请求期间由独立测试程序模拟鼠标移动，记事本保持空白。另一次固定动作错目标测试中，两处编辑框均未写入。[完整记录，含准备失败](docs/desktop-021.md) · [JSON](docs/results/desktop-021.json) · [构建方法](docs/release-021.md) · [维护路线](docs/maintenance.md) · [参与贡献](CONTRIBUTING.md)
+**先试一次，无需密钥和麦克风**　完整解压 Windows ZIP，打开 `skydivekit.exe` → **多步任务** → **合成试音**。安装了普通话语音合成和识别组件的 Windows 还可以运行**打断演练**，检查两个真实测试窗口和停止原因。
 
-完整解压后打开 `skydivekit.exe` → **多步任务**。仅支持独立无痕测试页和新建的测试文档，不能指定私人应用。需要 Chrome、WebView2、记事本和至少 1560 × 870 像素的可用工作区。批准后会发送测试窗口裁剪图并产生真实输入，每轮最多 8 次可能计费的请求。移动鼠标或按 Esc 可停止后续动作。没有密钥可体验下方的模拟收件箱。
+**再试在线任务**　[千问交互技能](docs/qianwen-030.md#中文)在 Codex 中识别合成中文指令，把核对过的意图交给 Harness。实测 RK-374 经本机批准后用了 5 个动作、6 次请求和 23.71 秒，另计语音 11.20 秒。真人麦克风和实时音视频联合输入尚未验证。
+
+客户端未签名。仅支持独立 Chrome 无痕测试页和新建测试文档。需 WebView2、记事本和至少 1560 × 870 物理像素的可用工作区。批准在线任务后会发送测试窗口裁剪图并产生真实输入，每轮最多 8 次可能计费的请求。立即接管请移动鼠标或按 Esc。
+
+[全部结果与失败样本](docs/desktop-030.md#中文) · [数据](docs/results/desktop-030.json) · [构建](docs/release-030.md) · [语音来源与接口](docs/voice-provenance.md) · [0.2.1 接管演示](docs/desktop-021.md) · [维护路线](docs/maintenance.md) · [参与贡献](CONTRIBUTING.md)
 
 ## 20 秒体验一次过期审批
 

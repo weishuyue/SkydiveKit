@@ -13,6 +13,10 @@ We compared Windows main [6ac6fe6](https://github.com/weishuyue/SkydiveKit/tree/
 
 The [plugin license](https://github.com/weishuyue/SkydiveKit/blob/22dd0a3f3331b65cdb7d5c025100aeef5dd26879/plugins/dsh-skydivekit/LICENSE) and [project license](../LICENSE) are identical. Copyright (c) 2026 weishuyue and SkydiveKit contributors, MIT. Keep the license with redistributions. Both source functions predate the separately licensed `desktop/` tree. No code, UI assets or tests from that tree were imported.
 
+We checked the [subsequent changes through 776b502](https://github.com/weishuyue/SkydiveKit/compare/22dd0a3...776b502) before testing the Windows candidate. These added Mac activation and pointing work and updated the other plugin's docs and version. Its shared client source was unchanged. The Windows strip stays inside a reserved work area and never takes focus. Its local stop path revokes the supervisor pipe without relying on an active WebView.
+
+The [release-time check through 36a70b3](https://github.com/weishuyue/SkydiveKit/compare/776b502...36a70b3) covered the collaborator's spoken Mac tab navigation and recent screen samples. The shared client file still had no changes. The Windows lab does not import these features or maintain a pre-speech screen buffer. Its [interactive Qianwen path](qianwen-030.md) sends a synthetic audio fixture to the skill and keeps Windows input approval local.
+
 ## Interface boundaries
 
 Load `voice-shared.js` as a classic script to access `window.SkydiveVoice`. The helper has no microphone, network, storage, keyboard or mouse access.

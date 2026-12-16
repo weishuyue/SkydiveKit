@@ -1,15 +1,20 @@
 <p align="center"><img src="src-tauri/icons/icon.png" width="76" alt=""></p>
 <h1 align="center">SkydiveKit</h1>
 <p align="center"><strong>An independent, open-source computer-use experiment inspired by <a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a>.</strong></p>
-[**Download Windows x64 preview**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.2.1/SkydiveKit-0.2.1-windows-x64.zip) · [Checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.2.1/SHA256SUMS.txt) · [Quick start](docs/quickstart.md) · [Harness plugin](plugins/dsh-plugin-skydivekit/README.md) · [Try the simulator](https://weishuyue.github.io/SkydiveKit/) · [简体中文](README.zh-CN.md)
 
-**How do you know the agent wrote the right code in Notepad?** Start a sample parcel lookup in the Windows app or DeepSeek Harness. Once you approve locally, DeepSeek Flash chooses one action per observation. SkydiveKit checks the selected parcel, the code revealed on the page and the text read back from Notepad before it returns a result.
+[**Download Windows x64 preview**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SkydiveKit-0.3.0-windows-x64.zip) · [Checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SHA256SUMS.txt) · [Quick start](docs/quickstart.md) · [Harness plugin](plugins/dsh-plugin-skydivekit/README.md) · [Try the simulator](https://weishuyue.github.io/SkydiveKit/) · [简体中文](README.zh-CN.md)
 
-[![Two Windows runs of the same task. The first verified YDH49R, the other stopped on external mouse input.](docs/results/desktop-021-en.png)](docs/desktop-021.md)
+**Did the agent write the right code in Notepad?** Request a fictional parcel lookup from the Windows app, DeepSeek Harness or the Qianwen voice experiment. After local approval, DeepSeek Flash chooses one action per observation. SkydiveKit compares the selected parcel, the code revealed on the page and the text read back from Notepad before returning a result.
 
-**Same task, two live runs.** A took 5 actions, 6 requests and 19.52 seconds. In B, a simulated external mouse movement during the first request stopped the run with the editor still empty. A separate fixed-action test diverted focus before typing and left both editors blank. [All results including setup failures](docs/desktop-021.md) · [JSON](docs/results/desktop-021.json) · [Build](docs/release-021.md) · [Roadmap](docs/maintenance.md) · [Contribute](CONTRIBUTING.md)
+[![Three Windows runs with verified readback, a remote stop and a local Mandarin stop drill](docs/results/desktop-030-en.png)](docs/desktop-030.md)
 
-Extract the entire v0.2.1 ZIP. Open `skydivekit.exe` → **Task lab**. This unsigned preview supports the isolated test page and a new test document only. It needs Chrome, WebView2, Notepad and at least 1560 × 870 usable pixels. Approval allows real input and up to 8 potentially billable requests with test-window crops. Move the mouse or press Esc to stop further actions. No key needed for the simulator below.
+**Try it without a key or microphone.** Extract the entire v0.3.0 ZIP and open `skydivekit.exe` → **Task lab**. With Windows Mandarin speech synthesis and recognition installed, try the synthetic voice sample and approve a local stop drill in real test windows.
+
+**Run it online.** The [interactive Qianwen skill](docs/qianwen-030.md) checks a synthetic Mandarin request in Codex. The agent passes the verified intent to Harness for local approval. A live lookup of RK-374 took 5 actions, 6 requests and 23.71 seconds after approval, plus 11.20 seconds for the speech turn. Physical microphones and joint audio and video remain unverified.
+
+This unsigned preview supports an isolated Chrome incognito test page and a new test document only. It needs WebView2, Notepad and at least 1560 × 870 usable physical pixels. Online approval allows real input and up to 8 potentially billable requests with test-window crops. Move the mouse or press Esc to take over immediately.
+
+[All results and failures](docs/desktop-030.md) · [JSON](docs/results/desktop-030.json) · [Build](docs/release-030.md) · [Voice provenance](docs/voice-provenance.md) · [0.2.1 takeover demo](docs/desktop-021.md) · [Roadmap](docs/maintenance.md) · [Contribute](CONTRIBUTING.md)
 
 ## Break an approval in 20 seconds
 
@@ -32,7 +37,7 @@ The lab is an opt-in command-line experiment for Windows x64 with Python, Node.j
 
 ## Windows preview
 
-The following instructions cover the older v0.1 single-step release. For the packaged task runner use the [v0.2.1 guide](docs/quickstart.md).
+The following instructions cover the older v0.1 single-step release. For the packaged task runner use the [v0.3.0 guide](docs/quickstart.md).
 
 [**Earlier Windows x64 v0.1**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-windows-x64.zip) · [SHA-256 checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [Offline playground](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-playground.zip)
 

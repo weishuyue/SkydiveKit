@@ -1,6 +1,6 @@
 # Windows 0.2.1 · what actually ran
 
-[Run it](quickstart.md) · [中文上手](quickstart.zh-CN.md) · [Machine-readable results](results/desktop-021.json) · [Build and package](release-021.md)
+[Run it](https://github.com/weishuyue/SkydiveKit/blob/v0.2.1/docs/quickstart.md) · [中文上手](https://github.com/weishuyue/SkydiveKit/blob/v0.2.1/docs/quickstart.zh-CN.md) · [Machine-readable results](results/desktop-021.json) · [Build and package](release-021.md)
 
 ## One task, two outcomes
 
@@ -8,7 +8,7 @@
 
 The left panel shows the successful request and its action history. The other panels come from **two separate runs**. We switched the app language after the run to capture both translations. Only the test app is shown. These are cropped results, not a recording of the trajectory.
 
-1. Start the local Web profile as described in [the guide](quickstart.md). Enter `/skydive-task start NP-279 6`, substituting your display number. Check the requested pair in Tauri and approve locally. Leave the machine idle.
+1. Start the local Web profile as described in [the guide](https://github.com/weishuyue/SkydiveKit/blob/v0.2.1/docs/quickstart.md). Enter `/skydive-task start NP-279 6`, substituting your display number. Check the requested pair in Tauri and approve locally. Leave the machine idle.
 2. Run `/skydive-task status` and `/skydive-task readback` in the same chat. Verify the code against the open Notepad document. A fresh layout and code are expected. The task is a preset goal. The planner chooses each individual action from a fresh observation and recent history.
 3. To reproduce a stop, start a new run and move the mouse while the progress strip shows the first model request. Check the empty editor and refused readback. For command cancellation use `/skydive-task stop`. Do not assume that an interruption after a write rolls it back. Typing into a local chat can itself trigger the input guard.
 
@@ -46,7 +46,7 @@ The packaged plugin ran through the real Harness 0.2.2-rc.5 Web command registry
 
 ![同一个请求的两次真实结果](results/desktop-021-zh.png)
 
-左侧是成功轮次的任务和轨迹，中间与右侧分别来自两次独立运行。结束后切换显示语言，截取专用应用内的结果区域。图中没有私人桌面。按[快速上手](quickstart.zh-CN.md)启动任务，第二次在第一次模型请求期间移动鼠标，可检查记事本是否仍为空、插件是否拒绝回读。
+左侧是成功轮次的任务和轨迹，中间与右侧分别来自两次独立运行。结束后切换显示语言，截取专用应用内的结果区域。图中没有私人桌面。按[快速上手](https://github.com/weishuyue/SkydiveKit/blob/v0.2.1/docs/quickstart.zh-CN.md)启动任务，第二次在第一次模型请求期间移动鼠标，可检查记事本是否仍为空、插件是否拒绝回读。
 
 同一应用构建共记录 6 次普通批准，3 次在准备阶段停止，3 次成功。上表保留了首次原因未明的错误、找不到新编辑控件、遮挡等失败。排查时撤销了测试脚本对 Windows 用户目录的重定向，保留 Harness 独立工作区和配置，并在批准后关闭自动化工具的鼠标提示层。没有绕过遮挡检查。成功轮次从批准到结果的中位用时约 19.8 秒。三次实际写入均与指定包裹和新记事本回读一致，样本不足以判断稳定性或误停率。
 
