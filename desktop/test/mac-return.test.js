@@ -119,6 +119,7 @@ test("the original window is reverified before a fresh model frame and the next 
     assert.equal(steps.maxItems, 1);
     assert.match(request.messages[0].content, /exactly one action per call/);
     assert.doesNotMatch(request.messages[0].content, /Batch predictable/);
+    assert.match(request.messages[0].content, /press primary\+a directly/);
     assert.ok(steps.items.properties.action.enum.includes("return_window"));
     assert.deepEqual(
       request.messages.flatMap((m) =>
