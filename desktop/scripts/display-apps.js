@@ -44,8 +44,15 @@ async function displayApps(secondary) {
         return result;
       },
       async focus(name, execute) {
-        assert.equal(index, 1);
         assert.equal(name, "文本编辑");
+        if (index === 3) {
+          // The negative case requests this same document on the wrong screen.
+          await editor.verify(text, "selected");
+          const result = await execute(name);
+          await editor.verify(text, "selected");
+          return result;
+        }
+        assert.equal(index, 1);
         await browser.before(null, true);
         const result = await execute(name);
         assert.match(result?.message ?? result, /已切到/);

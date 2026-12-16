@@ -324,6 +324,20 @@ async function voiceCheck(bar, run, displays) {
       d.bounds.height,
     );
   }
+  if (combined && !questions) {
+    // The document is still frontmost on display 2. A typed instruction
+    // naming display 1 must not dispatch another keyboard command.
+    const previous = completed;
+    await run(
+      'sky.send("command","切换到第一个屏幕然后切换到应用文本编辑再全选当前文档内容")',
+    );
+    await until(() => failed || completed > previous);
+    assert.equal(failed, false);
+    assert.match(answer, /未能确认指定屏幕上的前台窗口/);
+    await check(primary);
+    await apps.finish(await frame());
+    report("wrong-screen-blocked");
+  }
   await play("停止。");
   await until(() => run("!voice && !display && !context && !stream"));
   assert.ok(
