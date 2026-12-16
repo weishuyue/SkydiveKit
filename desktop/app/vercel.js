@@ -156,6 +156,22 @@ class DeepSeek extends WhisperGateway {
         : "Could not capture both frames. Please try again.";
   }
 
+  asksBeforeSpeech(text) {
+    if (/不要|别|別|不用|取消|停止|然后|然後/.test(text)) return false;
+    return /^(?:请|請)?(?:告诉我|告訴我|回顾一下|回顧一下)?(?:在)?(?:我)?(?:开口|開口|说话|說話)(?:之)?前[，,\s]*(?:屏幕|画面|螢幕|畫面|页面|頁面|窗口|視窗).{0,12}(?:什么变化|什麼變化|有变化吗|有變化嗎|闪过什么|閃過什麼|变成了什么|變成了什麼)|^what (?:changed|flashed)(?: on (?:the |my )?screen)? (?:just )?before I (?:spoke|started (?:speaking|talking))[.!?]?$/iu.test(
+      text.trim(),
+    );
+  }
+
+  recallStatus(enabled, count) {
+    const zh = this.language?.startsWith("zh");
+    if (!enabled)
+      return zh
+        ? "请先在偏好设置中开启“回看开口前的画面”。"
+        : "Enable Review screen before speech in Preferences first.";
+    return this.comparisonStatus(!!count);
+  }
+
   comparing(text) {
     return /(?:屏幕|画面|螢幕|畫面|窗口|視窗|页面|頁面).{0,12}(?:什么变化|有变化吗|變化|变成了什么|怎么变)|(?:屏幕|画面|螢幕|畫面|页面|頁面).{0,12}(?:闪过|閃過|短暂出现|短暫出現|中途出现|中间出现|一闪而过)|(?:刚才|剛才|说话|說話).{0,12}(?:变成了什么|变了什么|有什么变化|有什麼變化)|\b(?:what(?:'s| has)? changed|what (?:flashed|briefly appeared) on (?:the )?screen|how did .+ change)\b/iu.test(
       text,

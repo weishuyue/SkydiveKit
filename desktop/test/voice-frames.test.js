@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { setImmediate: tick } = require("node:timers/promises");
 const { DeepSeek } = require("../app/vercel");
 
-function setup(t) {
+function setup(t, recallBeforeSpeech = false) {
   const calls = [],
     answers = [],
     actions = [],
@@ -15,6 +15,7 @@ function setup(t) {
     {
       language: "zh-Hans",
       voiceFrames: true,
+      recallBeforeSpeech,
       cancel() {},
       arm() {},
       status() {},
@@ -298,4 +299,94 @@ test("idle sampling uses PCM cadence, ignores late captures and recovers from a 
   await feed(12);
   await feed(12);
   assert.deepEqual(recent.take(), ["new"]);
+});
+
+async function silentView({ client, state }, ...views) {
+  for (const view of views) {
+    state.start = view;
+    for (let i = 0; i < 12; i++) client.audio(Buffer.alloc(640));
+    await tick();
+  }
+}
+const question = "我开口前屏幕有什么变化请按顺序说出三个颜色";
+test("pre-speech comparisons are opt-in, spoken and limited to the idle interval", async (t) => {
+  const disabled = setup(t);
+  await silentView(disabled, "old", "private");
+  assert.deepEqual(disabled.frames, []);
+  await disabled.start();
+  await disabled.finish(question);
+  assert.equal(disabled.calls.length, 0);
+  assert.match(disabled.answers[0], /偏好设置/);
+  const s = setup(t, true);
+  await silentView(s, "blue", "orange", "blue");
+  assert.equal(s.calls.length, 0);
+  s.state.start = "during";
+  s.state.end = "current";
+  await s.start();
+  await s.finish(question);
+  assert.equal(s.calls.length, 1);
+  assert.deepEqual(images(s.calls[0]), ["blue", "orange", "blue"]);
+  assert.equal(s.calls[0].tools, undefined);
+  assert.match(JSON.stringify(s.calls[0]), /Last sample before speech/);
+  assert.ok(!JSON.stringify(s.client.history).includes("image_url"));
+  assert.deepEqual(s.actions, []);
+  await s.start();
+  await s.finish(question);
+  assert.equal(s.calls.length, 1);
+  assert.match(s.answers[1], /再试/);
+});
+test("an ordinary question, local shortcut, review and Stop never share idle samples", async (t) => {
+  const s = setup(t, true);
+  for (const text of [
+    "请指出计算器按钮",
+    "现在看到什么",
+    "刚才屏幕有什么变化",
+    "向下滚动",
+  ]) {
+    await silentView(s, "private-a", "private-b");
+    s.state.start = "first";
+    await s.start();
+    await s.finish(text);
+    assert.ok(!JSON.stringify(s.calls).includes("private"));
+  }
+  assert.deepEqual(s.calls.map(images), [
+    ["last"],
+    ["last"],
+    ["first", "last"],
+  ]);
+  const n = s.frames.length;
+  s.client.reviewing = () => true;
+  await silentView(s, "review");
+  await s.start();
+  await s.finish(question);
+  assert.equal(s.frames.length, n);
+  s.client.reviewing = () => false;
+  await silentView(s, "discard");
+  s.client.interrupt();
+  assert.equal(s.client.recent.frames.length, 0);
+  await silentView(s, "discard again");
+  s.client.close();
+  assert.equal(s.client.recent.frames.length, 0);
+  await silentView(s, "closed");
+  assert.equal(s.client.recent.frames.length, 0);
+  assert.equal(s.calls.length, 3);
+});
+test("only an explicit before-speech question selects the earlier interval", (t) => {
+  const { client } = setup(t, true);
+  for (const text of [
+    "我开口前屏幕上闪过什么？",
+    "我说话之前画面有什么变化",
+    "我開口前螢幕有什麼變化",
+    "What changed before I spoke?",
+    "What flashed on my screen just before I started speaking?",
+  ])
+    assert.ok(client.asksBeforeSpeech(text), text);
+  for (const text of [
+    "刚才屏幕上闪过什么",
+    "不要告诉我开口前屏幕有什么变化",
+    "我开口前屏幕不要显示什么变化",
+    "请在文档中输入我开口前屏幕有什么变化",
+    "What changed on screen?",
+  ])
+    assert.ok(!client.asksBeforeSpeech(text), text);
 });

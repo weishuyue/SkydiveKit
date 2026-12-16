@@ -1,5 +1,5 @@
 const { focusTarget } = require("./mac-activate");
-const { VoiceFrames, earlierFrames } = require("./voice-frames");
+const { VoiceFrames, RecentFrames, earlierFrames } = require("./voice-frames");
 const { Speech } = require("./speech");
 const { readMessage } = require("./chat-stream");
 const { instructions } = require("./realtime");
@@ -13,10 +13,17 @@ class ChatCompletions {
     this.request = request;
     this.history = [];
     this.rate = this.constructor.rate;
+    if (this.voiceFrames && this.recallBeforeSpeech === true) {
+      this.recent = new RecentFrames(
+        (background) => this.frame(background),
+        this.frameThumbnail,
+      );
+    }
     this.speech = new Speech(
       () => {
         // Speaking over an approval can veto it, never grant permission.
         this.reviewOnly = !!this.reviewing?.();
+        const before = !this.reviewOnly && this.recent?.take();
         this.interrupt();
         this.status("Listening…");
         if (this.voiceFrames && !this.reviewOnly) {
@@ -24,6 +31,7 @@ class ChatCompletions {
             (background) => this.frame(background),
             this.frameThumbnail,
           );
+          if (before) this.speechPreview.before = before;
         }
       },
       (audio, pending) => this.ask(null, audio, pending),
@@ -33,7 +41,12 @@ class ChatCompletions {
   }
   audio(data) {
     this.speechPreview?.tick();
+    if (this.closed) return;
     this.speech.push(data);
+    if (this.recent && !this.speech.active && !this.turn) {
+      if (this.reviewing?.()) this.recent.clear();
+      else this.recent.tick();
+    }
   }
   async ask(text, audio, pending) {
     if (this.closed) return;
@@ -45,7 +58,9 @@ class ChatCompletions {
     let preview = this.speechPreview;
     preview?.stop();
     this.speechPreview = null;
-    let compare = false;
+    this.recent?.clear();
+    let compare = false,
+      before;
     try {
       if (pending?.stream || (audio && this.speech.recognize)) {
         this.arm();
@@ -54,9 +69,15 @@ class ChatCompletions {
         if (turn.signal.aborted) return;
         if (this.stopPhrase?.(text) && this.endVoice) return this.endVoice();
         if (!text || this.reviewOnly) return this.done("Listening…");
-        compare = this.voiceFrames && this.comparing?.(text);
+        if (this.asksBeforeSpeech?.(text)) {
+          before = preview?.before;
+          if (!before || before.length < 2)
+            return this.done(this.recallStatus(!!this.recent, before?.length));
+        }
+        if (preview) delete preview.before;
+        compare = !!before || (this.voiceFrames && this.comparing?.(text));
         if (!compare) preview = null;
-        if (compare && !preview?.frames.length)
+        if (compare && !before && !preview?.frames.length)
           return this.done(this.comparisonStatus(false));
         const step = compare
           ? null
@@ -112,9 +133,9 @@ class ChatCompletions {
       for (let i = 0; i < 20; i++) {
         this.arm();
         this.status("Looking…");
-        const url = await this.frame();
+        const url = before ? before.at(-1) : await this.frame();
         if (turn.signal.aborted) return;
-        const sequence = compare && preview.comparison(url);
+        const sequence = before ?? (compare && preview.comparison(url));
         if (compare && (!sequence || sequence.length < 2))
           return this.done(this.comparisonStatus(!!sequence));
         // General control hints suggest clicks, which conflict with pointing.
@@ -127,7 +148,7 @@ class ChatCompletions {
           i
             ? { type: "text", text: "Updated screen after your actions." }
             : prompt,
-          ...(compare ? earlierFrames(sequence) : []),
+          ...(compare ? earlierFrames(sequence, !!before) : []),
           ...(hint && !pointing ? [{ type: "text", text: hint }] : []),
           { type: "image_url", image_url: { url } },
         ];
@@ -245,17 +266,22 @@ class ChatCompletions {
       throw Error("Paused after 20 steps.");
     } catch (e) {
       if (!turn.signal.aborted) this.fail(e.message);
+    } finally {
+      if (this.turn === turn) this.turn = null;
     }
   }
   interrupt() {
+    this.recent?.clear();
     this.speechPreview?.stop();
     this.speechPreview = null;
     this.turn?.abort();
+    this.turn = null;
     this.speech.reset();
     this.cancel();
   }
   close() {
     this.closed = true;
+    this.recent?.clear();
     this.speechPreview?.stop();
     this.speechPreview = null;
     this.turn?.abort();
