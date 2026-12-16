@@ -46,8 +46,12 @@ function distance(a, b) {
   return sum / a.length;
 }
 
-async function editorScreen(editor, text) {
-  const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
+async function editorScreen(
+  editor,
+  text,
+  display = screen.getPrimaryDisplay(),
+) {
+  const { x, y, width, height } = display.bounds;
   const [[left, top]] = await editor.verify(text, "line");
   const place = async (a, b) => {
     await editor.verify(text, "place", a, b);

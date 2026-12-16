@@ -1,0 +1,72 @@
+// Verify two independent Mac applications during one local voice session.
+// Each action is limited to the verified foreground fixture, in order.
+const assert = require("node:assert/strict");
+const { openEditor } = require("./editor-fixture");
+const { editorScreen } = require("./editor-screen");
+const { browserFixture } = require("./voice-browser");
+const text = "文档城市 · 青岛";
+
+async function displayApps(secondary) {
+  const editor = await openEditor(text, true);
+  let view,
+    browser,
+    index = 0;
+  async function close() {
+    try {
+      await browser?.close();
+    } finally {
+      try {
+        await view?.restore();
+      } finally {
+        await editor.close();
+      }
+    }
+  }
+  try {
+    view = await editorScreen(editor, text, secondary);
+    browser = await browserFixture(true);
+    return {
+      close,
+      async act(steps, local, execute) {
+        assert.equal(local, true);
+        assert.ok(index === 0 || index === 2);
+        assert.deepEqual(steps, [
+          { action: "press", text: index === 0 ? "primary+2" : "primary+a" },
+        ]);
+        if (index === 0) await browser.before();
+        else await editor.verify(text, "unselected");
+        const result = await execute(steps, local);
+        if (index === 0) await browser.after();
+        else await editor.verify(text, "selected");
+        index++;
+        return result;
+      },
+      async focus(name, execute) {
+        assert.equal(index, 1);
+        assert.equal(name, "文本编辑");
+        await browser.before(null, true);
+        const result = await execute(name);
+        assert.match(result, /已切到/);
+        await browser.verifyBackground();
+        await editor.verify(text, "unselected");
+        index++;
+        return result;
+      },
+      async verify(frame) {
+        if (index <= 1) await browser.checkCapture(frame);
+        else await view.check(frame, index === 3);
+      },
+      async finish(frame) {
+        assert.equal(index, 3);
+        assert.ok(await browser.matchesCapture(frame, false));
+        await browser.verifyBackground();
+        await editor.verify(text, "selected");
+        assert.ok(editor.matches());
+      },
+    };
+  } catch (e) {
+    await close();
+    throw e;
+  }
+}
+module.exports = { displayApps };

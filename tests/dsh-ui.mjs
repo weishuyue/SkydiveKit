@@ -121,7 +121,8 @@ export async function exercisePanel(url, live, fixture) {
             if (!result) await page.waitForTimeout(200);
           }
           assert.equal(result, 'pass');
-          console.log(process.argv.includes('--before-speech') && process.argv.includes('--native-screen') ? 'DSH replay verified two Chrome windows in order before speech without uploading screenshots.'
+          console.log(process.argv.includes('--displays') ? 'DSH switched the live share between two monitors, switched Chrome tabs, selected the temporary TextEdit document and stopped by voice without a model request.'
+            : process.argv.includes('--before-speech') && process.argv.includes('--native-screen') ? 'DSH replay verified two Chrome windows in order before speech without uploading screenshots.'
             : process.argv.includes('--before-speech') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' compared blue, orange, blue before speech and excluded the later green frame.'
             : process.argv.includes('--changes') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + (process.argv.includes('--transient') ? ' detected a transient orange circle between identical blue frames.' : ' compared blue and orange frames across one spoken request.')
             : process.argv.includes('--moved-point') ? 'DSH replay discarded the prior location after the Chrome button moved.'

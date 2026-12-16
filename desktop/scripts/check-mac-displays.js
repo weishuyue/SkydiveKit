@@ -6,6 +6,11 @@ const path = require("node:path");
 const { tmpdir } = require("node:os");
 const { setTimeout: wait } = require("node:timers/promises");
 const withVoice = process.argv.includes("--voice");
+const withApps = process.argv.includes("--apps");
+if (withApps) assert.ok(withVoice);
+let apps,
+  completed = 0,
+  failed = false;
 const dsh = require("../app/dsh");
 const speech = require("./synthetic-speech");
 const dir =
@@ -36,8 +41,22 @@ if (withVoice) {
         key,
         {
           ...hooks,
-          act: assert.fail,
-          focusRunning: assert.fail,
+          act(steps, local) {
+            assert.ok(apps);
+            return apps.act(steps, local, hooks.act);
+          },
+          focusRunning(name) {
+            assert.ok(apps);
+            return apps.focus(name, hooks.focusRunning);
+          },
+          done(message) {
+            completed++;
+            hooks.done(message);
+          },
+          error(message) {
+            failed = true;
+            hooks.error(message);
+          },
           point: assert.fail,
         },
         global.fetch,
@@ -123,7 +142,8 @@ async function verify() {
     }
   } finally {
     for (const w of marks) w.destroy();
-    await run("release()");
+    await run("reset()");
+    await apps?.close();
   }
 }
 async function checkMarker(green) {
@@ -207,6 +227,7 @@ async function voiceCheck(bar, run, displays) {
   await until(() => run("!!prefs?.onboarded && !voice"));
   assert.equal(current(), primary.id);
   await run("(" + syntheticMic.toString() + ")()");
+  if (withApps) apps = await require("./display-apps").displayApps(other);
   await run("beginVoice()");
   assert.ok(await run("!!voice && !!display && !!stream"));
   await run(
@@ -214,6 +235,24 @@ async function voiceCheck(bar, run, displays) {
   );
   await check(primary);
   console.log("Ready on primary display");
+  const frame = () => run('media("frame")');
+  const ask = async (text) => {
+    const before = completed;
+    await play(text);
+    await until(() => {
+      if (failed || attempts) throw Error("Unexpected speech route");
+      return completed === before + 1;
+    });
+    await wait(350);
+    assert.ok(
+      await run("voice && !busy && stream===micRef && context===contextRef"),
+    );
+    await apps.verify(await frame());
+  };
+  if (apps) {
+    await apps.verify(await frame());
+    await ask("切换到第二个标签页。");
+  }
   for (const [prompt, d] of [
     ["切换到第二个屏幕。", other],
     ["切换到第一个屏幕。", primary],
@@ -230,6 +269,10 @@ async function voiceCheck(bar, run, displays) {
       await run("oldDisplay.getTracks().every(t=>t.readyState==='ended')"),
     );
     await check(d);
+    if (apps && d.id === other.id) {
+      await ask("切换到应用文本编辑。");
+      await ask("请全选当前文档内容。");
+    } else if (apps) await apps.finish(await frame());
     await run("window.oldDisplay=display;true");
     console.log(
       "Verified spoken switch with uninterrupted audio",
