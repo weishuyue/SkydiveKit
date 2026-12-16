@@ -136,6 +136,7 @@ export async function exercisePanel(url, live, fixture) {
             : process.argv.includes('--changes') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + (process.argv.includes('--transient') ? ' detected a transient orange circle between identical blue frames.' : ' compared blue and orange frames across one spoken request.')
             : process.argv.includes('--moved-point') ? 'DSH replay discarded the prior location after the Chrome button moved.'
             : process.argv.includes('--visual-point') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' pointed inside the Chrome mute button without clicking, then stopped by voice.'
+            : process.argv.includes('--cancel-input') ? 'DSH showed the real field and selection review. Spoken stop closed it and both fields stayed empty.'
             : process.argv.includes('--divert-input') ? 'DSH blocked text after the focused field changed inside the same Chrome window.'
             : process.argv.includes('--transfer') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DeepSeek') + ' verified the requested city in only the original Chrome field after returning from TextEdit with a fixture review decision.'
             : process.argv.includes('--round-trip') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DeepSeek') + ' verified a five-action Chrome to TextEdit round trip, selection, original window, first tab and ordered answer.'

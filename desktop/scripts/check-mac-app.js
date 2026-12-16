@@ -76,7 +76,8 @@ if (withEditor) assert.ok(tabs && cross && live && !changes);
 const roundTrip = process.argv.includes("--round-trip");
 if (roundTrip) assert.ok(withEditor);
 const transfer = process.argv.includes("--transfer"),
-  divertInput = process.argv.includes("--divert-input");
+  divertInput = process.argv.includes("--divert-input"),
+  cancelInput = process.argv.includes("--cancel-input");
 if (transfer) assert.ok(roundTrip);
 let proposals = 0,
   written = 0;
@@ -84,6 +85,7 @@ let journey;
 const windows = process.argv.includes("--windows");
 const nativeScreen = process.argv.includes("--native-screen");
 if (divertInput) assert.ok(transfer && replay && !nativeScreen);
+if (cancelInput) assert.ok(transfer && replay && !divertInput);
 const visualPoint = process.argv.includes("--visual-point");
 const movedPoint = process.argv.includes("--moved-point");
 if (movedPoint) assert.ok(visualPoint && replay);
@@ -111,7 +113,7 @@ function progress(event) {
   else console.log(marker);
 }
 const expectedCalls = transfer
-  ? divertInput
+  ? divertInput || cancelInput
     ? 6
     : 7
   : withEditor
@@ -196,7 +198,7 @@ function failureClass(message) {
 const { reviewing } = require("../app/controls/review");
 // The isolated test process supplies a decision only for the hard-coded
 // two-character fixture. The shipped review window is never clicked.
-if (transfer) {
+if (transfer && !cancelInput) {
   const review = require("../app/controls/review");
   review.approve = async ({ step, scope, signal }) => {
     assert.equal(proposals++, 0);
@@ -209,10 +211,14 @@ if (transfer) {
     progress(divertInput ? "field-changed" : "field-verified");
     return true;
   };
+}
+// A mistaken click on Allow must never dispatch text during cancellation.
+if (transfer) {
   const driver = require("../app/native");
   const type = driver.type.bind(driver);
   driver.type = async (text) => {
-    assert.ok(!divertInput && proposals === 1 && written++ === 0);
+    written++;
+    assert.ok(!cancelInput && !divertInput && proposals === 1 && written === 1);
     assert.equal(text, "青岛");
     await browser.checkFields();
     type(text);
@@ -225,8 +231,8 @@ let count = 0,
   opened,
   bar;
 const run = (code) => bar.webContents.executeJavaScript(code);
-const until = async (test) => {
-  for (let i = 0; i < 120; i++) {
+const until = async (test, attempts = 120) => {
+  for (let i = 0; i < attempts; i++) {
     if (await test()) return;
     await wait(50);
   }
@@ -889,6 +895,43 @@ async function runCheck() {
     );
     if (transfer) await browser.addFields(!divertInput);
     await paintBrowser();
+    if (cancelInput) {
+      const panel = () =>
+        BrowserWindow.getAllWindows().find(
+          (w) =>
+            w.isVisible() && w.webContents.getURL().endsWith("review.html"),
+        );
+      await Promise.race([
+        ask(journey.prompt).then(() => {
+          throw Error("Task ended before input review");
+        }),
+        until(() => reviewing() && panel(), 1200),
+      ]);
+      const { language, translate } = require("../app/i18n");
+      const locale = language(
+        app.getPreferredSystemLanguages()[0] || app.getLocale(),
+      );
+      const details = await panel().webContents.executeJavaScript(
+        '["details","note","allow"].map(id => document.getElementById(id).innerText)',
+      );
+      assert.deepEqual(details, [
+        "青岛",
+        translate(locale, "Field and selection checked. Esc cancels."),
+        translate(locale, "Allow once"),
+      ]);
+      // The review panel can cover the pointer. The fixture checks the
+      // browser immediately before the proposal and again after dismissal.
+      progress("review-verified");
+      await play("停止。");
+      await until(() => run("!voice && !stream && !context && !display"));
+      assert.ok(!reviewing() && !panel());
+      assert.equal(stops, 1);
+      assert.equal(calls, expectedCalls);
+      assert.equal(written, 0);
+      await browser.checkFields();
+      progress("review-cancelled");
+      return;
+    }
     if (divertInput) {
       await assert.rejects(ask(journey.prompt), /target changed/);
       assert.equal(proposals, 1);
