@@ -69,4 +69,4 @@ fi
 node install-plugin.cjs "$archive" "$runtime/cli/bin/dsh"
 node desktop/scripts/install-dsh.js
 touch "$plugins/skydivekit-use-keychain"
-print '安装完成。打开 DeepSeek Harness → 右侧栏 → SkydiveKit → 启动。'
+print '安装完成。打开 DeepSeek Harness → 左侧栏 → SkydiveKit → 启动。'

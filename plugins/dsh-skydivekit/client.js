@@ -2014,7 +2014,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     const stop = ['live', 'legacy', 'starting', 'stopping', 'unknown'].includes(state.phase);
     return h('section', { className: 'sdk-launch', 'aria-label': 'SkydiveKit 桌面语音', 'data-phase': state.phase },
       h('style', null, `
-        .sdk-launch{height:100%;overflow:auto;color:inherit;font:inherit;container-type:inline-size}
+        .sdk-launch{width:100%;height:100%;overflow:auto;display:grid;align-items:safe center;color:inherit;font:inherit;container-type:inline-size}
         .sdk-launch .sdk-wrap{box-sizing:border-box;max-width:380px;margin:auto;padding:clamp(24px,12cqw,56px) 22px 24px;text-align:center;display:grid;justify-items:center;gap:14px}
         .sdk-launch .sdk-brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:19px;letter-spacing:-.6px}
         .sdk-launch .sdk-wave{display:flex;align-items:center;justify-content:center;gap:4px;height:86px;margin-top:12px}
@@ -2439,11 +2439,35 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         invocation: { kind: 'direct' }, parameters: [], result: { mode: 'src-json' },
       })),
     });
-    ctx.inject(['remote.skydiveVoice', 'remote.commands', 'remote', 'sidebarRightTabs', 'slots'], registerPanel);
+    ctx.inject(['remote.skydiveVoice', 'remote', 'slots'], registerPanel);
     return unmount;
   }
 
-  function registerPanel(ctx) {
+  async function voiceControl(ctx, action) {
+    if (!Object.hasOwn(voiceMethods, action)) throw Error('Unknown voice control');
+    const reply = await ctx.remote.skydiveVoice[voiceMethods[action]]();
+    if (!reply.ok || typeof reply.value?.text !== 'string') throw Error('DSH voice unavailable');
+    return reply.value;
+  }
+
+  async function registerPanel(ctx) {
+    const desktop = action => voiceControl(ctx, action);
+    // Only the opt-in lab needs a conversation for its attachment commands.
+    const mode = await desktop('界面').catch(() => null);
+    if (mode?.text === '实验室') {
+      ctx.inject(['remote.commands', 'remote', 'sidebarRightTabs', 'slots', 'remote.skydiveVoice'], registerLab);
+      return;
+    }
+    // DSH places New Session above the panel list. Plugins has order 0.
+    ctx.slots.inject('main', function* () {
+      yield ctx.slots.register({ name: 'main', key: id, inject: () => ({ desktop }) }, Launcher);
+      yield ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+        name: 'sidebar.panellist', id, order: -10, label: () => 'SkydiveKit',
+      }, Icon));
+    });
+  }
+
+  function registerLab(ctx) {
     ctx.effect(() => ctx.sidebarRightTabs.register({
       id, kind: 'skydivekit', title: () => 'SkydiveKit',
       guide: [{ id: 'locate', order: 32, icon: Icon, title: () => 'SkydiveKit',
@@ -2454,11 +2478,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       name, key: id, inject: sessionId => ({
         sessionKey: sessionId,
         async desktop(action) {
-          if (Object.hasOwn(voiceMethods, action)) {
-            const reply = await ctx.remote.skydiveVoice[voiceMethods[action]]();
-            if (!reply.ok || typeof reply.value?.text !== 'string') throw Error('DSH voice unavailable');
-            return reply.value;
-          }
+          if (Object.hasOwn(voiceMethods, action)) return voiceControl(ctx, action);
           const response = await ctx.remote.commands.execute(sessionId, '/skydive 桌面 ' + action, []);
           if (!response.ok || !response.value?.result) throw Error('DSH command unavailable');
           return response.value.result;
@@ -2483,5 +2503,5 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }),
     }, Body)));
   }
-  return { desktopState, operatorMic, operatorIntent, tourCommand, browseTour, localSpeaker, speechGate, spokenIntent, createDialogue, dictate, pcm16, createArchiveRun, readChoice, createReview, readLabPoint, verified, createObserver, changed, inject: ['slots', 'sidebarRightTabs', 'remote', 'remote.commands'], apply };
+  return { desktopState, operatorMic, operatorIntent, tourCommand, browseTour, localSpeaker, speechGate, spokenIntent, createDialogue, dictate, pcm16, createArchiveRun, readChoice, createReview, readLabPoint, verified, createObserver, changed, inject: ['slots', 'remote'], apply };
 } });

@@ -1,6 +1,6 @@
 {
   "name": "dsh-skydivekit",
-  "version": "0.47.0",
+  "version": "0.47.1",
   "description": "在 DeepSeek Harness 侧栏启动 Mac 桌面语音。普通话本机转写，使用 DeepSeek 读屏和操作窗口。需配套桌面运行时。",
   "homepage": "https://github.com/weishuyue/SkydiveKit/releases/tag/dsh-v0.47.0",
   "type": "module",
@@ -51,6 +51,8 @@
     "client": {
       "platform": "web",
       "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-sidebar-right",
         "@deepseek-ai/dsh-api-remotes"
       ]

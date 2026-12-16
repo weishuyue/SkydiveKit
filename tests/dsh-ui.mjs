@@ -101,11 +101,24 @@ export async function exercisePanel(url, live, fixture) {
       const shown = await step.waitFor({ timeout: 1500 }).then(() => true, () => false);
       if (shown) await step.click();
     }
-    await button('打开右侧边栏').click();
-    await page.getByRole('button', { name: /SkydiveKit/ }).first().click();
     if (oneClick) {
+      const entry = button('SkydiveKit');
+      await entry.waitFor();
+      const [newSession, voice, plugins] = await Promise.all(
+        [button('新建会话').filter({ hasText: '新会话' }), entry, button('插件')].map(item => item.boundingBox()));
+      assert.ok(newSession && voice && plugins && newSession.y + newSession.height <= voice.y && voice.y + voice.height <= plugins.y,
+        'SkydiveKit should sit directly below New Session and above Plugins');
+      await entry.click();
+      await entry.and(page.locator('[aria-current="page"]')).waitFor();
+      console.log('Left sidebar order confirmed: New Session, SkydiveKit, Plugins.');
       const pane = page.getByRole('region', { name: 'SkydiveKit 桌面语音' });
       const launch = pane.getByRole('button', { name: '启动', exact: true });
+      await launch.waitFor();
+      // Opening the global panel is navigation only. Leaving and returning
+      // must not create a conversation or start a capture.
+      await button('插件').click();
+      await pane.waitFor({ state: 'hidden' });
+      await entry.click();
       await launch.waitFor();
       assert.equal(await pane.getByRole('button').count(), 1);
       assert.equal(await pane.locator('input,select,textarea').count(), 0);
@@ -176,6 +189,8 @@ export async function exercisePanel(url, live, fixture) {
       await assertQuiet();
       return;
     }
+    await button('打开右侧边栏').click();
+    await page.getByRole('button', { name: /SkydiveKit/ }).first().click();
     const panel = page.getByRole('region', { name: 'SkydiveKit 窗口定位' });
     const choose = button('选择窗口');
     const freeze = button('截取一帧并停止共享');

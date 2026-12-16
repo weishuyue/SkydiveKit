@@ -8,7 +8,7 @@
 2. 准备 Node.js 22.13 或更高版本、npm，以及 Python 3.11 或 3.12。已有可用的 SkydiveKit X-ASR 时会复用它。
 3. 完整解压 ZIP。可以先在解压目录运行 `zsh Install.command --check`。检查只核对文件及本机依赖。
 4. 查看 `Install.command` 后双击运行，或在该目录的终端执行 `zsh Install.command`。首次安装会从 npm、GitHub 和 Python 包仓库下载运行时依赖及语音模型。按系统提示将官方密钥保存在 macOS 钥匙串。已保存的密钥会自动复用。
-5. 重新打开 DSH，在右侧栏选择 **SkydiveKit**。确认显示“直连 DeepSeek 官方 API”，点 **启动**，按系统提示允许麦克风、屏幕录制和辅助功能。如系统要求重启，保存工作后按 ⌘Q 再打开。
+5. 重新打开 DSH，在左侧“新会话”下方选择 **SkydiveKit**（0.47.0 预览版入口在右侧栏）。确认显示“直连 DeepSeek 官方 API”，点 **启动**，按系统提示允许麦克风、屏幕录制和辅助功能。如系统要求重启，保存工作后按 ⌘Q 再打开。
 
 ## 试用
 

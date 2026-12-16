@@ -25,7 +25,7 @@ DeepSeek 接口与回复校验基于 [OpenSky ad73c90](https://github.com/saadka
 
 安装依赖后在本目录运行 `node scripts/install-dsh.js`。脚本将运行时独立复制到 `~/.dsh/local-plugins/`，更新 `skydivekit-desktop` 符号链接，保留旧版本。使用 `dsh plugin --profile desktop add ../plugins/dsh-skydivekit` 安装插件。看不到入口时保存工作并重启 DSH。
 
-在 Mac 上打开 **DSH 右侧栏 → SkydiveKit → 启动**。启动会使用麦克风和屏幕，自动连接 DSH 的 DeepSeek Flash。看到“正在聆听”后可以直接说“向下滚动”。语音在本机转写，复杂指令会将文字和画面发给 DeepSeek，可能计费。提交的截图保留在 DSH 本机附件库，停止不会自动删除。说“停止”、按 Esc 或点侧栏的 **停止** 即可结束。需要授权时，按提示在系统设置中开启辅助功能、屏幕录制和麦克风。
+在 Mac 上打开 **DSH 左侧栏 → SkydiveKit → 启动**。入口位于“新会话”和“插件”之间，打开页面不需要先选会话。已发布的 0.47.0 预览版入口仍在右侧栏。启动会使用麦克风和屏幕，自动连接 DSH 的 DeepSeek Flash。看到“正在聆听”后可以直接说“向下滚动”。语音在本机转写，复杂指令会将文字和画面发给 DeepSeek，可能计费。提交的截图保留在 DSH 本机附件库，停止不会自动删除。说“停止”、按 Esc 或点侧栏的 **停止** 即可结束。需要授权时，按提示在系统设置中开启辅助功能、屏幕录制和麦克风。
 
 ### 直连 DeepSeek 官方 API
 
