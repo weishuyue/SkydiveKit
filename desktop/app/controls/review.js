@@ -61,7 +61,7 @@ let pending,
   counter = 0;
 const shortcut = "CommandOrControl+Shift+Enter";
 function approve(
-  { step, item, frame, signal },
+  { step, item, frame, signal, scope },
   tr,
   locale = "en",
   display = screen.getPrimaryDisplay(),
@@ -187,7 +187,15 @@ function approve(
           title: tr("Review this action"),
           cancel: tr("Cancel"),
           allow: tr("Allow once"),
-          note: tr("Check the active app before continuing. Esc cancels."),
+          note: tr(
+            scope === "range"
+              ? "Field and selection checked. Esc cancels."
+              : scope === "field"
+                ? "Field checked. Verify the caret. Esc cancels."
+                : scope === "window"
+                  ? "Window only. Check the field and caret. Esc cancels."
+                  : "Check the active app before continuing. Esc cancels.",
+          ),
         });
       })
       .catch(cancel);

@@ -817,7 +817,11 @@ async function execute(steps, localOnly) {
         if (sendEscape && token === epoch && (busy || voice)) watchEscape();
       }
     }
-    if (a === "type") {
+    if (a === "type" && before.typing) {
+      await guard.typeReviewed(before.typing, s.text, check, (chunk) =>
+        driver.type(chunk),
+      );
+    } else if (a === "type") {
       for (const chunk of linux ? [s.text] : s.text.match(/.{1,60}/gsu)) {
         await check();
         await driver.type(chunk);

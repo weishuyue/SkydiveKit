@@ -20,6 +20,12 @@ const korean = {
   "Copy screenshot": "화면 캡처 복사",
   "Press keys": "키 누르기",
   "Type text": "텍스트 입력",
+  "Field and selection checked. Esc cancels.":
+    "입력란과 선택 범위를 확인했습니다. Esc로 취소하세요.",
+  "Field checked. Verify the caret. Esc cancels.":
+    "입력란을 확인했습니다. 커서 위치를 확인하세요. Esc로 취소합니다.",
+  "Window only. Check the field and caret. Esc cancels.":
+    "창만 확인했습니다. 입력란과 커서를 확인하세요. Esc로 취소합니다.",
   "Replace the clipboard with a screenshot":
     "클립보드를 화면 캡처로 대체합니다",
   "‹ Back": "‹ 뒤로",
@@ -313,6 +319,12 @@ const simplifiedChinese = {
   "Copy screenshot": "复制截图",
   "Press keys": "按键",
   "Type text": "输入文本",
+  "Field and selection checked. Esc cancels.":
+    "已核对输入框和选区。按 Esc 取消。",
+  "Field checked. Verify the caret. Esc cancels.":
+    "已核对输入框，请检查光标位置。按 Esc 取消。",
+  "Window only. Check the field and caret. Esc cancels.":
+    "仅能核对窗口，请检查输入框和光标位置。按 Esc 取消。",
   "Replace the clipboard with a screenshot": "用截图替换剪贴板内容",
   "‹ Back": "‹ 返回",
   "Help me choose": "帮我选择",
@@ -693,6 +705,12 @@ const traditionalChinese = {
   "Copy screenshot": "複製螢幕截圖",
   "Press keys": "按鍵",
   "Type text": "輸入文字",
+  "Field and selection checked. Esc cancels.":
+    "已核對輸入欄和選取範圍。按 Esc 取消。",
+  "Field checked. Verify the caret. Esc cancels.":
+    "已核對輸入欄，請檢查游標位置。按 Esc 取消。",
+  "Window only. Check the field and caret. Esc cancels.":
+    "只能核對視窗，請檢查輸入欄和游標位置。按 Esc 取消。",
   "Replace the clipboard with a screenshot": "以螢幕截圖取代剪貼簿內容",
   "‹ Back": "‹ 返回",
   "Help me choose": "幫我選擇",

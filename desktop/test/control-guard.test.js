@@ -25,6 +25,7 @@ function setup({
   press = () => true,
   matches = () => true,
   focused,
+  typingTarget,
 } = {}) {
   const events = [];
   const guard = new Guard({
@@ -34,6 +35,7 @@ function setup({
       {
         snapshot,
         focused,
+        typingTarget,
         press: (arg) => {
           events.push("press");
           return press(arg);
@@ -502,4 +504,95 @@ test("cancelling a Mac switch discards the in-between frame and other providers 
   await plain.observe("before");
   await plain.after(step, false);
   assert.equal(plain.takeFrame(), "first");
+});
+test("review binds the detected scope to each text chunk and waits only for a lagging caret", async () => {
+  const offsets = [],
+    written = [];
+  let pending = true,
+    proposed;
+  const { guard } = setup({
+    focused: () => true,
+    snapshot: ({ trackInput }) => {
+      assert.ok(trackInput);
+      return view();
+    },
+    typingTarget: ({ offset, window }) => {
+      assert.equal(window, "private-window");
+      offsets.push(offset);
+      if (offset === 61 && pending) {
+        pending = false;
+        return "pending";
+      }
+      return "range";
+    },
+    allow: (proposal) => {
+      proposed = proposal;
+      return true;
+    },
+  });
+  const text = "中".repeat(59) + "🌷" + "测试";
+  await guard.observe("before");
+  const before = await guard.before({ action: "type", text }, noop);
+  assert.equal(proposed.scope, "range");
+  await guard.typeReviewed(before.typing, text, noop, (chunk) =>
+    written.push(chunk),
+  );
+  assert.deepEqual(offsets, [0, 0, 61, 61, 63]);
+  assert.deepEqual(written, ["中".repeat(59) + "🌷", "测试"]);
+});
+test("changed input identity, lost range, timeout or user takeover prevents further keystrokes", async () => {
+  for (const reason of [
+    "changed",
+    "downgrade",
+    "timeout",
+    "cancel",
+    "takeover",
+  ]) {
+    let reviewed = false;
+    const text = "好".repeat(90),
+      writes = [];
+    const { guard } = setup({
+      focused: () => true,
+      typingTarget: ({ offset }) => {
+        if (reviewed && reason === "changed") return false;
+        if (offset && reason === "downgrade") return "window";
+        if (offset && reason === "timeout") return "pending";
+        return "range";
+      },
+      allow: () => {
+        reviewed = true;
+        return true;
+      },
+    });
+    const before = await guard.before({ action: "type", text }, noop);
+    await assert.rejects(
+      guard.typeReviewed(
+        before.typing,
+        text,
+        () => {
+          if (reason === "takeover" && writes.length) throw Error("taken over");
+        },
+        (chunk) => {
+          writes.push(chunk);
+          if (reason === "cancel") guard.reset();
+        },
+      ),
+      /target changed|aborted|taken over/i,
+    );
+    assert.deepEqual(writes, reason === "changed" ? [] : [text.slice(0, 60)]);
+  }
+});
+test("a window-only proposal still requires review and cannot survive an observation change", async () => {
+  const { guard, events } = setup({
+    focused: () => true,
+    typingTarget: () => "window",
+  });
+  const before = await guard.before({ action: "type", text: "test" }, noop);
+  assert.equal(before.typing.scope, "window");
+  assert.deepEqual(events, ["ask"]);
+  await guard.observe("before");
+  await assert.rejects(
+    guard.typeReviewed(before.typing, "test", noop, assert.fail),
+    /target changed/,
+  );
 });

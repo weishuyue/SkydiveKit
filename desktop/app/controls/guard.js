@@ -83,10 +83,12 @@ class Guard {
   map(observation) {
     const bounds = this.bounds();
     if (!bounds) return Promise.resolve([]);
-    return this.access.run("snapshot").then((s) => {
-      if (observation) observation.window = s?.window;
-      return controlMap(s, bounds);
-    });
+    return this.access
+      .run("snapshot", { trackInput: !!observation && !!this.checkWindow?.() })
+      .then((s) => {
+        if (observation) observation.window = s?.window;
+        return controlMap(s, bounds);
+      });
   }
   async point(text, language) {
     const target = pointTarget(text, language);
@@ -158,8 +160,49 @@ class Guard {
       stale();
     signal.throwIfAborted();
   }
+  async typingTarget(observation, signal, offset) {
+    await observation.map;
+    for (let attempt = 0; attempt < 7; attempt++) {
+      signal.throwIfAborted();
+      if (!observation.window || this.observation !== observation) stale();
+      const scope = await this.access.run("typingTarget", {
+        window: observation.window,
+        offset,
+        bounds: this.bounds(),
+      });
+      signal.throwIfAborted();
+      if (this.observation !== observation) stale();
+      if (["range", "field", "window"].includes(scope)) return scope;
+      if (!offset || scope !== "pending" || attempt === 6) stale();
+      await this.delay(30);
+    }
+  }
+  async typeReviewed(typing, text, check, write) {
+    const { observation, scope, signal } = typing;
+    let offset = 0;
+    for (const chunk of text.match(/.{1,60}/gsu)) {
+      if ((await this.typingTarget(observation, signal, offset)) !== scope)
+        stale();
+      await check();
+      signal.throwIfAborted();
+      await write(chunk);
+      offset += chunk.length;
+      await this.delay(12);
+    }
+    // Wait for an asynchronous caret update, never replay previously sent input.
+    if ((await this.typingTarget(observation, signal, offset)) !== scope)
+      stale();
+  }
   async before(step, check) {
-    const { signal, observation } = this;
+    const { signal } = this;
+    const typing = step.action === "type" && this.checkWindow?.();
+    if (typing && !this.observation) {
+      const frame = await this.read();
+      signal.throwIfAborted();
+      if (!frame) stale();
+      await this.observe(frame);
+    }
+    const { observation } = this;
     this.cached = null;
     signal.throwIfAborted();
     if (this.unverified && !observation?.map && mutates(step))
@@ -197,8 +240,11 @@ class Guard {
     if (!observation) this.observation = { frame, map: null };
     signal.throwIfAborted();
     if (!frame) stale();
+    const scope = typing
+      ? await this.typingTarget(observation, signal, 0)
+      : undefined;
     if (review) {
-      if (!(await this.approve({ step, item, frame, signal })))
+      if (!(await this.approve({ step, item, frame, signal, scope })))
         throw Error("Action cancelled");
       signal.throwIfAborted();
       await this.delay(85);
@@ -214,6 +260,7 @@ class Guard {
       if (!this.patchMatches(frame, now, step)) stale();
     }
     await check();
+    if (typing) return { frame, typing: { observation, scope, signal } };
     if (!item) return { frame };
     if (centerButton(step, item)) {
       // Native activation can await a slow app. Preserve takeover while it runs.
