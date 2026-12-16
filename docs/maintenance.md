@@ -1,6 +1,6 @@
 # Maintaining the Windows task lab
 
-[简体中文](#维护多步任务) · [Shared test commands](#checks) · [Contributing](../CONTRIBUTING.md)
+[简体中文](#维护多步任务) · [Product roadmap and TODOs / 产品路线与待办](roadmap.md) · [Shared test commands](#checks) · [Contributing](../CONTRIBUTING.md)
 
 ## Release priorities
 
@@ -8,7 +8,8 @@
 | --- | --- |
 | 0.2.1 preview | [Publish all launches](desktop-021.md), including setup failures. Keep the supported scope to a single fictional lookup. |
 | 0.3.0 preview | [Measure setup separately](desktop-030.md), report the last stage and test the local Mandarin stop path with synthesized speech. Keep voice drills separate from online completions. |
-| Next patch | Measure false stops with opt-in, nonprivate speech. Check focus loss during a pending request and a partial write. Exercise the Web chat entry and single-monitor setup on isolated test machines. |
+| Next patch | Time window setup and test focus loss during a request or partial write. Exercise typed tasks with speech disabled and show which model receives each input. Measure false stops with opt-in, nonprivate speech. Check Web chat and a single-monitor setup on isolated test machines. |
+| Model choice | Keep speech optional. Validate a second visual provider in the same task, including stale approvals after switching. See [A3a, A3b and B0](roadmap.md). |
 | Next scenario | Accept a second synthetic task only with a separate result checker and a wrong-destination regression. Compare repeated runs on a frozen build before making reliability claims. |
 | Streaming research | [Interactive Qianwen tests](qianwen-030.md) passed for separate audio and still-image inputs. The joint session failed before media transfer. Require an authorized application endpoint and a separate interruption test before enabling desktop streaming. |
 
@@ -85,7 +86,9 @@ For optional live work, read the [Windows guide](mission.md) first. Use only the
 
 ## 维护多步任务
 
-**优先顺序**　[0.2.1 预览版](desktop-021.md)保留单场景启动记录。[0.3.0](desktop-030.md)单列准备耗时、停止阶段和普通话合成音频打断演练。下一补丁优先用获授权的非私密语音评估误停，回归等待期间失焦和写入中断，再补测独立单屏和 Harness 聊天页面。第二个场景要有独立验证器、错目标反例和同一构建的重复试验。[千问交互测试](qianwen-030.md)分别通过语音和单帧图像验证，联合会话未建立。接入桌面流式输入前需取得适用的应用接口授权，并单独验证打断。
+**优先顺序**　[0.2.1 预览版](desktop-021.md)保留单场景启动记录。[0.3.0](desktop-030.md)单列准备耗时、停止阶段和普通话合成音频打断演练。下一补丁先分解准备耗时，回归等待期间失焦与写入中断，验证关麦打字和模型设置。按[路线图](roadmap.md)分开验证语音和视觉服务，补测切换模型后的旧授权失效、单屏和 Harness 聊天入口。误停测试使用获授权的非私密语音。
+
+第二个场景要有独立验证器、错目标反例和同一构建的重复试验。[千问交互测试](qianwen-030.md)分别通过语音和单帧图像验证，联合会话未建立。接入桌面流式输入前需取得适用的应用接口授权，并单独验证打断。
 
 每次发版同时公开合成用例、汇总结果与未确定项，运行离线检查后回验公开下载文件。发现误写即暂停受影响的场景，先用离线样例复现。
 

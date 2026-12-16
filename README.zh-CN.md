@@ -1,20 +1,30 @@
-# SkydiveKit
+<p align="center"><img src="src-tauri/icons/icon.png" width="64" alt=""></p>
+<h1 align="center">SkydiveKit</h1>
+<p align="center"><strong>让助手操作电脑，随时接管，核对结果。</strong><br>
+受 <a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a> 启发的独立开源实验。</p>
+<p align="center">
+  <a href="https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SkydiveKit-0.3.0-windows-x64.zip"><strong>下载 Windows 版</strong></a> ·
+  <a href="https://weishuyue.github.io/SkydiveKit/">模拟体验</a> ·
+  <a href="docs/quickstart.zh-CN.md">快速上手</a> ·
+  <a href="README.md">English</a>
+</p>
 
-**受 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 启发的独立开源电脑操作实验，使用 Rust + Tauri 构建。**
+[![Windows 实测结果回放。客户端在 Chrome 查询模拟包裹 RK-374，从记事本读回取件码 4EDNH7。](docs/results/desktop-030-zh.png)](docs/desktop-030.md#中文)
 
-[**下载 Windows x64 预览版**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SkydiveKit-0.3.0-windows-x64.zip) · [校验值](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SHA256SUMS.txt) · [快速上手](docs/quickstart.zh-CN.md) · [Harness 插件](plugins/dsh-plugin-skydivekit/README.md#中文) · [免安装模拟体验](https://weishuyue.github.io/SkydiveKit/) · [English](README.md)
+**RK-374 → `4EDNH7`** · 5 个动作 · 6 次请求<br>
+上图回放[一次 Windows 实测结果](docs/desktop-030.md#中文)。从批准到核对记事本里的取件码，用了 23.71 秒。另一次查询在点击三次后收到停止指令，独立检查确认记事本仍为空白。
 
-**一句“查询包裹”，怎么知道助手写对了？** v0.3.0 支持从千问实时语音实验、Windows 客户端或 DeepSeek Harness 发起模拟查询。本机批准后，DeepSeek Flash 每次看一帧，决定下一步操作。程序把目标包裹、网页展示的取件码和记事本实际文字逐一比对，匹配后才返回结果。
+## 选一种方式开始
 
-[![三次独立真机运行，查询后回读、运行中打断、Windows 本地打断演练](docs/results/desktop-030-zh.png)](docs/desktop-030.md#中文)
+- **不方便说话时打字**　打开[在线实验台](https://weishuyue.github.io/SkydiveKit/)，切到中文，输入 `搜索发票` 体验虚构邮箱。Windows 客户端的**单步控制**可以打字，**多步任务**可直接选择测试包裹，全程无需开麦。
+- **在 Windows 上查包裹**　从客户端或 [DeepSeek Harness 插件](plugins/dsh-plugin-skydivekit/README.md#中文)发起查询，核对两个允许操作的窗口。本机批准后，DeepSeek Flash 每次看一帧，决定下一个动作。程序逐一核对所选包裹、网页中的取件码和从记事本读回的文字。
+- **试试普通话**　已安装 Windows 普通话语音组件时，打开**多步任务 → 合成试音**，无需密钥或麦克风。图中任务还通过独立的[千问交互技能](docs/qianwen-030.md#中文)识别了合成语音，这一步另耗 11.20 秒。真人麦克风和实时音画联合输入尚未验证。
 
-**先试一次，无需密钥和麦克风**　完整解压 Windows ZIP，打开 `skydivekit.exe` → **多步任务** → **合成试音**。安装了普通话语音合成和识别组件的 Windows 还可以运行**打断演练**，检查两个真实测试窗口和停止原因。
+**Windows x64 v0.3.0 预览版** · Rust + Tauri · [校验值](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SHA256SUMS.txt) · [安装与打断演练](docs/quickstart.zh-CN.md)
 
-**再试在线任务**　[千问交互技能](docs/qianwen-030.md#中文)在 Codex 中识别合成中文指令，把核对过的意图交给 Harness。实测 RK-374 经本机批准后用了 5 个动作、6 次请求和 23.71 秒，另计语音 11.20 秒。真人麦克风和实时音视频联合输入尚未验证。
+客户端未签名，需要 WebView2、Chrome、记事本和至少 1560 × 870 物理像素的可用工作区。在线查询限新建的无痕测试页和空白测试文档。批准后会发送测试窗口裁剪图并产生真实输入，每轮最多 8 次可能计费的请求。**移动鼠标或按 Esc 可立即接管。**
 
-客户端未签名。仅支持独立 Chrome 无痕测试页和新建测试文档。需 WebView2、记事本和至少 1560 × 870 物理像素的可用工作区。批准在线任务后会发送测试窗口裁剪图并产生真实输入，每轮最多 8 次可能计费的请求。立即接管请移动鼠标或按 Esc。
-
-[全部结果与失败样本](docs/desktop-030.md#中文) · [数据](docs/results/desktop-030.json) · [构建](docs/release-030.md) · [语音来源与接口](docs/voice-provenance.md) · [0.2.1 接管演示](docs/desktop-021.md) · [维护路线](docs/maintenance.md) · [参与贡献](CONTRIBUTING.md)
+[全部结果与失败样本](docs/desktop-030.md#中文) · [数据](docs/results/desktop-030.json) · [构建](docs/release-030.md) · [语音来源与接口](docs/voice-provenance.md) · [早期接管演示](docs/desktop-021.md) · [产品路线与待办](docs/roadmap.md) · [维护指南](docs/maintenance.md) · [参与贡献](CONTRIBUTING.md)
 
 ## 20 秒体验一次过期审批
 

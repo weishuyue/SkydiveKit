@@ -1,20 +1,30 @@
-<p align="center"><img src="src-tauri/icons/icon.png" width="76" alt=""></p>
+<p align="center"><img src="src-tauri/icons/icon.png" width="64" alt=""></p>
 <h1 align="center">SkydiveKit</h1>
-<p align="center"><strong>An independent, open-source computer-use experiment inspired by <a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a>.</strong></p>
+<p align="center"><strong>Run a Windows task. Take over at any time. Check what actually changed.</strong><br>
+An independent open-source experiment inspired by <a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a>, built with Rust and Tauri.</p>
+<p align="center">
+  <a href="https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SkydiveKit-0.3.0-windows-x64.zip"><strong>Download for Windows x64</strong></a> ·
+  <a href="https://weishuyue.github.io/SkydiveKit/?demo=review">Try the simulator</a> ·
+  <a href="docs/quickstart.md">Quick start</a> ·
+  <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-[**Download Windows x64 preview**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SkydiveKit-0.3.0-windows-x64.zip) · [Checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SHA256SUMS.txt) · [Quick start](docs/quickstart.md) · [Harness plugin](plugins/dsh-plugin-skydivekit/README.md) · [Try the simulator](https://weishuyue.github.io/SkydiveKit/) · [简体中文](README.zh-CN.md)
+[![Replay of a verified Windows lookup. The app found parcel RK-374 in Chrome and read back 4EDNH7 from Notepad.](docs/results/desktop-030-en.png)](docs/desktop-030.md)
 
-**Did the agent write the right code in Notepad?** Request a fictional parcel lookup from the Windows app, DeepSeek Harness or the Qianwen voice experiment. After local approval, DeepSeek Flash chooses one action per observation. SkydiveKit compares the selected parcel, the code revealed on the page and the text read back from Notepad before returning a result.
+**RK-374 → `4EDNH7`** · 5 actions · 6 requests · 23.71 s after approval<br>
+The v0.3.0 interface above replays a [recorded Windows result](docs/desktop-030.md). In a separate run, a stop request interrupted the lookup after three clicks. The test document stayed empty.
 
-[![Three Windows runs with verified readback, a remote stop and a local Mandarin stop drill](docs/results/desktop-030-en.png)](docs/desktop-030.md)
+## Try it your way
 
-**Try it without a key or microphone.** Extract the entire v0.3.0 ZIP and open `skydivekit.exe` → **Task lab**. With Windows Mandarin speech synthesis and recognition installed, try the synthetic voice sample and approve a local stop drill in real test windows.
+- **Type without a microphone.** [Open the simulator](https://weishuyue.github.io/SkydiveKit/) and enter `Search invoice` to try a fictional inbox. On Windows, **Single step** accepts typed commands. **Task lab** lets you select a sample parcel without speaking.
+- **Run the Windows lookup.** From the app or [DeepSeek Harness](plugins/dsh-plugin-skydivekit/README.md), request a lookup and review the two allowed windows. After approval, DeepSeek Flash chooses one action per fresh image. SkydiveKit checks the selected parcel and the code shown in Chrome against the text read back from Notepad.
+- **Try Mandarin.** Without a key or microphone, open **Task lab → Test phrase** with Windows Mandarin speech components installed. The separate [Qianwen experiment](docs/qianwen-030.md) used synthesized speech and took another 11.20 s before the lookup shown above. Live microphone input and joint audio and video remain unverified.
 
-**Run it online.** The [interactive Qianwen skill](docs/qianwen-030.md) checks a synthetic Mandarin request in Codex. The agent passes the verified intent to Harness for local approval. A live lookup of RK-374 took 5 actions, 6 requests and 23.71 seconds after approval, plus 11.20 seconds for the speech turn. Physical microphones and joint audio and video remain unverified.
+**Windows v0.3.0 preview** · [Checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SHA256SUMS.txt) · [Setup and stop drill](docs/quickstart.md)
 
-This unsigned preview supports an isolated Chrome incognito test page and a new test document only. It needs WebView2, Notepad and at least 1560 × 870 usable physical pixels. Online approval allows real input and up to 8 potentially billable requests with test-window crops. Move the mouse or press Esc to take over immediately.
+This unsigned preview needs WebView2, Chrome, Notepad and at least 1560 × 870 usable physical pixels. The online lookup uses a new incognito test window and a blank test document. Approval allows real input and up to 8 potentially billable requests with test-window crops. **Move the mouse or press Esc to take over.**
 
-[All results and failures](docs/desktop-030.md) · [JSON](docs/results/desktop-030.json) · [Build](docs/release-030.md) · [Voice provenance](docs/voice-provenance.md) · [0.2.1 takeover demo](docs/desktop-021.md) · [Roadmap](docs/maintenance.md) · [Contribute](CONTRIBUTING.md)
+[All attempts](docs/desktop-030.md) · [Data](docs/results/desktop-030.json) · [Build](docs/release-030.md) · [Voice provenance](docs/voice-provenance.md) · [Earlier takeover demo](docs/desktop-021.md) · [Roadmap (中文)](docs/roadmap.md) · [Maintenance](docs/maintenance.md) · [Contribute](CONTRIBUTING.md)
 
 ## Break an approval in 20 seconds
 

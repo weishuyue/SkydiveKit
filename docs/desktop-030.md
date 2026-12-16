@@ -2,11 +2,13 @@
 
 [中文](#中文) · [Sanitized run data](results/desktop-030.json) · [Build](release-030.md) · [Voice sources](voice-provenance.md) · [Qianwen setup](qianwen-030.md)
 
-![Live Windows outcomes](results/desktop-030-en.png)
+![Task lab replay for RK-374 with the verified Notepad readback 4EDNH7](results/desktop-030-en.png)
+
+**Result replay** · The [v0.3.0 renderer](https://github.com/weishuyue/SkydiveKit/tree/84c7d8b3fc74bc7b868364c9439364c3bc239997/playground) displays the public [`desktop.complete1` record](results/desktop-030.json). The English and Chinese images show the same Windows run. To reproduce them from a full Git checkout with [Playwright and Chromium](maintenance.md#checks), run [`node scripts/render-desktop-report.cjs`](../scripts/render-desktop-report.cjs). The script uses local files and simulated desktop IPC. It captures no personal desktop and makes no model requests.
 
 ## What ran
 
-The three panels are crops of the Chinese Windows app from separate runs. The captions are added for comparison. No desktop background, unrelated application or private recording is included. The first two runs use the same fictional parcel on independently randomized pages. The code comes from the page, never from a recorded action list. A new private Chrome session and an isolated blank Notepad document are the only input targets.
+The verified lookup and remote interruption used the same fictional parcel on independently randomized pages. The code came from the test page. Each task was restricted to a new private Chrome session and an isolated blank Notepad document.
 
 - **Online lookup.** An interactive Codex skill streamed synthesized Mandarin to `qwen-audio-3.0-realtime-plus`. The input transcript, committed item and final answer had to agree. The agent passed only a fixed lookup request with a preselected parcel and display into the live Harness command registry. After local approval, `deepseek-flash` chose one action per fresh observation. The local verifier compared Notepad text with the selected parcel's revealed code. The plugin returned the same result.
 - **Remote interruption.** A second RK-374 task started via Harness. A separate online speech turn ran concurrently with the approved desktop task. When the verified stop arrived, the same session reported three clicks and request four in progress. Harness requested cancellation. Status progressed from running through stopping to stopped. No switch or type event followed. The plugin refused readback. This tests cancellation of desktop work, not full-duplex interruption of model speech.
@@ -44,7 +46,11 @@ Start with the [Windows guide](quickstart.md). Run the sample and drill with zh-
 
 ## 中文
 
-上图来自三次真实 Windows 任务的客户端结果区，另加对比标题。前两次查询同一个虚构包裹，页面分别随机生成。真实模型决定每步操作。模拟回放、合成语音和真机输入分别记录。
+![多步任务实测结果回放，从记事本读回 RK-374 对应的取件码 4EDNH7](results/desktop-030-zh.png)
+
+**实测结果回放**　中英文图均由 v0.3.0 客户端界面显示同一次真机记录 [`desktop.complete1`](results/desktop-030.json)。完整克隆仓库并[准备 Playwright 与 Chromium](maintenance.md#checks) 后，可在根目录运行 [`node scripts/render-desktop-report.cjs`](../scripts/render-desktop-report.cjs) 复现。脚本离线模拟桌面接口，不采集个人桌面，也不请求模型。
+
+完成和中途打断两次查询使用同一个虚构包裹，页面分别随机生成。下面按实际运行记录列出结果。
 
 - **完成查询**　Codex 技能将合成普通话发送给千问实时语音模型，核对音频编号、最终转写和回复后，仅传递查询意图。包裹与屏幕由本地预选。Harness 发起请求，测试驱动在授权范围内点击本机批准。DeepSeek Flash 根据最新画面规划，程序独立核对取件码、记事本文字与插件回读。RK-374 的语音用时 11.203 秒，批准后 23.707 秒核验完成，其中准备耗时 13.555 秒。另一次不经过千问的 NP-279 任务也通过了核验。两个普通查询均完成，其中千问发起并完成的样本只有一次。
 - **打断与取消**　一次运行中的任务收到千问识别的停止意图时已执行 3 次点击，正在第 4 次请求。原会话发出停止请求，状态从运行中经过正在停止变为已停止。没有后续切窗或输入动作，独立检查确认编辑区字符数为零。另一次待批准任务收到取消意图，零动作、零请求。两次都拒绝返回取件码。千问识别需要时间，立即接管请用鼠标或 Esc。

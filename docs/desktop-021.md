@@ -4,7 +4,7 @@
 
 ## One task, two outcomes
 
-![Actual result panels, cropped from two runs of the same request](results/desktop-021-en.png)
+[Archived screenshots from two runs of the same request](results/desktop-021-en.png)
 
 The left panel shows the successful request and its action history. The other panels come from **two separate runs**. We switched the app language after the run to capture both translations. Only the test app is shown. These are cropped results, not a recording of the trajectory.
 
@@ -44,7 +44,7 @@ The packaged plugin ran through the real Harness 0.2.2-rc.5 Web command registry
 
 ## 中文实测说明
 
-![同一个请求的两次真实结果](results/desktop-021-zh.png)
+[查看同一请求的两次实测截图存档](results/desktop-021-zh.png)
 
 左侧是成功轮次的任务和轨迹，中间与右侧分别来自两次独立运行。结束后切换显示语言，截取专用应用内的结果区域。图中没有私人桌面。按[快速上手](https://github.com/weishuyue/SkydiveKit/blob/v0.2.1/docs/quickstart.zh-CN.md)启动任务，第二次在第一次模型请求期间移动鼠标，可检查记事本是否仍为空、插件是否拒绝回读。
 
