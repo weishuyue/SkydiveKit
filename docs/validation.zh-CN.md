@@ -24,7 +24,7 @@
 
 [`b03c4c9a` 的测试程序](https://github.com/weishuyue/SkydiveKit/actions/runs/49571764937)在线调用模型，**四步全部通过**。每次请求前，监督程序将实时截取的 1076 × 496 编辑区与已审核的参考图比对。测试程序每步单独给出指令，`deepseek-flash` 依次提议点击 (538, 248)、输入 `你好世界`、按退格键、输入 `！`。收到提议分别用时 751、435、531 和 486 毫秒。每步执行后再次截图，并独立回读编辑控件，依次得到空文本、`你好世界`、`你好世`、`你好世！`。此次未测试自主规划。
 
-[固定动作对照组](results/notepad-manual.json)未调用模型，同样完成四步。两次测试中，编辑区在首次点击前均已有焦点。[复现方法与早期失败记录](notepad.md) · [在线测试记录](results/notepad-deepseek.json) · [GIF](notepad-deepseek.gif) · [MP4](notepad-deepseek.mp4)
+[固定动作对照组](results/notepad-manual.json)未调用模型，同样完成四步。两次测试中，编辑区在首次点击前均已有焦点。[复现方法与早期失败记录](notepad.md) · [在线测试记录](results/notepad-deepseek.json)
 
 ### Windows 按钮点击回执
 

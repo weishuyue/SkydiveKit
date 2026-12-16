@@ -24,7 +24,7 @@ The following opt-in Rust tests use a separate preapproved test policy and GitHu
 
 The [test at `b03c4c9a`](https://github.com/weishuyue/SkydiveKit/actions/runs/49571764937) completed **4/4 steps with live model calls**. Before each request the supervisor compared a fresh 1076 × 496 editor crop with the reviewed reference. The runner supplied a separate instruction for each step. `deepseek-flash` proposed a click at (538, 248), typing `你好世界`, Backspace and typing `！`. Proposal times were 751, 435, 531 and 486 ms respectively. After each action, the test captured the result and independently read the editor text. It found an empty editor, then `你好世界`, `你好世` and `你好世！`. This run did not test autonomous planning.
 
-The [scripted baseline](results/notepad-manual.json) also completed all four steps without calling a model. The editor already had focus before the first click in both runs. [Reproduce and review earlier failures](notepad.md) · [Live JSON](results/notepad-deepseek.json) · [GIF](notepad-deepseek.gif) · [MP4](notepad-deepseek.mp4)
+The [scripted baseline](results/notepad-manual.json) also completed all four steps without calling a model. The editor already had focus before the first click in both runs. [Reproduce and review earlier failures](notepad.md) · [Live JSON](results/notepad-deepseek.json)
 
 ### Button delivery on Windows
 

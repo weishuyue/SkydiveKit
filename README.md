@@ -9,22 +9,24 @@ An independent open-source experiment inspired by <a href="https://openai.com/in
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-[![Replay of a verified Windows lookup. The app found parcel RK-374 in Chrome and read back 4EDNH7 from Notepad.](docs/results/desktop-030-en.png)](docs/desktop-030.md)
+[![A paraglider over an alpine lake in Squoosh, with the resize controls set to 1200 × 750 and MozJPEG quality 85](examples/squoosh/preview.jpg)](examples/squoosh/README.md)
 
-**RK-374 → `4EDNH7`** · 5 actions · 6 requests · 23.71 s after approval<br>
-The v0.3.0 interface above replays a [recorded Windows result](docs/desktop-030.md). In a separate run, a stop request interrupted the lookup after three clicks. The test document stayed empty.
+**“Make this illustration 1,200 pixels wide and keep it under 200 kB.”**<br>
+[7.17 MB PNG → 138 kB JPEG](examples/squoosh/alpine.jpg) · 1200 × 750 · [Reproduce the run](examples/squoosh/README.md) · [Action log](examples/squoosh/result.json)
 
-## Try it your way
+This **browser example** uses SkydiveKit’s Rust planner with DeepSeek Flash to locate controls in [Squoosh](https://squoosh.app/). The model picked quality, resize and width. The driver checked each target, entered the preset values and verified the file. It runs from source in isolated Chrome. The Windows download has its own task lab.
+
+## Windows preview
 
 - **Type without a microphone.** [Open the simulator](https://weishuyue.github.io/SkydiveKit/) and enter `Search invoice` to try a fictional inbox. On Windows, **Single step** accepts typed commands. **Task lab** lets you select a sample parcel without speaking.
 - **Run the Windows lookup.** From the app or [DeepSeek Harness](plugins/dsh-plugin-skydivekit/README.md), request a lookup and review the two allowed windows. After approval, DeepSeek Flash chooses one action per fresh image. SkydiveKit checks the selected parcel and the code shown in Chrome against the text read back from Notepad.
-- **Try Mandarin.** Without a key or microphone, open **Task lab → Test phrase** with Windows Mandarin speech components installed. The separate [Qianwen experiment](docs/qianwen-030.md) used synthesized speech and took another 11.20 s before the lookup shown above. Live microphone input and joint audio and video remain unverified.
+- **Try Mandarin.** Without a key or microphone, open **Task lab → Test phrase** with Windows Mandarin speech components installed. The separate [Qianwen experiment](docs/qianwen-030.md) used synthesized speech and took another 11.20 s before the Windows lookup. Live microphone input and joint audio and video remain unverified.
 
 **Windows v0.3.0 preview** · [Checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SHA256SUMS.txt) · [Setup and stop drill](docs/quickstart.md)
 
 This unsigned preview needs WebView2, Chrome, Notepad and at least 1560 × 870 usable physical pixels. The online lookup uses a new incognito test window and a blank test document. Approval allows real input and up to 8 potentially billable requests with test-window crops. **Move the mouse or press Esc to take over.**
 
-[All attempts](docs/desktop-030.md) · [Data](docs/results/desktop-030.json) · [Build](docs/release-030.md) · [Voice provenance](docs/voice-provenance.md) · [Earlier takeover demo](docs/desktop-021.md) · [Roadmap (中文)](docs/roadmap.md) · [Maintenance](docs/maintenance.md) · [Contribute](CONTRIBUTING.md)
+[Windows results and app preview](docs/desktop-030.md) · [Data](docs/results/desktop-030.json) · [Build](docs/release-030.md) · [Voice provenance](docs/voice-provenance.md) · [Earlier takeover demo](docs/desktop-021.md) · [Roadmap (中文)](docs/roadmap.md) · [Maintenance](docs/maintenance.md) · [Contribute](CONTRIBUTING.md)
 
 ## Break an approval in 20 seconds
 
@@ -37,7 +39,14 @@ Try `Search invoice`, `Reply to Maya: Looks great!` or `归档简报`. Interrupt
 
 The playground is a deterministic simulation with fictional mail and a small bilingual command grammar. Optional voice input uses the browser's speech recognizer, which may send audio to its provider. Review the transcript before running it. An exported trace includes anything you typed.
 
-## Earlier v0.2.0 command-line lab
+## Release history
+
+<details>
+<summary>Earlier releases, single-step controls and model configuration</summary>
+
+[Notepad test records](docs/notepad.md)
+
+### Earlier v0.2.0 command-line lab
 
 > Find the collection code for parcel HX-739 and write only that code in Notepad.
 
@@ -45,15 +54,11 @@ In two live trials, DeepSeek Flash chose five actions from a single English or C
 
 The lab is an opt-in command-line experiment for Windows x64 with Python, Node.js, Chrome and a rightmost 1920 × 1080 display. [Get the lab package](https://github.com/weishuyue/SkydiveKit/releases/tag/v0.2.0-lab.1) and follow the [setup guide](docs/mission.md#run-the-lab). Only synthetic parcel lookups and verified writes in the test editor are authorized. Physical input stops the run.
 
-## Windows preview
+### Single-step control in v0.1
 
 The following instructions cover the older v0.1 single-step release. For the packaged task runner use the [v0.3.0 guide](docs/quickstart.md).
 
 [**Earlier Windows x64 v0.1**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-windows-x64.zip) · [SHA-256 checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [Offline playground](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-playground.zip)
-
-![DeepSeek Flash proposing four supervised Windows inputs, with Notepad images and independent text readback](docs/notepad-deepseek.gif)
-
-**DeepSeek Flash completed a supervised four-step Notepad test.** Each request used a fresh editor image and one instruction. The Rust test checked the proposal against the allowed step, sent real Windows input and read the result. The [eight-second walkthrough](docs/notepad-deepseek.mp4) shows those captures in sequence. [Reproduce the test](docs/notepad.md) or compare the [scripted baseline](docs/notepad-manual.gif). The runner provides the steps, so this does not measure autonomous planning.
 
 We also ran the released app against Windows Calculator and a [disposable web page](docs/lab/calculator.html). The app read back 49 for 7² and 27 for 44 − 17. One earlier click succeeded but its new screenshot failed. [Review all attempts](docs/validation.md) before trying it yourself.
 
@@ -87,6 +92,8 @@ Try moving Notepad after capture, then approve the old proposal. The driver shou
 **Sharing one frame and approving one action are separate decisions.** Inspect the screenshot before consenting to a cloud request. Then review the proposed target, text or key before allowing input. Use a local secret manager or launcher to inject the key into the process. Keep secrets out of command lines, files in the repository, prompts and screenshots.
 
 Rust checks the proposal's shape, bounds and allowed keys. A one-use approval expires 120 seconds after capture. SkydiveKit never retries a partial input. Read [limitations and privacy](docs/architecture.md#limits-and-privacy) before connecting a provider.
+
+</details>
 
 ## What we are testing
 

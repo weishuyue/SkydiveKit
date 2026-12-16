@@ -1,8 +1,6 @@
 # Notepad on Windows · 记事本真机测试
 
-[DeepSeek JSON](results/notepad-deepseek.json) · [MP4](notepad-deepseek.mp4) · [Scripted JSON / 固定动作](results/notepad-manual.json) · [Scripted GIF](notepad-manual.gif) · [Scripted MP4](notepad-manual.mp4) · [Rust runner](../src-tauri/tests/notepad.rs) · [Supervisor](../scripts/notepad-demo.py)
-
-![Editor frames from the supervised DeepSeek run / DeepSeek 受监督测试的编辑区画面](notepad-deepseek.gif)
+[DeepSeek JSON](results/notepad-deepseek.json) · [Scripted JSON / 固定动作](results/notepad-manual.json) · [Rust runner](../src-tauri/tests/notepad.rs) · [Supervisor](../scripts/notepad-demo.py)
 
 **2026-12-15 · Windows x64 · `b03c4c9a`.** Two runs of the Rust test completed all four steps in separate blank Notepad documents. The first used scripted actions without API calls. The second sent four fresh 1076 × 496 editor crops to `deepseek-flash`, each with a separate instruction from the test runner. The model proposed one action per request. A preapproved test policy checked each action before real Windows input. This did not test autonomous planning, manual approval at each step or the packaged Tauri Cloud interface.
 

@@ -9,22 +9,24 @@
   <a href="README.md">English</a>
 </p>
 
-[![Windows 实测结果回放。客户端在 Chrome 查询模拟包裹 RK-374，从记事本读回取件码 4EDNH7。](docs/results/desktop-030-zh.png)](docs/desktop-030.md#中文)
+[![滑翔伞飞过高山湖泊。Squoosh 实测画面中，图片宽高为 1200 × 750，MozJPEG 画质为 85](examples/squoosh/preview.jpg)](examples/squoosh/README.md#中文)
 
-**RK-374 → `4EDNH7`** · 5 个动作 · 6 次请求<br>
-上图回放[一次 Windows 实测结果](docs/desktop-030.md#中文)。从批准到核对记事本里的取件码，用了 23.71 秒。另一次查询在点击三次后收到停止指令，独立检查确认记事本仍为空白。
+**“把这张插画缩到 1200 像素宽，控制在 200 kB 以内。”**<br>
+[7.17 MB PNG → 138 kB JPEG](examples/squoosh/alpine.jpg) · 1200 × 750 · [复现过程](examples/squoosh/README.md#中文) · [操作记录](examples/squoosh/result.json)
 
-## 选一种方式开始
+这个**浏览器示例**用 SkydiveKit 的 Rust 规划器和 DeepSeek Flash 在 [Squoosh](https://squoosh.app/) 中定位控件。模型依次选中画质、缩放和宽度。驱动逐次核对落点，填入预设数值，最后解码核验成品。示例需要从源码运行，Windows 下载版的多步任务另有独立的测试场景。
+
+## 快速开始
 
 - **不方便说话时打字**　打开[在线实验台](https://weishuyue.github.io/SkydiveKit/)，切到中文，输入 `搜索发票` 体验虚构邮箱。Windows 客户端的**单步控制**可以打字，**多步任务**可直接选择测试包裹，全程无需开麦。
 - **在 Windows 上查包裹**　从客户端或 [DeepSeek Harness 插件](plugins/dsh-plugin-skydivekit/README.md#中文)发起查询，核对两个允许操作的窗口。本机批准后，DeepSeek Flash 每次看一帧，决定下一个动作。程序逐一核对所选包裹、网页中的取件码和从记事本读回的文字。
-- **试试普通话**　已安装 Windows 普通话语音组件时，打开**多步任务 → 合成试音**，无需密钥或麦克风。图中任务还通过独立的[千问交互技能](docs/qianwen-030.md#中文)识别了合成语音，这一步另耗 11.20 秒。真人麦克风和实时音画联合输入尚未验证。
+- **试试普通话**　已安装 Windows 普通话语音组件时，打开**多步任务 → 合成试音**，无需密钥或麦克风。其中一次 Windows 查询还通过独立的[千问交互技能](docs/qianwen-030.md#中文)识别了合成语音，这一步另耗 11.20 秒。真人麦克风和实时音画联合输入尚未验证。
 
 **Windows x64 v0.3.0 预览版** · Rust + Tauri · [校验值](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SHA256SUMS.txt) · [安装与打断演练](docs/quickstart.zh-CN.md)
 
 客户端未签名，需要 WebView2、Chrome、记事本和至少 1560 × 870 物理像素的可用工作区。在线查询限新建的无痕测试页和空白测试文档。批准后会发送测试窗口裁剪图并产生真实输入，每轮最多 8 次可能计费的请求。**移动鼠标或按 Esc 可立即接管。**
 
-[全部结果与失败样本](docs/desktop-030.md#中文) · [数据](docs/results/desktop-030.json) · [构建](docs/release-030.md) · [语音来源与接口](docs/voice-provenance.md) · [早期接管演示](docs/desktop-021.md) · [产品路线与待办](docs/roadmap.md) · [维护指南](docs/maintenance.md) · [参与贡献](CONTRIBUTING.md)
+[查看 Windows 实测与客户端画面](docs/desktop-030.md#中文) · [数据](docs/results/desktop-030.json) · [构建](docs/release-030.md) · [语音来源与接口](docs/voice-provenance.md) · [早期接管演示](docs/desktop-021.md) · [产品路线与待办](docs/roadmap.md) · [维护指南](docs/maintenance.md) · [参与贡献](CONTRIBUTING.md)
 
 ## 20 秒体验一次过期审批
 
@@ -37,7 +39,14 @@
 
 实验台使用虚构邮件和中英文规则解析，不会读取真实桌面或发送邮件。语音听写需要浏览器支持，音频可能交给浏览器的语音服务处理，识别后仍需手动运行。请勿在实验台或导出记录中填写隐私信息。
 
-## 早期版本 · v0.2.0 命令行实验
+## 早期版本
+
+<details>
+<summary>单步控制、模型配置与早期命令行实测</summary>
+
+[查看记事本测试记录](docs/notepad.md)
+
+### 早期版本 · v0.2.0 命令行实验
 
 > 请在网页查找包裹 NP-279 的取件码，只把取件码写入空白记事本。
 
@@ -45,13 +54,9 @@
 
 这是独立的 Windows x64 命令行实验，需要 Python、Node.js、Chrome 和最右侧的 1920 × 1080 屏幕。可[下载实验包](https://github.com/weishuyue/SkydiveKit/releases/tag/v0.2.0-lab.1)，按[中文说明](docs/mission.zh-CN.md)启动。仅授权查询模拟包裹和向新测试文档写入已核验的结果，键鼠介入即停止。
 
-## v0.1 单步审批版
+### v0.1 单步审批版
 
 [**旧版 v0.1 Windows x64**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-windows-x64.zip) · [SHA-256 校验值](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [离线实验台](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-playground.zip)
-
-![DeepSeek Flash 实时提议动作，Windows 记事本执行并逐步回读](docs/notepad-deepseek.gif)
-
-**DeepSeek Flash 已在真实 Windows 记事本完成四步受监督测试。** 每次请求使用新截取的编辑区和一条指令。Rust 测试程序核验模型提议，执行后逐步回读。[8 秒演示](docs/notepad-deepseek.mp4)按步骤展示实测画面。可查看[复现方法](docs/notepad.md)和[固定动作对照](docs/notepad-manual.gif)。测试程序负责拆分步骤，尚未验证模型自主规划。
 
 另用公开发行版直连模型，操作系统计算器和[独立算术网页](docs/lab/calculator.html)，分别回读到 7² 的结果 49 和 44 − 17 的结果 27。早期有一次点击成功但回读失败，详见[逐次实测记录](docs/validation.zh-CN.md)。
 
@@ -85,6 +90,8 @@ cargo run --release
 **同意上传这一帧和批准执行这一步，需要分别确认。** 请求云端模型前先核对截图中有哪些内容。收到建议后，再检查点击位置、输入文字或按键。请通过本地密钥管理器或启动器将密钥注入应用进程，避免把密钥写入命令行、仓库文件、提示词或截图。
 
 模型每次只建议一个动作，Rust 校验坐标、按键、文本和一次性审批。截图在 120 秒后不可用于执行。若输入只完成了一部分，应用不会自动重试。窗口重验和系统输入之间仍有时间差，详细限制见[技术说明](docs/architecture.md)。
+
+</details>
 
 ## 和官方 Skydive 的关系
 

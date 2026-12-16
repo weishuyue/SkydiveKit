@@ -1,0 +1,53 @@
+{
+  "mode": "deepseek-flash",
+  "browser": "159.0.8154.58",
+  "actions": [
+    {
+      "control": "quality",
+      "x": 1417,
+      "y": 739,
+      "clip": {
+        "x": 992,
+        "y": 416,
+        "width": 448,
+        "height": 448
+      },
+      "proposal_ms": 788
+    },
+    {
+      "control": "resize",
+      "x": 1397,
+      "y": 539,
+      "clip": {
+        "x": 992,
+        "y": 416,
+        "width": 448,
+        "height": 448
+      },
+      "proposal_ms": 582
+    },
+    {
+      "control": "width",
+      "x": 1337,
+      "y": 371,
+      "clip": {
+        "x": 928,
+        "y": 128,
+        "width": 512,
+        "height": 736
+      },
+      "proposal_ms": 855
+    }
+  ],
+  "planner_sha256": "3478cddd8493236d2037ed0ada95190e873ee072c27fa884074dfbc254f13a16",
+  "input": {
+    "bytes": 7165729,
+    "sha256": "5bf469fb894e8c32d6b75027a576ac5cd6180a23b19843e2371b20596f5d2453"
+  },
+  "output": {
+    "width": 1200,
+    "height": 750,
+    "bytes": 138447,
+    "sha256": "36b6cc0a32a050f8a7be0d0bc917f5652fa0d30e3c672ac988f4d3baeb98f7b8"
+  }
+}
