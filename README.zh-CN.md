@@ -1,9 +1,6 @@
 <h1><img src="docs/images/banner.zh-CN.svg" width="100%" alt="SkydiveKit — 用语音指挥 DeepSeek 操作你的 Mac"></h1>
 <p align="center">
-  <a href="#在-mac-上试一句话">语音演示</a> ·
-  <a href="#能力对照">能力对照</a> ·
-  <a href="#现在可以做什么">现在可以做什么</a> ·
-  <a href="#后续计划">后续计划</a> ·
+  <a href="plugins/dsh-skydivekit/README.md">DSH 插件</a> ·
   <a href="README.md">English</a>
 </p>
 
@@ -85,4 +82,4 @@ SkydiveKit 是独立社区项目，与 OpenAI 无隶属关系。我们没有修�
 - **缩短语音响应时间。** 分别测量说完到转写完成、模型首次响应和桌面动作生效的耗时，减少不必要的截图与请求。
 - **加入可打断的语音回复。** 让浮动栏能读出简短进度，用户开口时停止播报，继续听取新指令。
 
-[DSH 插件](plugins/dsh-skydivekit/README.md) · [桌面运行时](desktop/README.md) · [测试命令](README.md#run-the-tests) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)
+[桌面运行时](desktop/README.md) · [测试命令](README.md#run-the-tests) · [参与贡献](CONTRIBUTING.md) · [MIT 许可](LICENSE)

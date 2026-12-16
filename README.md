@@ -1,9 +1,6 @@
 <h1><img src="docs/images/banner.svg" width="100%" alt="SkydiveKit — Control your Mac by voice with DeepSeek"></h1>
 <p align="center">
-  <a href="#try-a-voice-command">Voice demo</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#what-you-can-do-today">What you can do today</a> ·
-  <a href="#whats-next">What’s next</a> ·
+  <a href="plugins/dsh-skydivekit/README.md">DSH plugin</a> ·
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
@@ -85,7 +82,7 @@ The [synthetic counter test](desktop/scripts/check-voice-goal.js) verified the s
 - **Reduce voice latency.** Measure transcription, time to first model response and time until the action takes effect. Remove unnecessary captures and requests.
 - **Add interruptible spoken replies.** Read short progress updates aloud and stop playback when you speak again.
 
-[DSH plugin](plugins/dsh-skydivekit/README.md) · [Desktop runtime](desktop/README.md)
+[Desktop runtime](desktop/README.md)
 
 ## Run the tests
 
