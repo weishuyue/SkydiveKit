@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 270" width="1080" height="270" role="img" aria-labelledby="title">
+  <title id="title">SkydiveKit — Control your Mac by voice with DeepSeek</title>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Arial, sans-serif }
+    .paper { fill: #fff; stroke: #dce3ec }
+    .brand { fill: #101c2e; font-size: 86px; font-weight: 750; letter-spacing: -2.5px }
+    .accent { fill: #165edc }
+    .caption { fill: #34455e; font-size: 26px; font-weight: 500 }
+    .wave { stroke: #165edc; stroke-width: 4; stroke-linecap: round; fill: none }
+    .code text { font: 17px 'SFMono-Regular', Menlo, Consolas, monospace; fill: #7186a2 }
+    .code { opacity: .36 }
+    @media (prefers-color-scheme: dark) {
+      .paper { fill: #0d1117; stroke: #303b4d }
+      .brand { fill: #f0f6fc }
+      .accent { fill: #71acff }
+      .caption { fill: #c6d3e4 }
+      .wave { stroke: #71acff }
+      .code text { fill: #829dbe }
+      .code { opacity: .44 }
+    }
+  </style>
+  <rect class="paper" x=".5" y=".5" width="1079" height="269" rx="12"/>
+  <text class="brand" x="48" y="121">Skydive<tspan class="accent">Kit</tspan></text>
+  <text class="caption" x="51" y="170">Control your Mac by voice with DeepSeek</text>
+  <path class="wave" d="M54 209v4m9-11v18m9-24v30m9-21v12m9-15v18m9-11v4"/>
+  <path class="wave" d="M111 211h209" stroke-dasharray="1 10"/>
+  <!-- Excerpts from desktop/app/chat-completions.js -->
+  <defs>
+    <linearGradient id="fade"><stop offset="0.6" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+    <mask id="edge" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="270"><rect x="650" width="430" height="270" fill="url(#fade)"/></mask>
+  </defs>
+  <g class="code" aria-hidden="true" mask="url(#edge)">
+    <text x="695" y="26">this.arm();</text>
+    <text x="695" y="53">this.status("Transcribing locally…");</text>
+    <text x="695" y="80">text = await this.speech.transcript(audio, turn.signal, pending);</text>
+    <text x="650" y="126">this.status("Looking…");</text>
+    <text x="650" y="153">phase = "screen";</text>
+    <text x="650" y="180">const url = before ? before.at(-1) : await this.frame();</text>
+    <text x="700" y="226">await this.prepareAction();</text>
+    <text x="700" y="253">turn.signal.throwIfAborted();</text>
+  </g>
+</svg>

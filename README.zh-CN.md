@@ -1,6 +1,4 @@
-<p align="center"><img src="src-tauri/icons/icon.png" width="64" alt=""></p>
-<h1 align="center">SkydiveKit</h1>
-<p align="center"><strong>说出目标，让 DeepSeek 看屏幕、操作 Mac。你可以随时打断、暂停或接管。</strong></p>
+<h1><img src="docs/images/banner.zh-CN.svg" width="100%" alt="SkydiveKit — 用语音指挥 DeepSeek 操作你的 Mac"></h1>
 <p align="center">
   <a href="#在-mac-上试一句话">语音演示</a> ·
   <a href="#能力对照">能力对照</a> ·

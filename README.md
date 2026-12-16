@@ -1,6 +1,4 @@
-<p align="center"><img src="src-tauri/icons/icon.png" width="64" alt=""></p>
-<h1 align="center">SkydiveKit</h1>
-<p align="center"><strong>Give DeepSeek a goal by voice. Watch it work on your Mac, interrupt it or take over.</strong></p>
+<h1><img src="docs/images/banner.svg" width="100%" alt="SkydiveKit — Control your Mac by voice with DeepSeek"></h1>
 <p align="center">
   <a href="#try-a-voice-command">Voice demo</a> ·
   <a href="#how-it-works">How it works</a> ·
