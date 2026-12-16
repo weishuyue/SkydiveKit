@@ -431,6 +431,21 @@ function createAdapter(lib) {
         if (!press && target.windowOnly) {
           if (!Object.keys(rect).every((key) => rect[key] === saved.rect[key]))
             return false;
+          if (target.present) {
+            // AppKit can report focus while WindowManager still covers the
+            // window during an animation. Check the actual frontmost element.
+            const top = copy(
+              hit,
+              desktop,
+              rect.x + rect.width / 2,
+              rect.y + rect.height / 2,
+            );
+            if (pid(top) !== owner) return "covered";
+            if (equal(top, win)) return true;
+            if (timeout(top, 0.04)) return false;
+            const [parent] = read(top, "AXWindow");
+            return !!parent && equal(parent, win);
+          }
           if (target.pin) {
             if (origin || frontPid !== owner || !onDisplay(rect, target.bounds))
               return false;
@@ -512,6 +527,14 @@ function createAdapter(lib) {
     }
   }
   return {
+    presentWindow: ({ signal, frontPid, window, expected }) =>
+      run(
+        { window, windowOnly: true, present: true },
+        false,
+        signal,
+        frontPid,
+        expected,
+      ),
     pinWindow: ({ signal, frontPid, window, bounds }) =>
       run(
         { window, windowOnly: true, pin: true, bounds },

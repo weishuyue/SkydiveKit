@@ -74,3 +74,37 @@ test("interrupting a title lookup stops before the next action", async () => {
     assert.equal(events.length, cancelAt === "find" ? 1 : 2);
   }
 });
+test("return waits for a covered window, never retries an action or a focus change", async () => {
+  const { waitForWindow } = require("../app/mac-window-title");
+  for (const [series, expected, count] of [
+    [["covered", "covered", true], true, 3],
+    [["covered", false, true], false, 2],
+    [["covered", null, true], false, 2],
+    [Array(12).fill("covered"), false, 10],
+  ]) {
+    let reads = 0;
+    const access = {
+      run(method) {
+        assert.equal(method, "presentWindow");
+        return series[reads++];
+      },
+    };
+    assert.equal(
+      await waitForWindow(
+        access,
+        {},
+        new AbortController().signal,
+        async () => {},
+      ),
+      expected,
+    );
+    assert.equal(reads, count);
+  }
+  const stop = new AbortController();
+  await assert.rejects(
+    waitForWindow({ run: () => "covered" }, {}, stop.signal, () =>
+      stop.abort(),
+    ),
+    { name: "AbortError" },
+  );
+});

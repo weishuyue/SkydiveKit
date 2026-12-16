@@ -72,6 +72,7 @@ function macAdapter() {
   }
   return {
     close,
+    presentWindow: (options) => invoke("presentWindow", options),
     pinWindow: (options) => invoke("pinWindow", options),
     findWindow: (options) => invoke("findWindow", options),
     raiseWindow: (options) => invoke("raiseWindow", options),

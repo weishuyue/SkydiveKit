@@ -29,7 +29,11 @@ const {
   whisperLanguage,
 } = require("./languages");
 const { displayPlan } = require("./mac-display-plan");
-const { raiseByTitle, raiseOriginal } = require("./mac-window-title");
+const {
+  raiseByTitle,
+  raiseOriginal,
+  waitForWindow,
+} = require("./mac-window-title");
 const { displayTarget, chooseDisplay } = require("./mac-displays");
 const { focusTarget, activateTarget } = require("./mac-activate");
 const { LocalCommands, folders, programs, validate } = require("./commands");
@@ -440,6 +444,15 @@ async function focusRunning(name, continuing = false, title, original = false) {
       : await guard.access.run("snapshot", { expected });
     controller.signal.throwIfAborted();
     if (!snapshot?.window) return {};
+    if (
+      original &&
+      !(await waitForWindow(
+        guard.access,
+        { window, expected },
+        controller.signal,
+      ))
+    )
+      return {};
     const token = epoch;
     return {
       message,

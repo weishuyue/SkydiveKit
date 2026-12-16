@@ -499,3 +499,25 @@ test("an original window must still be the same object after activation", (t) =>
   assert.equal(ax.raiseWindow({ ...lookup, window }), false);
   assert.deepEqual(ax.performed, []);
 });
+test("a focused window behind a system transition is not ready for another action", (t) => {
+  const ax = fixture(t);
+  const frontPid = ax.app.pid;
+  const { window } = ax.snapshot({ frontPid });
+  const opts = {
+    window,
+    frontPid,
+    expected: {
+      pid: frontPid,
+      bounds: { x: -900, y: -30, width: 900, height: 800 },
+    },
+  };
+  ax.overlay = { pid: frontPid + 1 };
+  assert.equal(ax.presentWindow(opts), "covered");
+  ax.overlay = { pid: frontPid, AXWindow: { ...ax.win } };
+  assert.equal(ax.presentWindow(opts), false);
+  ax.overlay = ax.button;
+  assert.equal(ax.presentWindow(opts), true);
+  ax.app.AXFocusedWindow = { ...ax.win };
+  assert.equal(ax.presentWindow(opts), false);
+  assert.deepEqual(ax.performed, []);
+});

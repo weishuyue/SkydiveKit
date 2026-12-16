@@ -136,4 +136,21 @@ function raiseByTitle(query, ...args) {
 function raiseOriginal(...args) {
   return activateWindow({ original: true }, ...args);
 }
-module.exports = { raiseByTitle, raiseOriginal };
+async function waitForWindow(
+  access,
+  request,
+  signal,
+  wait = require("node:timers/promises").setTimeout,
+) {
+  // Poll only a covered window. A focus or identity change cancels the
+  // return immediately, even if the original app later comes back.
+  for (let n = 0; n < 10; n++) {
+    signal.throwIfAborted();
+    const state = await access.run("presentWindow", request);
+    signal.throwIfAborted();
+    if (state !== "covered") return state === true;
+    if (n < 9) await wait(65, undefined, { signal });
+  }
+  return false;
+}
+module.exports = { raiseByTitle, raiseOriginal, waitForWindow };
