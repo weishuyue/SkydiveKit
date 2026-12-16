@@ -75,10 +75,15 @@ const withEditor = process.argv.includes("--editor");
 if (withEditor) assert.ok(tabs && cross && live && !changes);
 const roundTrip = process.argv.includes("--round-trip");
 if (roundTrip) assert.ok(withEditor);
+const byApp = process.argv.includes("--by-app");
+let isolated,
+  switches = 0,
+  returns = 0;
 const transfer = process.argv.includes("--transfer"),
   divertInput = process.argv.includes("--divert-input"),
   cancelInput = process.argv.includes("--cancel-input");
 if (transfer) assert.ok(roundTrip);
+if (byApp) assert.ok(roundTrip && !transfer);
 let proposals = 0,
   written = 0;
 let journey;
@@ -112,25 +117,16 @@ function progress(event) {
   if (managed) fs.writeFileSync(path.join(dir, "progress"), marker);
   else console.log(marker);
 }
-const expectedCalls = transfer
-  ? divertInput || cancelInput
-    ? 6
-    : 7
-  : withEditor
-    ? roundTrip
-      ? 6
-      : 4
-    : visualPoint || recentWindows
-      ? 1
-      : changes
-        ? delayed
-          ? 2
-          : 1
-        : live
-          ? cross
-            ? 5
-            : 2
-          : 0;
+function requestCount() {
+  if (byApp) return 2;
+  if (transfer) return divertInput || cancelInput ? 6 : 7;
+  if (withEditor) return roundTrip ? 6 : 4;
+  if (visualPoint || recentWindows) return 1;
+  if (changes) return delayed ? 2 : 1;
+  if (!live) return 0;
+  return cross ? 5 : 2;
+}
+const expectedCalls = requestCount();
 async function paintBrowser() {
   if (nativeScreen) return;
   await run("drawPage(" + JSON.stringify(await browser.frame()) + ")");
@@ -162,6 +158,12 @@ function failureClass(message) {
     "Task ended before",
     "Editor file changed",
     "Unexpected editor batch",
+    "Unexpected named app tool",
+    "App routing prefix leaked",
+    "Missing single step limit",
+    "Missing original window action",
+    "Named app input count",
+    "Named app return count",
     ...["click", "type", "press", "wait", "open", "label"].map(
       (kind) => "Unexpected editor " + kind,
     ),
@@ -255,6 +257,15 @@ provider.DeepSeek = class extends DeepSeek {
       {
         ...callbacks,
         async frame(background) {
+          if (byApp && !nativeScreen) {
+            if (background) return "";
+            assert.equal(stage, "named-app");
+            assert.equal(switches, 1);
+            // Only a verified temporary document or the isolated Chrome
+            // viewport can enter the online request, never a real desktop.
+            isolated = await journey.isolatedImage(returns ? 0 : 1);
+            return isolated;
+          }
           const image = await callbacks.frame(background);
           if (stage === "compare") {
             if (delayed)
@@ -299,13 +310,43 @@ provider.DeepSeek = class extends DeepSeek {
           stops++;
           callbacks.endVoice();
         },
+        async focusRunning(name, continuing) {
+          if (!byApp) return callbacks.focusRunning(name, continuing);
+          assert.ok(continuing && name === "文本编辑");
+          assert.equal(stage, switches ? "named-select" : "named-app");
+          assert.equal(++switches, returns + 1);
+          progress("activating-app");
+          return journey.focus(name, (target) =>
+            callbacks.focusRunning(target, true),
+          );
+        },
         async returnWindow() {
           assert.ok(roundTrip && journey);
           progress("return-to-origin");
+          if (byApp) {
+            assert.equal(calls, 1);
+            assert.equal(returns++, 0);
+            return journey.returnToBrowser(callbacks.returnWindow);
+          }
           return journey.restore(callbacks.returnWindow, browser, paintBrowser);
         },
         async act(steps, local) {
           attempted++;
+          if (byApp && !local) {
+            const name = steps[0].action;
+            const safe = [
+              "click",
+              "press",
+              "open",
+              "type",
+              "wait",
+              "label",
+            ].includes(name)
+              ? name
+              : "other";
+            failure = "Unexpected named app tool " + safe;
+            throw Error(failure);
+          }
           if (journey)
             return journey.act(
               steps,
@@ -404,7 +445,7 @@ provider.DeepSeek = class extends DeepSeek {
           finished.resolve(message);
         },
         error(message) {
-          failure = failureClass(message);
+          if (failure === "unknown") failure = failureClass(message);
           progress("error");
           callbacks.error(message);
           finished.reject(Error(message));
@@ -446,7 +487,16 @@ provider.DeepSeek = class extends DeepSeek {
             ),
             "Missing original window action",
           );
-          if (calls > 4)
+          if (byApp) {
+            assert.equal(stage, "named-app");
+            assert.equal(returns, calls - 1);
+            const prompt = body.messages[1].content[0].text;
+            assert.ok(
+              !prompt.includes("文本编辑") && prompt.includes("切回原来的窗口"),
+              "App routing prefix leaked",
+            );
+          }
+          if (byApp ? calls > 1 : calls > 4)
             assert.ok(
               body.messages.some((m) =>
                 m.tool_calls?.some((call) =>
@@ -564,12 +614,19 @@ provider.DeepSeek = class extends DeepSeek {
         if (nativeScreen) {
           assert.ok(replay);
           if (journey) {
-            await journey.checkCapture(image, browser);
+            if (byApp) await journey.verify(image);
+            else await journey.checkCapture(image, browser);
             progress("verified-desktop-" + calls);
           } else if (stage === "windows") {
             await browser.checkCapture(image);
             progress("verified-screen-" + calls);
           }
+        } else if (byApp) {
+          assert.ok(
+            isolated && image === isolated,
+            "Unexpected capture source",
+          );
+          isolated = null;
         } else if (beforeSpeech) {
           assert.ok(
             preColors.get(image) === "blue" &&
@@ -628,11 +685,7 @@ provider.DeepSeek = class extends DeepSeek {
                           function: {
                             name: "desktop",
                             arguments: JSON.stringify({
-                              ...(journey && calls === 2
-                                ? { observed: "苏州" }
-                                : roundTrip && calls === 4
-                                  ? { observed: "青岛" }
-                                  : {}),
+                              observed: journey?.observation?.(),
                               steps: [step],
                             }),
                           },
@@ -644,9 +697,7 @@ provider.DeepSeek = class extends DeepSeek {
                     message: {
                       role: "assistant",
                       content: journey
-                        ? roundTrip
-                          ? "苏州，青岛，山茶"
-                          : "苏州，青岛"
+                        ? journey.answer
                         : changes
                           ? transient
                             ? "蓝色，橙色，蓝色"
@@ -876,6 +927,35 @@ async function runCheck() {
     await checkMute();
     assert.equal(calls, 1);
     assert.equal(attempted, 1);
+    await play("停止。");
+    await until(() => run("!voice && !stream && !context && !display"));
+    assert.equal(stops, 1);
+    return;
+  }
+  if (byApp) {
+    stage = "named-tab";
+    journey = await require("./display-apps").displayApps(
+      require("electron").screen.getPrimaryDisplay(),
+    );
+    await ask("切换到第二个标签页。");
+    assert.equal(attempted, 1);
+    assert.equal(calls, 0);
+    stage = "named-app";
+    const answer = await ask(
+      "切换到应用文本编辑，然后记住文档里的城市名，再切回原来的窗口，最后依次告诉我文档和网页里的城市名。",
+    );
+    assert.equal(returns, 1, "Named app return count");
+    assert.equal(attempted, 1, "Named app input count");
+    assert.match(
+      answer,
+      /(?:青岛|青島|Qingdao)[\s\S]*?(?:苏州|蘇州|Suzhou)/iu,
+      "Wrong city order",
+    );
+    stage = "named-select";
+    await ask("切换到应用文本编辑然后全选当前文档内容。");
+    assert.equal(switches, 2);
+    assert.equal(attempted, 2);
+    assert.equal(calls, expectedCalls);
     await play("停止。");
     await until(() => run("!voice && !stream && !context && !display"));
     assert.equal(stops, 1);

@@ -61,6 +61,19 @@ async function displayApps(secondary, titled = false) {
         index++;
         return result;
       },
+      answer: "青岛，苏州",
+      observation: () => "青岛",
+      replay: () => (index === 2 ? { action: "return_window" } : null),
+      async returnToBrowser(execute) {
+        assert.equal(index, 2);
+        await editor.verify(text, "unselected");
+        assert.ok(editor.matches());
+        const result = await execute();
+        assert.ok(result?.verify, "Missing original window");
+        await browser.before(null, true);
+        index = 1;
+        return result;
+      },
       async isolatedImage(round) {
         // Only the isolated CDP viewport or the single verified RTF
         // window can become an attachment. The recall question is blind.

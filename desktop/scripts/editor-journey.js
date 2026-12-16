@@ -166,6 +166,11 @@ async function editorJourney(
         Guard.prototype.after = after;
       }
     },
+    answer: roundTrip ? "苏州，青岛，山茶" : "苏州，青岛",
+    observation() {
+      if (index === 1) return "苏州";
+      if (roundTrip) return index === 3 ? "青岛" : "";
+    },
     replay() {
       return steps[index];
     },
