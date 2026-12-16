@@ -356,3 +356,82 @@ test("a named application must own the focused window on the requested display",
   assert.equal(ax.focused({ frontPid, window: result.window }), false);
   assert.deepEqual(ax.performed, []);
 });
+
+function windowLookup(t) {
+  const ax = fixture(t);
+  const target = {
+    ...ax.win,
+    AXTitle: "未公开 · 海棠 Calendar",
+    AXChildren: [],
+  };
+  ax.app.AXWindows = [ax.win, target];
+  const args = {
+    frontPid: ax.app.pid,
+    pids: [ax.app.pid],
+    bounds: { x: -900, y: -30, width: 900, height: 800 },
+    query: "海棠   calendar",
+  };
+  return { ax, target, args };
+}
+test("local title lookup keeps the window private, raises once and requires an independent focus check", (t) => {
+  const { ax, target, args } = windowLookup(t);
+  const found = ax.findWindow(args);
+  assert.equal(found.status, "found");
+  assert.equal(found.pid, ax.app.pid);
+  assert.deepEqual(Object.keys(found).sort(), ["pid", "status", "window"]);
+  assert.ok(!JSON.stringify(found).includes("海棠"));
+  const request = { ...args, window: found.window };
+  assert.equal(ax.raiseWindow(request), true);
+  assert.deepEqual(ax.performed, [[target, "AXRaise"]]);
+  assert.equal(ax.focused(request), false);
+  ax.app.AXFocusedWindow = target;
+  assert.equal(ax.focused(request), true);
+  assert.equal(ax.raiseWindow(request), false);
+  const expected = { pid: found.pid, bounds: args.bounds, title: args.query };
+  assert.ok(ax.focused({ ...request, expected }));
+  assert.equal(
+    ax.snapshot({ frontPid: args.frontPid, expected }).window,
+    found.window,
+  );
+  assert.ok(ax.focused({ ...request, expected }));
+  target.AXTitle += " new tab";
+  assert.equal(ax.focused({ ...request, expected }), false);
+  assert.equal(ax.performed.length, 1);
+});
+test("ambiguous, missing, minimized and off-display windows cannot be raised by title", (t) => {
+  const { ax, target, args } = windowLookup(t);
+  ax.app.AXWindows.push({ ...target });
+  assert.equal(ax.findWindow(args).status, "ambiguous");
+  ax.app.AXWindows.pop();
+  assert.equal(ax.findWindow({ ...args, query: "unknown" }).status, "missing");
+  assert.equal(
+    ax.findWindow({ ...args, bounds: { ...args.bounds, x: 0 } }).status,
+    "missing",
+  );
+  target.AXMinimized = true;
+  assert.equal(ax.findWindow(args).status, "missing");
+  assert.equal(ax.findWindow({ ...args, query: " " }), null);
+  assert.deepEqual(ax.performed, []);
+});
+test("replacement, duplicate, title change, cancellation, focus loss and an AX timeout never cause a second raise", (t) => {
+  for (const reason of [
+    "replacement",
+    "duplicate",
+    "rename",
+    "cancel",
+    "focus",
+    "timeout",
+  ]) {
+    const { ax, target, args } = windowLookup(t);
+    const request = { ...args, window: ax.findWindow(args).window };
+    if (reason === "replacement") ax.app.AXWindows[1] = { ...target };
+    if (reason === "duplicate") ax.app.AXWindows.push({ ...target });
+    if (reason === "rename") target.AXTitle += " edited";
+    if (reason === "cancel") request.signal = AbortSignal.abort();
+    if (reason === "focus") request.frontPid++;
+    if (reason === "timeout") ax.result = -25204;
+    assert.equal(ax.raiseWindow(request), false, reason);
+    assert.equal(ax.raiseWindow(request), false, reason);
+    assert.equal(ax.performed.length, reason === "timeout" ? 1 : 0);
+  }
+});

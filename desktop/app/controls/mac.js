@@ -79,9 +79,9 @@ function createAdapter(lib) {
   const valueType = bind("unsigned long AXValueGetTypeID(void)")();
   const utf8 = 0x08000100;
 
-  function string(ref) {
-    if (!ref || type(ref) !== stringType || length(ref) > 96) return "";
-    const buf = Buffer.alloc(384);
+  function string(ref, limit = 96) {
+    if (!ref || type(ref) !== stringType || length(ref) > limit) return "";
+    const buf = Buffer.alloc(limit * 4);
     if (!getString(ref, buf, buf.length, utf8)) return "";
     const text = buf.toString("utf8", 0, buf.indexOf(0));
     return text.length === length(ref) ? text : "";
@@ -123,11 +123,20 @@ function createAdapter(lib) {
     saved = undefined;
   }
 
-  function run(target, press, signal, frontPid, expected) {
+  const normalize = (s) =>
+    s.normalize("NFC").toLowerCase().replace(/\s+/gu, " ").trim();
+  function onDisplay(rect, b) {
+    if (!rect || !b || ![b.x, b.y, b.width, b.height].every(Number.isFinite))
+      return false;
+    const cx = rect.x + rect.width / 2,
+      cy = rect.y + rect.height / 2;
+    return cx >= b.x && cx < b.x + b.width && cy >= b.y && cy < b.y + b.height;
+  }
+  function run(target, press, signal, frontPid, expected, lookup) {
     const reading = target === null;
     const fail = reading ? null : false;
     const previousSnapshot = saved;
-    const deadline = performance.now() + (reading ? 160 : 240);
+    const deadline = performance.now() + (lookup ? 1100 : reading ? 160 : 240);
     const owned = [],
       keys = new Map();
     function check() {
@@ -214,21 +223,95 @@ function createAdapter(lib) {
           return null;
         return { win, owner, rect };
       }
+      if (lookup) {
+        const { pids, query, bounds: area, window } = lookup;
+        if (
+          !Array.isArray(pids) ||
+          !pids.length ||
+          pids.length > 128 ||
+          typeof query !== "string" ||
+          !query.trim() ||
+          query.length > 128
+        )
+          return fail;
+        const needle = normalize(query);
+        let match;
+        for (const owner of new Set(pids)) {
+          check();
+          if (
+            !Number.isInteger(owner) ||
+            owner <= 0 ||
+            owner > 0x7fffffff ||
+            owner === process.pid
+          )
+            continue;
+          const app = own(application(owner));
+          if (timeout(app, 0.04) || pid(app) !== owner) continue;
+          const list = copy(children, app, key("AXWindows"), 0, 129);
+          if (!list || type(list) !== arrayType) continue;
+          if (count(list) > 128) return fail;
+          for (let i = 0; i < count(list); i++) {
+            const win = at(list, i);
+            if (pid(win) !== owner || timeout(win, 0.04)) continue;
+            const [role, minimized, pos, size, title] = read(
+              win,
+              "AXRole",
+              "AXMinimized",
+              "AXPosition",
+              "AXSize",
+              "AXTitle",
+            );
+            if (string(role) !== "AXWindow" || flag(minimized)) continue;
+            const rect = bounds(pos, size);
+            if (!onDisplay(rect, area)) continue;
+            const label = normalize(string(title, 512));
+            if (!label.includes(needle)) continue;
+            if (match) return window ? false : { status: "ambiguous" };
+            match = { owner, win, rect, label };
+          }
+        }
+        check();
+        if (!match) return window ? false : { status: "missing" };
+        const { owner, win, rect, label } = match;
+        if (!window) {
+          const id = randomUUID();
+          dispose();
+          saved = { owner, id, win: retain(win), rect, items: [], label };
+          return { status: "found", pid: owner, window: id };
+        }
+        // Re-enumerate after activation. Never raise by title alone, or retry
+        // after a timed-out AXRaise. Focus is verified by the caller.
+        if (
+          saved?.id !== window ||
+          saved.raised ||
+          saved.label !== label ||
+          saved.owner !== owner ||
+          !equal(saved.win, win) ||
+          frontPid !== owner
+        )
+          return false;
+        const active = focus();
+        if (active?.owner !== owner) return false;
+        saved.raised = true;
+        if (equal(active.win, win)) return true;
+        const action = key("AXRaise");
+        check();
+        return perform(win, action) === 0;
+      }
       const active = focus();
       if (!active) return fail;
       const { win, owner, rect } = active;
       // Match a local activation to the actual frontmost window on this
       // display. Neither process IDs nor desktop geometry leave the adapter.
       if (expected) {
-        const b = expected.bounds;
-        const cx = rect.x + rect.width / 2,
-          cy = rect.y + rect.height / 2;
         if (
-          !b ||
           owner !== expected.pid ||
           frontPid !== owner ||
-          ![b.x, b.y, b.width, b.height].every(Number.isFinite) ||
-          !(cx >= b.x && cx < b.x + b.width && cy >= b.y && cy < b.y + b.height)
+          !onDisplay(rect, expected.bounds) ||
+          (expected.title &&
+            (!saved?.label ||
+              !saved.label.includes(normalize(expected.title)) ||
+              normalize(string(read(win, "AXTitle")[0], 512)) !== saved.label))
         )
           return fail;
       }
@@ -374,8 +457,9 @@ function createAdapter(lib) {
       if (!stillFocused()) return null;
       check();
       const id = current ? saved.id : randomUUID();
+      const label = current ? saved.label : undefined;
       dispose();
-      saved = { owner, id, win: retain(win), rect, items };
+      saved = { owner, id, win: retain(win), rect, items, label, raised: true };
       for (const item of items) retain(item.el);
       return {
         window: id,
@@ -389,6 +473,11 @@ function createAdapter(lib) {
     }
   }
   return {
+    findWindow: ({ signal, frontPid, pids, query, bounds }) =>
+      run(null, false, signal, frontPid, null, { pids, query, bounds }),
+    raiseWindow: ({ signal, frontPid, pids, query, bounds, window }) =>
+      !!window &&
+      run({}, false, signal, frontPid, null, { pids, query, bounds, window }),
     snapshot: ({ signal, frontPid, expected } = {}) =>
       run(null, false, signal, frontPid, expected),
     focused: ({ window, signal, frontPid, expected }) =>
