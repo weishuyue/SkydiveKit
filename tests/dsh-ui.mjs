@@ -103,6 +103,7 @@ export async function exercisePanel(url, live, fixture) {
       await launch.waitFor();
       assert.equal(await pane.getByRole('button').count(), 1);
       assert.equal(await pane.locator('input,select,textarea').count(), 0);
+      if (process.argv.includes('--keychain')) await pane.getByText(/直连 DeepSeek 官方 API/).waitFor();
       if (process.env.SKYDIVEKIT_LAUNCH_PREVIEW) {
         await pane.locator('.sdk-wrap').screenshot({ path: process.env.SKYDIVEKIT_LAUNCH_PREVIEW });
       }
@@ -138,7 +139,7 @@ export async function exercisePanel(url, live, fixture) {
             await launch.waitFor({ timeout: dialogue ? 70000 : 15000 });
             if (dialogue) {
               assert.equal(await readFile(fixture.result, 'utf8'), 'blue interrupted green stopped');
-              console.log((live ? 'Live DeepSeek' : 'Offline replay') + ' confirmed first answer, interruption, updated screen, previous answer recall and spoken stop.');
+              console.log((process.argv.includes('--keychain') ? 'Keychain DeepSeek' : live ? 'Live DeepSeek' : 'Offline replay') + ' confirmed first answer, interruption, updated screen, previous answer recall and spoken stop.');
               assert.equal(await pane.getAttribute('data-phase'), 'idle');
               return;
             }

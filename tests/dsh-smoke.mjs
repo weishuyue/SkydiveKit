@@ -97,6 +97,10 @@ if ((journey && (ui || dense)) || (quick && !journey)) throw Error('Use --journe
 if (live && !process.env.DEEPSEEK_API_KEY) throw new Error('Set DEEPSEEK_API_KEY for --live.');
 const launchApp = process.argv.includes('--one-click-app');
 const oneClickDialogue = process.argv.includes('--one-click-dialogue');
+const keychain = process.argv.includes('--keychain');
+if (keychain && (!oneClickDialogue || live || process.platform !== 'darwin')) {
+  throw Error('Use --keychain with --one-click-dialogue on macOS, without --live.');
+}
 const spokenStop = process.argv.includes('--spoken-stop') || launchApp;
 if (oneClickDialogue && (spokenStop || !ui || !scenarios.includes('--desktop') || replay || displayCheck || calculator || visualPoint || changes)) {
   throw Error('Use --one-click-dialogue with --ui --desktop and optionally --live.');
@@ -152,6 +156,10 @@ let host, fixture;
 try {
   console.log('Testing DSH', dsh('--version').trim());
   dsh('web', '--dump-config');
+  if (keychain) {
+    await mkdir(join(home, 'local-plugins'), { recursive: true });
+    await writeFile(join(home, 'local-plugins', 'skydivekit-use-keychain'), '');
+  }
   const pkg = JSON.parse(await readFile(new URL('../plugins/dsh-skydivekit/package.json', import.meta.url)));
   const bundle = process.argv.includes('--packed')
     ? `./.local/${pkg.name}-${pkg.version}.tgz` : './plugins/dsh-skydivekit';
@@ -173,7 +181,7 @@ try {
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
     const entry = spokenStop || oneClickDialogue ? 'tests/dsh-spoken-stop.cjs' : displayCheck ? 'desktop/scripts/check-mac-displays.js'
       : calculator || changes || visualPoint ? 'desktop/scripts/check-mac-app.js' : 'tests/dsh-desktop-live.cjs';
-    const flags = oneClickDialogue ? ['--one-click-dialogue', ...(live ? ['--live'] : [])] : launchApp ? ['--one-click-app'] : titles ? ['--voice', '--titles', ...(interrupt ? ['--interrupt'] : live ? ['--display-questions'] : []), ...(live ? ['--live'] : [])] : displayCheck ? ['--voice', '--apps', ...(combined ? ['--combined'] : []), ...(documentTitle ? ['--document-title'] : []), ...(displayQuestions ? ['--display-questions', '--live'] : [])] : [...editor ? ['--editor'] : [], ...roundTrip ? ['--round-trip'] : [], ...byApp ? ['--by-app'] : [], ...across ? ['--across-screens'] : [], ...stopReturn ? ['--stop-return'] : [], ...transfer ? ['--transfer'] : [], ...divertInput ? ['--divert-input'] : [], ...cancelInput ? ['--cancel-input'] : [], ...beforeSpeech ? ['--before-speech'] : [], ...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
+    const flags = oneClickDialogue ? ['--one-click-dialogue', ...(live || keychain ? ['--live'] : [])] : launchApp ? ['--one-click-app'] : titles ? ['--voice', '--titles', ...(interrupt ? ['--interrupt'] : live ? ['--display-questions'] : []), ...(live ? ['--live'] : [])] : displayCheck ? ['--voice', '--apps', ...(combined ? ['--combined'] : []), ...(documentTitle ? ['--document-title'] : []), ...(displayQuestions ? ['--display-questions', '--live'] : [])] : [...editor ? ['--editor'] : [], ...roundTrip ? ['--round-trip'] : [], ...byApp ? ['--by-app'] : [], ...across ? ['--across-screens'] : [], ...stopReturn ? ['--stop-return'] : [], ...transfer ? ['--transfer'] : [], ...divertInput ? ['--divert-input'] : [], ...cancelInput ? ['--cancel-input'] : [], ...beforeSpeech ? ['--before-speech'] : [], ...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
     const prepare = 'process.argv.push(...' + JSON.stringify(flags) + ');' + (cross || visualPoint || displayCheck ? 'Object.assign(process.env,' + JSON.stringify({
       SKYDIVEKIT_TEST_PLAYWRIGHT: createRequire(import.meta.url).resolve('playwright'),
       CHROME_PATH: process.env.CHROME_PATH,
