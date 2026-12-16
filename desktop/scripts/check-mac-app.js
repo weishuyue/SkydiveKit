@@ -888,11 +888,7 @@ async function runCheck() {
       roundTrip,
       transfer,
     );
-    browser = await require("./voice-browser").browserFixture(
-      true,
-      false,
-      transfer,
-    );
+    browser = await require("./voice-browser").browserFixture(true);
     if (transfer) await browser.addFields(!divertInput);
     await paintBrowser();
     if (cancelInput) {

@@ -586,6 +586,42 @@ test("a different field, moved caret, secure field or loss of access cannot inhe
     assert.deepEqual(ax.performed, []);
   }
 });
+test("a browser can expose its focused field on the first application role query", (t) => {
+  const { ax, field, snapshot, request } = typingFixture(t);
+  let queries = 0;
+  delete ax.app.AXFocusedUIElement;
+  Object.defineProperty(ax.app, "AXRole", {
+    get() {
+      queries++;
+      ax.app.AXFocusedUIElement = field;
+      return "AXApplication";
+    },
+  });
+  ax.snapshot();
+  assert.equal(queries, 0);
+  request.window = snapshot().window;
+  assert.equal(ax.typingTarget(request), "range");
+  ax.app.AXFocusedUIElement = { ...field };
+  assert.equal(ax.typingTarget(request), false);
+  assert.equal(queries, 1);
+});
+test("only a missing field can be refined at the end of the first scan", (t) => {
+  const { ax, field, snapshot, request } = typingFixture(t);
+  let reads = 0;
+  Object.defineProperty(ax.app, "AXFocusedUIElement", {
+    get: () => (++reads === 1 ? undefined : field),
+  });
+  request.window = snapshot().window;
+  assert.equal(reads, 2);
+  assert.equal(ax.typingTarget(request), "range");
+  request.window = snapshot().window;
+  assert.equal(reads, 4);
+  ax.fieldError = -25204;
+  request.window = snapshot().window;
+  ax.fieldError = 0;
+  assert.equal(ax.typingTarget(request), false);
+  assert.equal(reads, 4);
+});
 test("a limited app is distinguished from a timeout and must keep the same verification scope", (t) => {
   const { ax, field, snapshot, request } = typingFixture(t);
   delete field.AXSelectedTextRange;

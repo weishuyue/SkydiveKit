@@ -125,7 +125,7 @@ async function browserFixture(
     const bounds = await area(page);
     return {
       async addFields(showFocus = true) {
-        assert.ok(accessible && tabs && active === page);
+        assert.ok(!accessible && tabs && active === page);
         await this.before();
         await page.evaluate((highlight) => {
           document.querySelector("section").innerHTML =

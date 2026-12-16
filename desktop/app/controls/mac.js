@@ -190,6 +190,7 @@ function createAdapter(lib) {
       check();
       if (!trusted()) return fail;
       const desktop = own(system());
+      let queryRole = reading && trackInput;
       function focus() {
         check();
         const out = [null];
@@ -212,6 +213,13 @@ function createAdapter(lib) {
         // process. Limit individual application/element calls instead.
         if (owner <= 0 || owner === process.pid || timeout(app, 0.04))
           return null;
+        // Chromium publishes web accessibility on demand after a client
+        // reads the application's role. Do this once before sampling focus,
+        // without changing preferences or reading a field's contents.
+        if (queryRole) {
+          queryRole = false;
+          copy(attribute, app, key("AXRole"));
+        }
         const [front, hidden, win] = read(
           app,
           "AXFrontmost",
@@ -572,7 +580,7 @@ function createAdapter(lib) {
         return !press || perform(el, action) === 0;
       }
 
-      const input = trackInput ? inputFocus() : null;
+      let input = trackInput ? inputFocus() : null;
       const queue = [],
         items = [];
       function enqueue(el) {
@@ -598,6 +606,10 @@ function createAdapter(lib) {
           control: { id: previous?.control.id ?? randomUUID(), ...data },
         });
       }
+      // A renderer may finish publishing focus during the control scan.
+      // Only refine a missing field, never replace an initial identity or
+      // retry a timeout, hidden field or protected input.
+      if (input?.windowOnly) input = inputFocus();
       if (!stillFocused()) return null;
       check();
       const id = current ? saved.id : randomUUID();
