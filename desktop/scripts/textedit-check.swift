@@ -32,7 +32,15 @@ guard let editor = child(owner, kAXFocusedUIElementAttribute as CFString),
       let parent = child(editor, kAXWindowAttribute as CFString), CFEqual(parent, window),
       attribute(editor, kAXValueAttribute as CFString) as? String == expected else { exit(4) }
 if phase == "selected" && attribute(editor, kAXSelectedTextAttribute as CFString) as? String != expected { exit(5) }
-if phase == "window" {
+if phase == "place" {
+    guard requiredPID != 0, CommandLine.arguments.count == 7,
+          let x = Double(CommandLine.arguments[5]), let y = Double(CommandLine.arguments[6]),
+          x.isFinite, y.isFinite else { exit(10) }
+    var point = CGPoint(x: x, y: y)
+    guard let value = AXValueCreate(.cgPoint, &point),
+          AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success else { exit(11) }
+}
+if phase == "window" || phase == "line" {
     // Bind the screen capture to the single visible window of the verified
     // TextEdit process. Do not return any other window IDs or titles.
     guard requiredPID != 0,
@@ -46,6 +54,21 @@ if phase == "window" {
           let id = visible[0][kCGWindowNumber as String] as? UInt32,
           let windows = attribute(owner, kAXWindowsAttribute as CFString) as? [AXUIElement],
           windows.count == 1, CFEqual(window,windows[0]) else { exit(8) }
+    if phase == "line" {
+        var range = CFRange(location: 0, length: expected.utf16.count)
+        var value: CFTypeRef?
+        var line = CGRect.zero
+        guard let windowBounds = visible[0][kCGWindowBounds as String] as? [String:Any],
+              let frame = CGRect(dictionaryRepresentation: windowBounds as CFDictionary),
+              let param = AXValueCreate(.cfRange, &range),
+              AXUIElementCopyParameterizedAttributeValue(editor, kAXBoundsForRangeParameterizedAttribute as CFString, param, &value) == .success,
+              let result = value, CFGetTypeID(result) == AXValueGetTypeID(),
+              AXValueGetValue(result as! AXValue, .cgRect, &line),
+              frame.contains(line), line.width > 20, line.height > 10 else { exit(9) }
+        let boxes = [frame, line].map { [$0.minX, $0.minY, $0.width, $0.height] }
+        print(String(data: try JSONEncoder().encode(boxes), encoding: .utf8)!)
+        exit(0)
+    }
     print(id)
     exit(0)
 }

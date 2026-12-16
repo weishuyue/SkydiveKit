@@ -23,12 +23,17 @@ async function openEditor(before, rich = false) {
     check = join(folder, "test");
   let pid = 0,
     opened = false;
-  async function verify(text, phase = "check") {
+  async function verify(text, phase = "check", ...args) {
     let code;
     for (let attempt = 0; attempt < (pid ? 8 : 25); attempt++) {
-      const result = spawnSync(check, [doc, text, phase, String(pid)], env);
+      const result = spawnSync(
+        check,
+        [doc, text, phase, String(pid), ...args.map(String)],
+        env,
+      );
       code = result.status;
       if (code === 0) {
+        if (phase === "line") return JSON.parse(result.stdout.toString());
         const owner = Number(result.stdout.toString().trim());
         assert.ok(Number.isInteger(owner) && owner > 0);
         if (phase === "window") return owner;
