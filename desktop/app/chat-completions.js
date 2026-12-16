@@ -29,6 +29,7 @@ class ChatCompletions {
         const before = !this.reviewOnly && this.recent?.take();
         const interrupted = !!this.turn;
         this.interrupt();
+        this.onSpeech?.();
         this.status("Listening…");
         if (interrupted) this.showPending?.();
         if (this.voiceFrames && !this.reviewOnly) {
@@ -64,6 +65,7 @@ class ChatCompletions {
     preview?.stop();
     this.speechPreview = null;
     this.recent?.clear();
+    let phase = "action";
     let compare = false,
       before;
     try {
@@ -71,7 +73,9 @@ class ChatCompletions {
       if (spoken) {
         this.arm();
         this.status("Transcribing locally…");
+        phase = "asr";
         text = await this.speech.transcript(audio, turn.signal, pending);
+        phase = "action";
         if (turn.signal.aborted) return;
         if (this.stopPhrase?.(text) && this.endVoice) return this.endVoice();
         if (!text || this.reviewOnly) return this.done("Listening…");
@@ -193,8 +197,10 @@ class ChatCompletions {
       for (let i = 0; i < 20; i++) {
         this.arm();
         this.status("Looking…");
+        phase = "screen";
         const url = before ? before.at(-1) : await this.frame();
         if (turn.signal.aborted) return;
+        phase = "action";
         const sequence = before ?? (compare && preview.comparison(url));
         if (compare && (!sequence || sequence.length < 2))
           return this.done(this.comparisonStatus(!!sequence));
@@ -233,6 +239,7 @@ class ChatCompletions {
           turn.signal,
           AbortSignal.timeout(90000),
         ]);
+        phase = "request";
         const res = await this.request(endpoint, {
           method: "POST",
           redirect: "error",
@@ -270,6 +277,7 @@ class ChatCompletions {
             }[res.status] ||
               label + " returned " + res.status + ". Check model availability.",
           );
+        phase = "response";
         const message = await readMessage(
           res,
           requestSignal,
@@ -302,6 +310,7 @@ class ChatCompletions {
           throw Error("Unsupported tool request.");
         // A text prefix can still be followed by a tool. Clear the bar
         // before checking the actual destination or comparing pixels.
+        phase = "action";
         if (this.prepareAction) {
           await this.prepareAction();
           turn.signal.throwIfAborted();
@@ -309,6 +318,7 @@ class ChatCompletions {
         if (destination && !(await destination.check()))
           return this.done(destination.stopped);
         destination = undefined;
+        phase = "response";
         const call = message.tool_calls[0];
         if (typeof call.id !== "string" || seen.has(call.id))
           throw Error("Paused · Duplicate tool request.");
@@ -328,9 +338,11 @@ class ChatCompletions {
           )
             throw Error("Unsupported pointing action.");
           const { x, y } = steps[0];
-          await this.act(
-            validate([{ action: "label", x, y, text: pointing.text }]),
-          );
+          const marks = validate([
+            { action: "label", x, y, text: pointing.text },
+          ]);
+          phase = "action";
+          await this.act(marks);
           if (!turn.signal.aborted) this.done("Marked");
           return;
         }
@@ -349,6 +361,7 @@ class ChatCompletions {
           Array.isArray(steps) &&
           steps[0]?.action === "return_window"
         ) {
+          phase = "action";
           destination = await trip.restore(
             steps,
             i > 0 || !!routedTrip,
@@ -358,7 +371,9 @@ class ChatCompletions {
           result =
             "Returned to the verified original window. Inspect its current tab and contents.";
         } else {
-          result = await this.act(validate(steps, this.constructor.macWindows));
+          const checked = validate(steps, this.constructor.macWindows);
+          phase = "action";
+          result = await this.act(checked);
         }
         if (turn.signal.aborted) return;
         content.splice(1);
@@ -370,7 +385,14 @@ class ChatCompletions {
       }
       throw Error("Paused after 20 steps.");
     } catch (e) {
-      if (!turn.signal.aborted) this.fail(e.message);
+      if (turn.signal.aborted) return;
+      const notice = this.recoverTurn?.(phase, e);
+      if (!notice) return this.fail(e.message, phase);
+      // Cancel outstanding work and discard this turn. A fresh utterance
+      // is required even if the failed turn had already performed a step.
+      this.interrupt();
+      this.shortcuts.reset();
+      this.done(notice);
     } finally {
       if (this.turn === turn) this.turn = null;
     }
@@ -393,10 +415,10 @@ class ChatCompletions {
     this.speech.reset();
     this.history = [];
   }
-  fail(message) {
+  fail(message, phase) {
     if (this.closed) return;
     this.close();
-    this.error(message);
+    this.error(message, phase);
   }
 }
 module.exports = ChatCompletions;

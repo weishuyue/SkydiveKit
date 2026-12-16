@@ -25,6 +25,7 @@ module.exports = function dialogue({ play, stop, run, live }) {
   const long = say('请用两千字详细介绍大海。');
   const follow = say('请按顺序告诉我第一次和现在的圆形分别是什么颜色。');
   let stage = 'first question', calls = 0, old, answer, interrupted = false, spoken = false;
+  let injectFault = !live;
   const checked = new Set();
   provider.DeepSeek = class extends provider.DeepSeek {
     constructor(key, callbacks, post) {
@@ -50,7 +51,10 @@ module.exports = function dialogue({ play, stop, run, live }) {
         },
         done(text) {
           callbacks.done(text);
-          if (stage === 'first answer' && /蓝|藍/.test(text)) {
+          if (stage === 'recovering' && text.includes('未能使用 DeepSeek')) {
+            stage = 'first question';
+            setTimeout(() => play(first, '#003cff'), 1800);
+          } else if (stage === 'first answer' && /蓝|藍/.test(text)) {
             answer = text;
             stage = 'long question';
             play(long, '#003cff');
@@ -79,6 +83,11 @@ module.exports = function dialogue({ play, stop, run, live }) {
         if (calls === 0) {
           assert.equal(stage, 'first question');
           assert.ok(pixel[3] && pixel[2] > 180 && pixel[1] < 100);
+          if (injectFault) {
+            injectFault = false;
+            stage = 'recovering';
+            return new Response('malformed');
+          }
           stage = 'first answer';
         } else if (calls === 1) {
           assert.equal(stage, 'long question');

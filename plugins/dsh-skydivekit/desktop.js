@@ -69,7 +69,7 @@ export function createDesktop(start = launch, ctx, direct = useKeychain()) {
       if (active.stopping) return error('正在停止，请稍后再试。');
       if (active.managed !== managed || active.listen !== listen) return error('请先退出浮动栏再切换连接。');
       if (active.ready && !listen) active.pipe.write('show\n');
-      if (active.permission || active.status === '正在聆听') return ok(active.status);
+      if (active.permission || active.listening) return ok(active.status);
       return active.opened.promise;
     }
     lastFailure = null;
@@ -130,6 +130,19 @@ export function createDesktop(start = launch, ctx, direct = useKeychain()) {
           run.opened.resolve(ok(run.status));
           return;
         }
+        if (run.listening && line === 'resumed') {
+          run.status = '正在聆听';
+          return;
+        }
+        if (run.listening && /^paused (action|network|response)$/.test(line)) {
+          const detail = {
+            action: '操作已暂停，请先确认屏幕上的结果。',
+            network: 'DeepSeek 连接中断，请检查网络。',
+            response: '未能使用 DeepSeek 的回复，请换种说法。',
+          }[line.slice(7)];
+          run.status = '正在聆听。上一条指令未完成。' + detail;
+          return;
+        }
         if (line === 'stopped') {
           run.opened.resolve(error('已停止。'));
           return void stop();
@@ -140,8 +153,12 @@ export function createDesktop(start = launch, ctx, direct = useKeychain()) {
         if (line === 'failed official') return abort('无法完成 DeepSeek 官方 API 请求，请检查网络后重试。');
         if (line === 'failed provider') return abort('DeepSeek 请求失败，语音已停止。请检查 DSH 的模型连接和网络后重试。');
         if (line === 'failed display') return abort('显示器已变更，语音已停止。请确认显示器连接后重新启动。');
-        if (line === 'failed session') return abort('桌面语音运行中断，请检查本机语音服务和屏幕共享后重试。');
-        if (line === 'failed asr') return abort('本机语音识别未启动，请检查 X-ASR 或 Whisper 是否安装。');
+        if (line === 'failed input') return abort('无法读取或控制鼠标，请检查辅助功能权限后重新启动。');
+        if (line === 'failed action') return abort('桌面操作中断，语音已停止。请确认当前窗口和操作结果后重新启动。');
+        if (line === 'failed session') return abort('桌面语音会话意外中断，请重新启动。');
+        if (line === 'failed asr') return abort(run.listening
+          ? '本机语音识别中断，语音已停止。请重新启动语音。'
+          : '本机语音识别未启动，请检查 X-ASR 或 Whisper 是否安装。');
         if (line === 'failed mic') return abort(run.listening
           ? '麦克风连接中断，语音已停止。请检查输入设备后重新启动。'
           : '麦克风未启动，请检查系统输入设备和权限。');

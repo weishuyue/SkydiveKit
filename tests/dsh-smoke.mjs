@@ -203,7 +203,7 @@ try {
       const address = line.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/)?.[0];
       if (!address) continue;
       const { exercisePanel } = await import('./dsh-ui.mjs');
-      await exercisePanel(address, live || replay || displayCheck, fixture);
+      await exercisePanel(address, live || keychain || replay || displayCheck, fixture);
       report = { results: [] };
       break;
     }

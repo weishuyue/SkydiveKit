@@ -592,7 +592,7 @@ function arm() {
       try {
         current = await cursor();
       } catch (e) {
-        if (id === monitor) stop(e.message);
+        if (id === monitor) stop(e.message, "input");
         return;
       } finally {
         reading = false;
@@ -917,7 +917,7 @@ function connect() {
     vercel: Vercel,
     custom: CustomGateway,
   }[mode];
-  let settled;
+  let settled, paused;
   function prepare() {
     if (visibility.park()) {
       tray.setToolTip(voice ? listeningTip() : tr("Opensky · Working"));
@@ -943,6 +943,21 @@ function connect() {
       ...(mode === "deepseek"
         ? {
             reviewing,
+            recoverTurn(phase, error) {
+              if (!dsh.oneClick || !voice) return;
+              const notice = require("./voice-failure").turnNotice(
+                phase,
+                error,
+              );
+              if (!notice) return;
+              paused = true;
+              dsh.voiceState("paused " + notice.code);
+              return notice.text;
+            },
+            onSpeech() {
+              if (paused) dsh.voiceState("resumed");
+              paused = false;
+            },
             showPending: () => visibility?.restore(),
             prepareAction: () => {
               prepare();
@@ -973,7 +988,7 @@ function connect() {
         act(steps, !!localOnly && !steps.some((s) => needsReview(s))),
       done: finish,
       preview: () => visibility?.restore(),
-      error: (message) => {
+      error: (message, phase) => {
         const connection =
           hosted() &&
           /^DSH (DeepSeek request failed|connection unavailable)/.test(message);
@@ -986,7 +1001,11 @@ function connect() {
           : connection
             ? "provider"
             : undefined;
-        stop(message, reason);
+        const failure =
+          dsh.oneClick && voice
+            ? require("./voice-failure").fatalReason(phase, message)
+            : undefined;
+        stop(message, reason || failure);
         if (
           mode === "chatgpt" &&
           /Sign in with ChatGPT|available ChatGPT vision model|Codex CLI/.test(
@@ -1278,7 +1297,7 @@ ipcMain.on("command", async (_, input) => {
       });
     }
   } catch (e) {
-    if (token === epoch) stop(e.message);
+    if (token === epoch) stop(e.message, "action");
   }
 });
 function windowFor(file, options) {

@@ -142,6 +142,13 @@ export async function exercisePanel(url, live, fixture) {
           assert.equal(await pane.getByRole('button').count(), 1);
           console.log('DSH one-click listening confirmed', attempt + 1);
           if (spokenStop) {
+            if (dialogue && !live) {
+              await pane.getByRole('status').filter({ hasText: '上一条指令未完成' }).waitFor({ timeout: 20000 });
+              assert.equal(await pane.getAttribute('data-phase'), 'live');
+              await pane.getByRole('button', { name: '停止', exact: true }).waitFor();
+              await pane.getByText('正在聆听', { exact: true }).waitFor();
+              console.log('A malformed reply kept the same microphone session open for the next question.');
+            }
             await launch.waitFor({ timeout: dialogue ? 70000 : 15000 });
             if (dialogue) {
               assert.equal(await readFile(fixture.result, 'utf8'), 'blue interrupted green stopped');

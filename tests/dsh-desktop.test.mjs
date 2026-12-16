@@ -287,7 +287,8 @@ test('cancel while permission pending ignores all late readiness signals', async
 test('a failed live session leaves a useful sidebar error after the child exits', async () => {
   for (const [reason, expected] of [
     ['provider', /DeepSeek 请求失败/], ['mic', /麦克风连接中断/], ['screen', /屏幕共享已中断/],
-    ['session', /桌面语音运行中断/], ['display', /显示器已变更/], ['exit', /意外退出/],
+    ['asr', /本机语音识别中断/], ['input', /辅助功能/], ['action', /桌面操作中断/],
+    ['session', /桌面语音会话意外中断/], ['display', /显示器已变更/], ['exit', /意外退出/],
     ['disconnect', /连接已断开/],
   ]) {
     const { desktop, pipe, child } = fixture();
@@ -333,5 +334,30 @@ test('Keychain mode surfaces missing credentials and HTTP failures without switc
     assert.equal(result.kind, 'error');
     assert.match(result.text, label);
     await desktop.dispose();
+  }
+});
+
+test('recoverable turn warnings preserve a single active voice session', async () => {
+  for (const direct of [true, false]) {
+    const { desktop, pipe, commands, count } = fixture(direct);
+    const start = desktop.execute('一键启动');
+    pipe.push('ready 111 1 ' + (direct ? 'keychain' : 'dsh') + ' listen\nlistening\n');
+    const initial = await start;
+    for (const [code, detail] of [['network', /网络/], ['action', /操作已暂停/], ['response', /回复/]]) {
+      pipe.push('paused ' + code + '\n');
+      await new Promise(resolve => setImmediate(resolve));
+      const status = await desktop.execute('状态');
+      assert.equal(status.kind, 'success');
+      assert.match(status.text, /^正在聆听。上一条指令未完成/);
+      assert.match(status.text, detail);
+      assert.deepEqual(await desktop.execute('一键启动'), status);
+      pipe.push('resumed\n');
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(await desktop.execute('状态'), initial);
+    }
+    assert.equal(count(), 1);
+    assert.deepEqual(commands, []);
+    await desktop.dispose();
+    assert.deepEqual(commands, ['quit\n']);
   }
 });
