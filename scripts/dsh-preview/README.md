@@ -2,6 +2,16 @@
 
 适用于 Apple 芯片 Mac。已测试 DeepSeek Harness 0.2.2-rc.5。使用官方 DeepSeek API 需要有可用余额的密钥，不会更改 DSH 默认聊天模型。
 
+## 从源码构建
+
+已有完整 ZIP 的用户可直接跳到[安装](#安装)。从源码构建需要 Git、Node.js 22.13 或更高版本和 npm。运行以下命令后，脚本会在最后一行输出 ZIP 路径。
+
+```sh
+git clone https://github.com/weishuyue/SkydiveKit.git
+cd SkydiveKit
+bash scripts/dsh-preview/build.sh
+```
+
 ## 安装
 
 1. 把 DeepSeek Harness 安装到“应用程序”，至少打开一次。保存工作并按 ⌘Q 完全退出。

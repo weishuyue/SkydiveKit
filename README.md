@@ -2,10 +2,10 @@
 <h1 align="center">SkydiveKit</h1>
 <p align="center"><strong>Give DeepSeek a goal by voice. Watch it work on your Mac, interrupt it or take over.</strong></p>
 <p align="center">
-  <a href="#install-on-mac"><strong>Install the Mac voice plugin</strong></a> ·
+  <a href="#try-a-voice-command">Voice demo</a> ·
   <a href="#how-it-works">How it works</a> ·
-  <a href="#windows-preview">Windows preview</a> ·
-  <a href="https://weishuyue.github.io/SkydiveKit/?demo=review">Try the simulator</a> ·
+  <a href="#what-you-can-do-today">What you can do today</a> ·
+  <a href="#whats-next">What’s next</a> ·
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
@@ -25,133 +25,76 @@ Open a test document in TextEdit, then switch back to your browser. In the **DSH
 
 ## How it works
 
-SkydiveKit leaves the model weights unchanged. The table follows the Mac plugin’s **direct connection to DeepSeek Flash** from spoken instructions to local input. The plugin combines local sampling with streamed replies. It sends selected frames and text without a continuous audiovisual stream or access to Skydive’s internal protocol.
+[OpenAI Skydive](https://openai.com/index/meet-skydive/) runs on [GPT-6.1 Terra](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive). OpenAI optimized its inference system so the model can receive desktop video and speech continuously, even during an action. Terra’s public API accepts text and images. It has no documented equivalent to that live audiovisual input.
 
-| Capability | DeepSeek API | What SkydiveKit does on the Mac |
-| --- | --- | --- |
-| 🎙️ Voice input | Receives transcribed text | [X-ASR or Whisper](desktop/app/vercel.js) transcribes speech locally. Built-in shortcuts can run without a model request. |
-| 👁️ Screen understanding | Reads a screenshot and the instruction, then answers or proposes an action | The [runtime](desktop/app/main.js) captures the selected display on demand and checks the screen again after input. |
-| 🎞️ Changes over time | Compares 2–4 ordered images in one request | The [sampler](desktop/app/voice-frames.js) checks for changes about every 240 ms during speech. A question about changes triggers a read-only comparison. |
-| 🖱️ Mouse and keyboard | Returns structured tool calls with coordinates or keys | The [action guard](desktop/app/controls/guard.js) checks targets and focus. Local code handles approval and dispatches input. |
-| 🪟 Cross-window tasks | Plans the next step from the new view | The [window controller](desktop/app/mac-display-plan.js) parses explicit app, window or display names and verifies focus before continuing. |
-| 🎯 Persistent goals | Plans from new observations or reports evidence of completion | The [goal tracker](desktop/app/voice-goal.js) keeps the original goal and checks reported values against numeric targets. A progress report alone does not finish the task. |
-| 🛡️ Approval | Proposes actions without granting permission | The [DSH home page](plugins/dsh-skydivekit/client.js) offers per-action approval or no prompts. Window and target checks remain local in both modes. |
-| ⏸ Interruption | Streams responses over a cancellable request | The [voice loop](desktop/app/chat-completions.js) cancels the old request when you speak over it. Manual pause disables the microphone and screen tracks. Completed actions cannot be undone. |
+**How does SkydiveKit work without a live stream?** The Mac listens locally, transcribes speech and captures the screen on demand. DeepSeek streams back an answer or a tool call. After an action, the Mac takes a fresh screenshot so the model can see the result. If you interrupt, the Mac cancels the pending request and replans from your new instruction.
 
-**What did we verify?** In the [synthetic counter test](desktop/scripts/check-voice-goal.js), four calls to the official DeepSeek API observed **64 → 128 → 256 → 512** and stopped at the target. The fixture simulated key presses. This test does not measure success in a real 2048 game. The model can misread values, and brief changes can fall between samples.
+### Public API capabilities
 
-## Install on Mac
+| Capability | [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) | [GPT-Live-1.1](https://developers.openai.com/api/docs/models/gpt-live-1.1) | [GPT-Realtime-2.1](https://developers.openai.com/api/docs/models/gpt-realtime-2.1) | [Gemini Live](https://ai.google.dev/gemini-api/docs/live) | [DeepSeek V4.1 Flash](https://api-docs.deepseek.com/) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Text input | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Image input | ✅ | ❌ | ✅ | ✅ | ✅ |
+| Speech input | ❌ | ✅ | ✅ | ✅ | ❌ |
+| Speech output | ❌ | ✅ | ✅ | ✅ | ❌ |
+| Continuous visual input | ❌ | ❌ | ❌ | JPEG, up to 1 fps | ❌ |
+| Two-way live voice session | ❌ | ✅ | ✅ | ✅ | ❌ |
+| Reply mode | Streamed text | Live voice | Realtime voice | Live voice | Streamed text |
+| Tool calling | ✅ | ✅ | ✅ | ✅ | ✅ |
 
-The screenshots show **0.48.0 built from source**. The [older 0.47.0 installer](https://github.com/weishuyue/SkydiveKit/releases/tag/dsh-v0.47.0) uses the previous right sidebar. For a new installation, build from the repository. If your 0.48.0 installation already shows this interface, you can skip these steps.
+✅ means the linked API documents the capability. ❌ means it does not list it. The DeepSeek column covers only `deepseek-flash` via [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/). With `stream=true`, the client receives incremental output over server-sent events (SSE). Each new screen observation still needs a new request.
 
-1. Use an Apple silicon Mac with Git, Node.js 22.13 or later, npm and Python 3.11 or 3.12. Install DeepSeek Harness in Applications, open it once, save your work and quit with **⌘Q**.
-2. Clone the repository and build the local installer.
+### What SkydiveKit adds
 
-```sh
-git clone https://github.com/weishuyue/SkydiveKit.git
-cd SkydiveKit
-bash scripts/dsh-preview/build.sh
+| Capability | What DeepSeek provides | What the Mac plugin does | Status |
+| --- | --- | --- | :---: |
+| 🎙️ Voice commands | Understands text | [X-ASR or Whisper](desktop/app/vercel.js) transcribes speech locally. Built-in shortcuts can run without a model request. | ✅ |
+| 👁️ Screen reading | Understands images | The [desktop runtime](desktop/app/main.js) captures the selected display on demand and sends it with the instruction. | ✅ |
+| 🎞️ Tracking changes | Compares images | The [local sampler](desktop/app/voice-frames.js) checks for changes about every 240 ms during speech. Questions about changes trigger a read-only comparison of up to four distinct frames in order. Brief changes can fall between samples. | 🟡 |
+| ⚡ Listening during a task | [Streams text and tool calls](desktop/app/chat-stream.js) | The [voice loop](desktop/app/chat-completions.js) keeps listening while a reply is pending and cancels the request if you interrupt. Input reaches the model in separate turns. | 🟡 |
+| 🖱️ Mouse and keyboard | Proposes clicks, scrolling, keystrokes and text input | The [local controller](desktop/app/controls/guard.js) checks the target and focus, then applies your approval preference before acting. | ✅ |
+| 🪟 Cross-window tasks | Plans from a fresh screenshot | The [window controller](desktop/app/mac-display-plan.js) resolves app, window or display names and checks focus after switching. | ✅ |
+| 🎯 Persistent goals | Reports progress and evidence of completion | The [goal tracker](desktop/app/voice-goal.js) retains the original instruction, checks reported values against the target and pauses if progress stalls or the task is blocked. | 🟡 |
+| 🔊 Spoken replies | Returns text | The dock displays replies as text. Interruptible speech playback is still planned. | ⬜ |
+
+✅ Available　🟡 Limited　⬜ Planned
+
+```mermaid
+flowchart TD
+    A[Local speech recognition] --> C[Original goal and current screenshot]
+    B[Selected display] --> C
+    C --> D[DeepSeek Flash]
+    D -->|Tool call| E[Check target and permission locally]
+    E -->|Allowed| F[Act on the Mac]
+    F -->|Fresh screenshot| C
+    D -->|Answer or progress| G[Show result in the dock]
+    G -->|Goal pending and progress possible| C
+    G -->|Done or blocked| H[Finish or pause]
 ```
 
-3. Extract the ZIP printed by the script. Review and run `Install.command`. Follow the prompts to save your official API key in macOS Keychain. Reopen DSH, choose **SkydiveKit → 启动** and grant Microphone, Screen Recording and Accessibility access when prompted.
-4. Start with **每次确认** (ask before each action). Try “打开计算器” (open Calculator). **无需确认** (no prompts) also allows sending, deleting and paying without another prompt. Ambiguous targets, stalled progress and user takeover can still pause the task.
+SkydiveKit is an independent community project unaffiliated with OpenAI. It uses unchanged DeepSeek model weights and has no access to Skydive’s private interfaces. We have no head-to-head speed or success-rate measurements against Skydive.
 
-**Data and cost** · Complex requests send transcripts, context and images of the selected display to DeepSeek. Multi-step tasks can incur multiple API charges. Hide sensitive windows first. If you use DSH’s model connection instead of direct mode, DSH also stores submitted images in its local attachment library.
+## What you can do today
 
-[Installer and removal](scripts/dsh-preview/README.md) · [DSH plugin](plugins/dsh-skydivekit/README.md) · [Desktop runtime and tests](desktop/README.md) · [Targeting results](docs/deepseek-grounding.md#english)
+| Say this in Mandarin on your Mac | What happens |
+| --- | --- |
+| “向下滚动。” (Scroll down.) | A local shortcut scrolls the current page. |
+| “我说话时，屏幕有什么变化？” (What changed on screen while I was speaking?) | The model compares distinct frames captured while you spoke and describes the changes in text. |
+| “切换到应用文本编辑，然后全选当前文档内容。” (Switch to TextEdit and select everything in the document.) | The plugin switches apps and checks focus before selecting the text. |
+| “玩 2048，直到合成 512 方块。” (Play 2048 until you make a 512 tile.) | The dock keeps 512 as the goal. If the model reports a highest tile of 128, the plugin records progress and keeps trying. |
 
-## Windows preview
+The [synthetic counter test](desktop/scripts/check-voice-goal.js) verified the stopping condition with simulated keystrokes and four calls to the official DeepSeek API, progressing through **64 → 128 → 256 → 512**. Playing a real game still depends on reading the board and choosing moves correctly. Misread values, stalled progress or the turn limit can pause a task early.
 
-**[Download for Windows x64](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.1/SkydiveKit-0.3.1-windows-x64.zip)** · [Windows quick start](docs/quickstart.md)
+> **Control and privacy**　Choose **每次确认** (ask before each action) or **无需确认** (no prompts) on the home page. With prompts off, sending, deleting and paying can also run immediately. **Esc** ends the session. Completed actions cannot be undone. Complex tasks send transcripts, context and screenshots of the selected display to DeepSeek. Each request may incur charges. If you use DSH’s model connection, DSH also keeps submitted screenshots in its local attachment library. Hide sensitive windows first.
 
-- **Type in silence.** In **Task lab**, enter `Look up RK-374` and press Enter to preview. Select **Try offline · No key** for a simulated readback of `LAB317`. No microphone, network or desktop actions are needed.
-- **Run on Windows.** Set up DeepSeek Flash in [Services](docs/desktop-031.md#services). Voice can stay off. Review the parcel and the two allowed windows, then approve one run. The model chooses one action per fresh image. The app compares the page's collection code with fresh text from Notepad. [Harness](plugins/dsh-plugin-skydivekit/README.md) requires the same local approval.
-- **Check the result or take over.** In one live trial, RK-374 took 19.374 s and Notepad contained `J7YH9D`. In a separate Harness trial a mouse movement during the first request stopped the task before any action. The document stayed empty. [Trials and limits](docs/desktop-031.md)
+## What’s next
 
-[![Previewing RK-374 in Task lab with consent unchecked and offline practice available](docs/results/desktop-031-en.png)](docs/desktop-031.md)
+- **Improve targeting.** Focus on small buttons, repeated labels and layouts after a window switch. Record both where a click landed and whether the expected change followed.
+- **Reduce early stops.** Distinguish loading delays from ineffective actions and completed goals. Use real multi-step tasks to check when to continue, wait or pause.
+- **Reduce voice latency.** Measure transcription, time to first model response and time until the action takes effect. Remove unnecessary captures and requests.
+- **Add interruptible spoken replies.** Read short progress updates aloud and stop playback when you speak again.
 
-_Offline reproduction of the 0.3.1 client. Display, runtime and credential status are simulated._
-
-**Windows v0.3.1 preview** · [Checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.1/SHA256SUMS.txt) · [Setup and stop drill](docs/quickstart.md)
-
-This unsigned preview needs WebView2, Chrome, Notepad and at least 1560 × 870 usable physical pixels. The online lookup uses a new incognito test window and a blank test document. Approval allows real input and up to 8 potentially billable requests with test-window crops. **Move the mouse or press Esc to take over.**
-
-[Windows results and app preview](docs/desktop-031.md) · [Data](docs/results/desktop-031.json) · [Build](docs/release-031.md) · [Voice provenance](docs/voice-provenance.md) · [Earlier takeover demo](docs/desktop-021.md) · [Roadmap (中文)](docs/roadmap.md) · [Maintenance](docs/maintenance.md) · [Contribute](CONTRIBUTING.md)
-
-## Break an approval in 20 seconds
-
-1. [Run the example](https://weishuyue.github.io/SkydiveKit/?demo=review). The agent drafts a reply to **Maya** and waits.
-2. Select **Switch recipient to test**. Now you're looking at **Noah**.
-3. Select **Approve send**. The old approval fails. No message leaves the simulated inbox.
-4. Choose **Review original again** to inspect the draft. **Replay** shows the run without repeating its side effects. **Export JSON** gives you the trace and inbox snapshots.
-
-Try `Search invoice`, `Reply to Maya: Looks great!` or `归档简报`. Interrupt a running command with Esc or another instruction. For offline use, [download the source ZIP](https://github.com/weishuyue/SkydiveKit/archive/refs/heads/main.zip), extract it and open [playground/index.html](playground/index.html). No account, API key or build step.
-
-The playground is a deterministic simulation with fictional mail and a small bilingual command grammar. Optional voice input uses the browser's speech recognizer, which may send audio to its provider. Review the transcript before running it. An exported trace includes anything you typed.
-
-## Release history
-
-<details>
-<summary>Earlier releases, single-step controls and model configuration</summary>
-
-[Notepad test records](docs/notepad.md)
-
-### Earlier v0.2.0 command-line lab
-
-> Find the collection code for parcel HX-739 and write only that code in Notepad.
-
-In two live trials, DeepSeek Flash chose five actions from a single English or Chinese instruction. It navigated a shuffled offline page in a private browser, switched to a new Notepad document and entered the code. A final model call checked completion. The two task loops took **5.27 s** and **5.10 s**, excluding setup. [See all attempts, including stops](docs/mission.md) · [Trial JSON](docs/results/mission.json).
-
-The lab is an opt-in command-line experiment for Windows x64 with Python, Node.js, Chrome and a rightmost 1920 × 1080 display. [Get the lab package](https://github.com/weishuyue/SkydiveKit/releases/tag/v0.2.0-lab.1) and follow the [setup guide](docs/mission.md#run-the-lab). Only synthetic parcel lookups and verified writes in the test editor are authorized. Physical input stops the run.
-
-### Single-step control in v0.1
-
-The following instructions cover the older v0.1 single-step release. For the packaged task runner use the [v0.3.0 guide](docs/quickstart.md).
-
-[**Earlier Windows x64 v0.1**](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-windows-x64.zip) · [SHA-256 checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SHA256SUMS.txt) · [Offline playground](https://github.com/weishuyue/SkydiveKit/releases/download/v0.1.0-preview.1/SkydiveKit-playground.zip)
-
-We also ran the released app against Windows Calculator and a [disposable web page](docs/lab/calculator.html). The app read back 49 for 7² and 27 for 44 − 17. One earlier click succeeded but its new screenshot failed. [Review all attempts](docs/validation.md) before trying it yourself.
-
-**The Windows app can send real input.** Start in an empty, disposable Notepad window. Never use a terminal, a password field, a payment page or an elevated app. Check every proposed action. A single click or Enter can submit a form.
-
-Extract the ZIP and launch `SkydiveKit.exe`. This unsigned preview requires WebView2. Start in Local commands mode without a key. For DeepSeek, run `.\start-deepseek.ps1 .\SkydiveKit.exe` in PowerShell from the extracted folder. The launcher asks for a masked key, supplied to the app process and potentially inherited by its children. Select DeepSeek Flash and inspect the image before sharing it.
-
-To build from source, install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) including Rust stable MSVC, Microsoft C++ Build Tools and WebView2. The frontend ships as static files.
-
-```powershell
-git clone https://github.com/weishuyue/SkydiveKit.git
-cd SkydiveKit/src-tauri
-cargo run --release
-```
-
-1. Leave **Local commands** selected. Choose **Capture in 3 seconds** and focus your blank Notepad. The app returns with a local preview of the visible client area.
-2. Check the window and choose **Preview action** with `type Hello from SkydiveKit!`. You can also select a point on the preview, enter `key tab` or use `scroll down`.
-3. Choose **Approve once**. Focus the same window within three seconds. Hold **Esc** during the countdown to cancel. The driver rechecks the window and its pixels before dispatch.
-4. Compare the original preview with the **after-action screenshot** of the same window. Check that the intended change actually happened. If the window closed or the new frame is unavailable, inspect the app directly before trying again. Every next action requires a fresh review.
-
-Try moving Notepad after capture, then approve the old proposal. The driver should reject the changed target before it types.
-
-| Controller | What it sees | Setup |
-| --- | --- | --- |
-| Local commands | Rust parses one explicit instruction. Pixels stay in the app. | None |
-| Find text | Windows OCR reads the preview locally. Enter a unique visible label to propose a click. | An installed Windows OCR language pack. Try `SKYDIVE` on [this synthetic fixture](src-tauri/tests/fixtures/ocr.png). |
-| Ollama | The selected frame and task go to `127.0.0.1:11434`. | [Install Ollama](https://ollama.com/) and run `ollama pull qwen3-vl:4b`. Select a locally installed vision model. |
-| DeepSeek Flash · experimental | With per-request consent, the selected frame and task go to [DeepSeek Vision](https://api-docs.deepseek.com/zh-cn/guides/vision/) via Chat Completions. | Select `deepseek-flash`. Supply `DEEPSEEK_API_KEY` through the app's process environment. API charges may apply. [Windows results](docs/validation.md) · [Synthetic targeting tests](docs/deepseek-grounding.md#english) |
-| OpenAI | The selected frame and task go to the [Responses API](https://developers.openai.com/api/docs/guides/images-vision) after you opt in for that request. | Set `OPENAI_API_KEY` in the launch environment. Choose an accessible vision model, for example [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra). API charges may apply. |
-
-**Sharing one frame and approving one action are separate decisions.** Inspect the screenshot before consenting to a cloud request. Then review the proposed target, text or key before allowing input. Use a local secret manager or launcher to inject the key into the process. Keep secrets out of command lines, files in the repository, prompts and screenshots.
-
-Rust checks the proposal's shape, bounds and allowed keys. A one-use approval expires 120 seconds after capture. SkydiveKit never retries a partial input. Read [limitations and privacy](docs/architecture.md#limits-and-privacy) before connecting a provider.
-
-</details>
-
-## What we are testing
-
-[OpenAI's launch post](https://openai.com/index/meet-skydive/) describes continuous desktop video, streaming voice, in-flight steering and real-time safeguards. Its [system card](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive) identifies GPT-6.1 Terra. The Mac plugin samples individual frames and runs speech recognition and input control locally. The Windows task lab accepts typed or spoken instructions and scopes approval to one test task. The browser simulator supports replay.
-
-We focus on a reproducible failure case. If the recipient, draft, window or target pixels change while an action waits, can the controller reject the old approval? All 36 checks passed in our [four-round browser simulation](docs/benchmark.md). See [the validation report](docs/validation.md) for the separate evidence on model proposals, Windows input and observed outcomes. We have no head-to-head speed or accuracy results.
-
-SkydiveKit is a community project unaffiliated with OpenAI. It contains no proprietary Skydive software, model weights or private streaming interface.
+[DSH plugin](plugins/dsh-skydivekit/README.md) · [Desktop runtime](desktop/README.md)
 
 ## Run the tests
 
