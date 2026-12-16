@@ -29,7 +29,7 @@ const {
   whisperLanguage,
 } = require("./languages");
 const { displayPlan } = require("./mac-display-plan");
-const { raiseByTitle } = require("./mac-window-title");
+const { raiseByTitle, raiseOriginal } = require("./mac-window-title");
 const { displayTarget, chooseDisplay } = require("./mac-displays");
 const { focusTarget, activateTarget } = require("./mac-activate");
 const { LocalCommands, folders, programs, validate } = require("./commands");
@@ -390,29 +390,52 @@ function watchEscape() {
       escapeTime = now;
     });
 }
+async function pinWindow() {
+  const { signal, observation } = guard;
+  await observation?.map;
+  signal.throwIfAborted();
+  if (!observation?.window || observation !== guard.observation || reviewing())
+    return false;
+  return guard.access.run("pinWindow", {
+    window: observation.window,
+    bounds: targetDisplay().bounds,
+  });
+}
+async function returnWindow() {
+  const { signal, observation } = guard;
+  await observation?.map;
+  signal.throwIfAborted();
+  if (!observation?.window || observation !== guard.observation || reviewing())
+    return;
+  await guard.verifyWindow(observation, signal);
+  signal.throwIfAborted();
+  return focusRunning(null, true, undefined, true);
+}
 let focusRequest;
-async function focusRunning(name, continuing = false, title) {
+async function focusRunning(name, continuing = false, title, original = false) {
   if (reviewing() || !mac || provider() !== "deepseek")
     throw Error("Cancelled");
   const controller = (focusRequest = new AbortController());
   try {
     const { id, bounds } = targetDisplay();
     const language = languageCode(config.language);
-    const { message, pid, window } = title
-      ? await raiseByTitle(
-          title,
-          bounds,
-          guard.access,
-          controller.signal,
-          language,
-        )
-      : await activateTarget(name, language, controller.signal);
+    const { message, pid, window } = original
+      ? await raiseOriginal(bounds, guard.access, controller.signal, language)
+      : title
+        ? await raiseByTitle(
+            title,
+            bounds,
+            guard.access,
+            controller.signal,
+            language,
+          )
+        : await activateTarget(name, language, controller.signal);
     if (!continuing) return message;
     if (!pid) return { message };
     const expected = { pid, bounds, title };
     // Allow the newly activated app to draw before observing or dispatching.
     await delay(180, undefined, { signal: controller.signal });
-    const snapshot = title
+    const snapshot = window
       ? { window }
       : await guard.access.run("snapshot", { expected });
     controller.signal.throwIfAborted();
@@ -865,6 +888,8 @@ function connect() {
             endVoice: () => stop(),
             voiceFrames: !driver.hypr,
             recallBeforeSpeech: config.recallBeforeSpeech === true,
+            pinWindow: mac ? pinWindow : undefined,
+            returnWindow: mac ? returnWindow : undefined,
             focusRunning: mac ? focusRunning : undefined,
             focusWindow: mac
               ? (title) => focusRunning(null, true, title)

@@ -1,6 +1,7 @@
 const ChatCompletions = require("./chat-completions");
 const { pointTarget, cleanName } = require("./controls/map");
 const { tool } = require("./commands");
+const { requestsReturn, roundTrip } = require("./mac-return");
 const { normalizeWindowChord } = require("./mac-windows");
 const { ready, transcribe } = require("./local-services");
 const { normalizeBaseUrl } = require("./gateway-url");
@@ -116,6 +117,15 @@ const desktopTool = {
 };
 
 class DeepSeek extends WhisperGateway {
+  windowTrip(text) {
+    if (
+      this.constructor.macWindows &&
+      this.pinWindow &&
+      this.returnWindow &&
+      requestsReturn(text)
+    )
+      return roundTrip(desktopTool, this);
+  }
   actionTool(text) {
     if (
       !/(?:每次|一次)(?:只)?(?:执行|執行|操作)一步|\bone (?:action|step) at a time\b/iu.test(

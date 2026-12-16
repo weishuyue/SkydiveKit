@@ -149,7 +149,9 @@ class ChatCompletions {
         audio = null;
       }
       const pointing = !audio && !compare && this.pointing?.(text);
-      const available = pointing?.tool ?? this.actionTool?.(text) ?? tool;
+      const trip = !plan && !pointing && !compare && this.windowTrip?.(text);
+      const available =
+        pointing?.tool ?? trip?.tool ?? this.actionTool?.(text) ?? tool;
       const messages = [
         {
           role: "system",
@@ -182,6 +184,8 @@ class ChatCompletions {
           this.observe &&
           (pointing ? await this.observe(url, false) : await this.observe(url));
         if (turn.signal.aborted) return;
+        if (!i && trip && !(await trip.pin(turn.signal)))
+          return this.done(trip.stopped);
         const content = [
           i
             ? { type: "text", text: "Updated screen after your actions." }
@@ -192,7 +196,7 @@ class ChatCompletions {
         ];
         messages.push({ role: "user", content });
         this.status("Thinking…");
-        if (!i && destination && !(await destination.check()))
+        if (destination && !(await destination.check()))
           return this.done(destination.stopped);
         // The capture is complete. Keep Stop and partial answers visible
         // while the model is working, without activating the bar.
@@ -250,6 +254,7 @@ class ChatCompletions {
         if (!message) throw Error("No response from " + label + ".");
         if (!message.tool_calls?.length) {
           if (pointing) return this.done(pointing.missing);
+          if (trip && !trip.returned) return this.done(trip.stopped);
           if (typeof message.content !== "string" || !message.content.trim())
             throw Error("No answer from this model.");
           this.history = [
@@ -273,8 +278,9 @@ class ChatCompletions {
           await this.prepareAction();
           turn.signal.throwIfAborted();
         }
-        if (!i && destination && !(await destination.check()))
+        if (destination && !(await destination.check()))
           return this.done(destination.stopped);
+        destination = undefined;
         const call = message.tool_calls[0];
         if (typeof call.id !== "string" || seen.has(call.id))
           throw Error("Paused · Duplicate tool request.");
@@ -309,9 +315,19 @@ class ChatCompletions {
         const steps = this.normalizeSteps
           ? this.normalizeSteps(parsed?.steps)
           : parsed?.steps;
-        const result = await this.act(
-          validate(steps, this.constructor.macWindows),
-        );
+        let result;
+        if (
+          trip &&
+          Array.isArray(steps) &&
+          steps[0]?.action === "return_window"
+        ) {
+          destination = await trip.restore(steps, i, turn.signal);
+          if (!destination) return this.done(trip.stopped);
+          result =
+            "Returned to the verified original window. Inspect its current tab and contents.";
+        } else {
+          result = await this.act(validate(steps, this.constructor.macWindows));
+        }
         if (turn.signal.aborted) return;
         content.splice(1);
         messages.push(message, {
