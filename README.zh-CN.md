@@ -3,7 +3,7 @@
 <p align="center"><strong>让助手操作电脑，随时接管，核对结果。</strong><br>
 受 <a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a> 启发的独立开源实验。</p>
 <p align="center">
-  <a href="https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SkydiveKit-0.3.0-windows-x64.zip"><strong>下载 Windows 版</strong></a> ·
+  <a href="https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.1/SkydiveKit-0.3.1-windows-x64.zip"><strong>下载 Windows 版</strong></a> ·
   <a href="https://weishuyue.github.io/SkydiveKit/">模拟体验</a> ·
   <a href="docs/quickstart.zh-CN.md">快速上手</a> ·
   <a href="README.md">English</a>
@@ -18,15 +18,19 @@
 
 ## 快速开始
 
-- **不方便说话时打字**　打开[在线实验台](https://weishuyue.github.io/SkydiveKit/)，切到中文，输入 `搜索发票` 体验虚构邮箱。Windows 客户端的**单步控制**可以打字，**多步任务**可直接选择测试包裹，全程无需开麦。
-- **在 Windows 上查包裹**　从客户端或 [DeepSeek Harness 插件](plugins/dsh-plugin-skydivekit/README.md#中文)发起查询，核对两个允许操作的窗口。本机批准后，DeepSeek Flash 每次看一帧，决定下一个动作。程序逐一核对所选包裹、网页中的取件码和从记事本读回的文字。
-- **试试普通话**　已安装 Windows 普通话语音组件时，打开**多步任务 → 合成试音**，无需密钥或麦克风。其中一次 Windows 查询还通过独立的[千问交互技能](docs/qianwen-030.md#中文)识别了合成语音，这一步另耗 11.20 秒。真人麦克风和实时音画联合输入尚未验证。
+- **先打字，无需开麦**　打开**多步任务**，输入 `查 RK-374`。选字时按回车只确认候选词，输入完再按回车预览。点**免密钥离线演练**，模拟回读应为 `LAB317`。演练不联网，也不会操作桌面。
+- **运行一次真机查询**　打开[服务设置](docs/desktop-031.md#服务设置)，配置 DeepSeek Flash，语音可保持关闭。核对测试包裹和两个授权窗口，另行批准。模型根据每次新画面选择动作，程序将网页取件码与记事本最新文字比对。[Harness 插件](plugins/dsh-plugin-skydivekit/README.md#中文)也需要本机批准。
+- **查看结果或接管**　一次真机查询用时 19.374 秒，记事本回读 `J7YH9D`。另一次通过 Harness 发起查询，首次请求期间移动鼠标后停止，动作数为零，测试文档为空。 [逐次记录和限制](docs/desktop-031.md#中文)
 
-**Windows x64 v0.3.0 预览版** · Rust + Tauri · [校验值](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SHA256SUMS.txt) · [安装与打断演练](docs/quickstart.zh-CN.md)
+[![打字预览 RK-374，尚未批准，在客户端内即可离线演练](docs/results/desktop-031-zh.png)](docs/desktop-031.md#中文)
+
+_0.3.1 客户端离线重现。显示器、运行时和凭据状态为模拟值。_
+
+**Windows x64 v0.3.1 预览版** · Rust + Tauri · [校验值](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.1/SHA256SUMS.txt) · [安装与打断演练](docs/quickstart.zh-CN.md)
 
 客户端未签名，需要 WebView2、Chrome、记事本和至少 1560 × 870 物理像素的可用工作区。在线查询限新建的无痕测试页和空白测试文档。批准后会发送测试窗口裁剪图并产生真实输入，每轮最多 8 次可能计费的请求。**移动鼠标或按 Esc 可立即接管。**
 
-[查看 Windows 实测与客户端画面](docs/desktop-030.md#中文) · [数据](docs/results/desktop-030.json) · [构建](docs/release-030.md) · [语音来源与接口](docs/voice-provenance.md) · [早期接管演示](docs/desktop-021.md) · [产品路线与待办](docs/roadmap.md) · [维护指南](docs/maintenance.md) · [参与贡献](CONTRIBUTING.md)
+[查看 Windows 实测与客户端画面](docs/desktop-031.md#中文) · [数据](docs/results/desktop-031.json) · [构建](docs/release-031.md) · [语音来源与接口](docs/voice-provenance.md) · [早期接管演示](docs/desktop-021.md) · [产品路线与待办](docs/roadmap.md) · [维护指南](docs/maintenance.md) · [参与贡献](CONTRIBUTING.md)
 
 ## 20 秒体验一次过期审批
 

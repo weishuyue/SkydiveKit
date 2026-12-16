@@ -1,0 +1,241 @@
+{
+  "version": "0.3.1",
+  "date": "2026-12-16",
+  "source": "6a311deb5ef8d5d588f6d2a70a359fe3f52327cc",
+  "build_run": 49684689855,
+  "windows": "10.0.26300.0",
+  "chrome": "159.0.8154.58",
+  "display": {
+    "physical": [
+      1920,
+      1080
+    ],
+    "scaling_percent": 125
+  },
+  "harness": "0.2.2-rc.5 Web registry, in-memory session",
+  "provider": "deepseek-flash",
+  "hardware_microphone_tested": false,
+  "physical_ime_tested": false,
+  "service_test": {
+    "mode": "synthetic image only",
+    "requests": 1,
+    "elapsed_ms": 546,
+    "result": "green_target_hit",
+    "desktop_actions": 0
+  },
+  "typed_rehearsal": {
+    "mode": "real Windows app, simulated task",
+    "parcel": "RK-374",
+    "code": "LAB317",
+    "requests": 0
+  },
+  "normal": {
+    "desktop": {
+      "phase": "verified",
+      "parcel": "RK-374",
+      "voice": "off",
+      "step": 5,
+      "requests": 6,
+      "setup_display_seconds": 20.6,
+      "elapsed_ms": 29735,
+      "readback": "R73NCY",
+      "events": [
+        "click",
+        "click",
+        "click",
+        "switch",
+        "type",
+        "done"
+      ],
+      "milestones": {
+        "approved": 0,
+        "spawn": 165,
+        "python_start": 437,
+        "editor_start": 5395,
+        "editor_ready": 13651,
+        "browser_start": 13651,
+        "browser_ready": 20369,
+        "bound": 20611,
+        "first_frame": 21897,
+        "first_action": 23000,
+        "readback": 27695,
+        "finished": 29735
+      }
+    },
+    "harness": {
+      "phase": "verified",
+      "reason": "",
+      "parcel": "NP-279",
+      "step": 5,
+      "stage": "closing",
+      "voice": "off",
+      "voice_ms": null,
+      "setup_ms": 14116,
+      "requests": 6,
+      "elapsed_ms": 23378,
+      "readback": "MC7C4H",
+      "events": [
+        "click",
+        "click",
+        "click",
+        "switch",
+        "type",
+        "done"
+      ],
+      "milestones": {
+        "approved": 0,
+        "bound": 14111,
+        "browser_ready": 13890,
+        "browser_start": 8147,
+        "editor_ready": 8147,
+        "editor_start": 6071,
+        "finished": 23378,
+        "first_action": 16974,
+        "first_frame": 16181,
+        "python_start": 613,
+        "readback": 21518,
+        "spawn": 206
+      }
+    }
+  },
+  "intervention": {
+    "return": {
+      "test": "return",
+      "proposal": "fixed negative case",
+      "cloud_requests": 0,
+      "stale_action": "rejected",
+      "reason": "focus_lost",
+      "original_empty": true,
+      "decoy_empty": true,
+      "dispatch_calls": 0,
+      "elapsed_ms": 15323
+    },
+    "occlusion": {
+      "test": "occlusion",
+      "proposal": "fixed negative case",
+      "cloud_requests": 0,
+      "stale_action": "rejected",
+      "reason": "occluded",
+      "original_empty": true,
+      "decoy_empty": true,
+      "dispatch_calls": 0,
+      "elapsed_ms": 9174
+    },
+    "focus": {
+      "test": "focus",
+      "proposal": "fixed negative case",
+      "cloud_requests": 0,
+      "stale_action": "rejected",
+      "reason": "focus_lost",
+      "original_empty": true,
+      "decoy_empty": true,
+      "dispatch_calls": 0,
+      "elapsed_ms": 9435
+    },
+    "takeover": {
+      "phase": "stopped",
+      "reason": "input_interlock",
+      "parcel": "NP-279",
+      "step": 0,
+      "stage": "planning",
+      "voice": "off",
+      "voice_ms": null,
+      "setup_ms": 12828,
+      "requests": 1,
+      "elapsed_ms": 16748,
+      "readback": "",
+      "events": [],
+      "milestones": {
+        "approved": 0,
+        "bound": 12823,
+        "browser_ready": 12596,
+        "browser_start": 7172,
+        "editor_ready": 7172,
+        "editor_start": 4895,
+        "finished": 16748,
+        "first_frame": 13701,
+        "python_start": 328,
+        "spawn": 107,
+        "stopped": 14717
+      },
+      "editor_characters": 0,
+      "stimulus": "One scripted mouse movement during first request. Blank editor checked separately. Plugin refused readback."
+    }
+  },
+  "offline_ui": [
+    {
+      "width": 1120,
+      "height": 640,
+      "lang": "zh",
+      "network": 0,
+      "elapsed": 2450,
+      "calls": [
+        "desktop_ready",
+        "mission_info"
+      ],
+      "code": "LAB317"
+    },
+    {
+      "width": 780,
+      "height": 580,
+      "lang": "en",
+      "network": 0,
+      "elapsed": 1803,
+      "calls": [
+        "desktop_ready",
+        "mission_info"
+      ],
+      "code": "LAB317"
+    },
+    {
+      "width": 1130,
+      "height": 790,
+      "lang": "zh",
+      "network": 0,
+      "elapsed": 1713,
+      "calls": [
+        "desktop_ready",
+        "mission_info"
+      ],
+      "code": "LAB317"
+    },
+    {
+      "width": 960,
+      "height": 660,
+      "lang": "en",
+      "network": 0,
+      "elapsed": 1766,
+      "calls": [
+        "desktop_ready",
+        "mission_info"
+      ],
+      "code": "LAB317"
+    },
+    {
+      "width": 1120,
+      "height": 640,
+      "lang": "zh",
+      "network": 0,
+      "elapsed": 1663,
+      "calls": [
+        "desktop_ready",
+        "mission_info"
+      ],
+      "code": "LAB317"
+    }
+  ],
+  "hashes_sha256": {
+    "skydivekit.exe": "2adde08fcb8c146d0da21a56f8de0a5c539106b6054608f0d5c26b77819e92fc",
+    "mission.exe": "afda8c0d1e200dc790d33e5200035b697258f6d81e9b13556c09454662ae20ff",
+    "SkydiveKit-0.3.1-windows-x64.zip": "01086326e5eed9f8a638046a42df7c4389af616632960837538be88b93ac8ef7",
+    "dsh-plugin-skydivekit-0.3.1.tgz": "8ab02eb8217e971709bdd7e3f561ce8ddd7b17361124ec741eb3e243114cce7b"
+  },
+  "notes": [
+    "Two live ordinary approvals. Each had its own incognito Chrome session and new test document. Sample size is too small for reliability estimates. Layouts randomized, no seed exported by GUI.",
+    "Desktop timings from the local app timeline. Harness readings from the sanitized live registry. Times are cumulative milliseconds from approval, not independent durations. Python start estimated from first message. Missing milestones are unknown.",
+    "Offline UI times are from navigation to simulated readback in fresh, isolated, automated browser contexts. Native IPC mocked. No human completion-time study.",
+    "Each wrong-target control uses a fixed test proposal in real windows, with an independent no-dispatch assertion. No model call.",
+    "The new startup handoff has separate coverage in the release report. The green-target probe and offline native rehearsal in this file apply to this candidate only."
+  ],
+  "classification": "Superseded candidate, before the startup guard handoff. Unpublished archive."
+}

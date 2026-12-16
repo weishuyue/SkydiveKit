@@ -3,7 +3,7 @@
 <p align="center"><strong>Run a Windows task. Take over at any time. Check what actually changed.</strong><br>
 An independent open-source experiment inspired by <a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a>, built with Rust and Tauri.</p>
 <p align="center">
-  <a href="https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SkydiveKit-0.3.0-windows-x64.zip"><strong>Download for Windows x64</strong></a> ·
+  <a href="https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.1/SkydiveKit-0.3.1-windows-x64.zip"><strong>Download for Windows x64</strong></a> ·
   <a href="https://weishuyue.github.io/SkydiveKit/?demo=review">Try the simulator</a> ·
   <a href="docs/quickstart.md">Quick start</a> ·
   <a href="README.zh-CN.md">简体中文</a>
@@ -18,15 +18,19 @@ This **browser example** uses SkydiveKit’s Rust planner with DeepSeek Flash to
 
 ## Windows preview
 
-- **Type without a microphone.** [Open the simulator](https://weishuyue.github.io/SkydiveKit/) and enter `Search invoice` to try a fictional inbox. On Windows, **Single step** accepts typed commands. **Task lab** lets you select a sample parcel without speaking.
-- **Run the Windows lookup.** From the app or [DeepSeek Harness](plugins/dsh-plugin-skydivekit/README.md), request a lookup and review the two allowed windows. After approval, DeepSeek Flash chooses one action per fresh image. SkydiveKit checks the selected parcel and the code shown in Chrome against the text read back from Notepad.
-- **Try Mandarin.** Without a key or microphone, open **Task lab → Test phrase** with Windows Mandarin speech components installed. The separate [Qianwen experiment](docs/qianwen-030.md) used synthesized speech and took another 11.20 s before the Windows lookup. Live microphone input and joint audio and video remain unverified.
+- **Type in silence.** In **Task lab**, enter `Look up RK-374` and press Enter to preview. Select **Try offline · No key** for a simulated readback of `LAB317`. No microphone, network or desktop actions are needed.
+- **Run on Windows.** Set up DeepSeek Flash in [Services](docs/desktop-031.md#services). Voice can stay off. Review the parcel and the two allowed windows, then approve one run. The model chooses one action per fresh image. The app compares the page's collection code with fresh text from Notepad. [Harness](plugins/dsh-plugin-skydivekit/README.md) requires the same local approval.
+- **Check the result or take over.** In one live trial, RK-374 took 19.374 s and Notepad contained `J7YH9D`. In a separate Harness trial a mouse movement during the first request stopped the task before any action. The document stayed empty. [Trials and limits](docs/desktop-031.md)
 
-**Windows v0.3.0 preview** · [Checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.0/SHA256SUMS.txt) · [Setup and stop drill](docs/quickstart.md)
+[![Previewing RK-374 in Task lab with consent unchecked and offline practice available](docs/results/desktop-031-en.png)](docs/desktop-031.md)
+
+_Offline reproduction of the 0.3.1 client. Display, runtime and credential status are simulated._
+
+**Windows v0.3.1 preview** · [Checksums](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.1/SHA256SUMS.txt) · [Setup and stop drill](docs/quickstart.md)
 
 This unsigned preview needs WebView2, Chrome, Notepad and at least 1560 × 870 usable physical pixels. The online lookup uses a new incognito test window and a blank test document. Approval allows real input and up to 8 potentially billable requests with test-window crops. **Move the mouse or press Esc to take over.**
 
-[Windows results and app preview](docs/desktop-030.md) · [Data](docs/results/desktop-030.json) · [Build](docs/release-030.md) · [Voice provenance](docs/voice-provenance.md) · [Earlier takeover demo](docs/desktop-021.md) · [Roadmap (中文)](docs/roadmap.md) · [Maintenance](docs/maintenance.md) · [Contribute](CONTRIBUTING.md)
+[Windows results and app preview](docs/desktop-031.md) · [Data](docs/results/desktop-031.json) · [Build](docs/release-031.md) · [Voice provenance](docs/voice-provenance.md) · [Earlier takeover demo](docs/desktop-021.md) · [Roadmap (中文)](docs/roadmap.md) · [Maintenance](docs/maintenance.md) · [Contribute](CONTRIBUTING.md)
 
 ## Break an approval in 20 seconds
 
