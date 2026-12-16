@@ -349,3 +349,88 @@ test("recent screen sampling requires an explicit DeepSeek-only preference", () 
   assert.equal(save("deepseek", true).recallBeforeSpeech, true);
   assert.equal(save("gemini", true).recallBeforeSpeech, false);
 });
+
+test("a short requested fact survives a screen switch only inside its tool loop", async () => {
+  const actions = [],
+    requests = [],
+    answers = [];
+  const client = new DeepSeek(
+    "fixture",
+    {
+      model: defaults.deepseek,
+      arm() {},
+      status() {},
+      cancel() {},
+      frame: () =>
+        "data:image/jpeg;base64," + (requests.length ? "YmI=" : "YWE="),
+      act: (steps) => actions.push(...steps),
+      done: (text) => answers.push(text),
+      error: assert.fail,
+    },
+    async (_, init) => {
+      const body = JSON.parse(init.body);
+      requests.push(body);
+      const message =
+        requests.length === 1
+          ? {
+              role: "assistant",
+              tool_calls: [
+                {
+                  type: "function",
+                  id: "read-one",
+                  function: {
+                    name: "desktop",
+                    arguments: JSON.stringify({
+                      observed: "  珠海  ",
+                      steps: [{ action: "open", text: "textedit" }],
+                    }),
+                  },
+                },
+              ],
+            }
+          : { content: "已完成" };
+      return Response.json({ choices: [{ message }] });
+    },
+  );
+  await client.ask("请记住城市名再打开文本编辑。");
+  assert.equal(requests.length, 2);
+  assert.deepEqual(actions, [{ action: "open", text: "textedit" }]);
+  assert.equal(
+    requests[0].tools[0].function.parameters.properties.observed.maxLength,
+    96,
+  );
+  const prior = requests[1].messages.find((m) => m.role === "assistant");
+  assert.equal(
+    JSON.parse(prior.tool_calls[0].function.arguments).observed,
+    "珠海",
+  );
+  assert.ok(!JSON.stringify(requests[1]).includes("YWE="));
+  await client.ask("现在是什么应用");
+  assert.ok(!JSON.stringify(requests[2]).includes("珠海"));
+  assert.deepEqual(answers, ["已完成", "已完成"]);
+  client.close();
+});
+
+test("invalid or sensitive observation fields are removed before another tool round", () => {
+  const client = new DeepSeek("", {});
+  for (const observed of [
+    "a".repeat(97),
+    "first\nsecond",
+    "secret: abc",
+    "OTP 123456",
+    "person@example.com",
+    ["x"],
+    { action: "type" },
+  ]) {
+    const parsed = {
+      observed,
+      steps: [{ action: "open", text: "calculator" }],
+    };
+    const call = { function: { arguments: JSON.stringify(parsed) } };
+    client.retainObservation(call, parsed);
+    assert.deepEqual(JSON.parse(call.function.arguments), {
+      steps: parsed.steps,
+    });
+  }
+  client.close();
+});

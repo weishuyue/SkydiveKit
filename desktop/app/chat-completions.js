@@ -111,7 +111,7 @@ class ChatCompletions {
         audio = null;
       }
       const pointing = !audio && !compare && this.pointing?.(text);
-      const available = pointing?.tool ?? tool;
+      const available = pointing?.tool ?? this.constructor.desktopTool ?? tool;
       const messages = [
         {
           role: "system",
@@ -249,6 +249,7 @@ class ChatCompletions {
           if (!turn.signal.aborted) this.done("Marked");
           return;
         }
+        this.retainObservation?.(call, parsed);
         const steps = this.normalizeSteps
           ? this.normalizeSteps(parsed?.steps)
           : parsed?.steps;
