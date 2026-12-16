@@ -159,3 +159,18 @@ test('continuous operator has separate utterance and model budgets', async () =>
     assert.equal(ended, 1);
   }
 });
+
+test('DSH sidebar identifies a stale command host and separates open from listening', () => {
+  const { desktopState } = loadClient();
+  for (const text of ['请用 /skydive 定位 <目标> 或 /skydive 读屏 <问题>，限单行 500 个字符。', '请使用 /skydive 桌面 启动、状态或停止。']) {
+    const state = desktopState({ kind: 'error', text });
+    assert.equal(state.phase, 'error');
+    assert.match(state.text, /⌘Q/);
+    assert.doesNotMatch(state.text, /定位/);
+  }
+  const phase = text => desktopState({ kind: 'success', text }).phase;
+  assert.equal(phase('桌面浮动栏已打开。'), 'legacy');
+  assert.equal(phase('正在启动…'), 'starting');
+  assert.equal(phase('正在聆听'), 'live');
+  assert.equal(phase('桌面浮动栏已关闭。'), 'idle');
+});

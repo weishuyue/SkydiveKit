@@ -53,7 +53,7 @@ try {
   const file = resolve('.local/skydivekit-mac-0.17.1');
   if (!existsSync(file)) execFileSync('swiftc', ['-O', 'plugins/dsh-skydivekit/mac-control.swift', '-o', file], { env });
   const trusted = JSON.parse(execFileSync(file, ['--check'], { env })).accessibility;
-  const hostEnv = { ...env, DSH_HOME: home, SKYDIVEKIT_MAC_HELPER: file };
+  const hostEnv = { ...env, DSH_HOME: home, SKYDIVEKIT_LAB: '1', SKYDIVEKIT_MAC_HELPER: file };
   const dsh = (...args) => execFileSync('dsh', args, { env: hostEnv, timeout: 30000, stdio: 'pipe' });
   dsh('web', '--dump-config');
   dsh('plugin', '--profile', 'web', 'add', resolve('plugins/dsh-skydivekit'));

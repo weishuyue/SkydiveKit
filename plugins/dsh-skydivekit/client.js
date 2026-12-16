@@ -1959,6 +1959,83 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     return { stop, recognize };
   }
 
+  function desktopState(result) {
+    const text = result?.text || '';
+    if (/\/skydive (定位|桌面)/.test(text)) {
+      return { phase: 'error', text: 'DSH 后台仍是旧版。请保存工作，按 ⌘Q 完全退出 DSH，再重新打开。' };
+    }
+    if (result?.kind !== 'success') return { phase: 'error', text: text || '无法连接桌面插件。' };
+    if (text === '实验室') return { phase: 'lab' };
+    if (text === '正在聆听') return { phase: 'live', text };
+    if (text.startsWith('正在启动')) return { phase: 'starting', text };
+    if (text.startsWith('正在停止')) return { phase: 'stopping', text };
+    if (text.includes('已打开')) return { phase: 'legacy', text: '浮动栏已单独打开，请先停止再启动语音。' };
+    return { phase: 'idle', text: '点击启动后，直接说出你想做的事。' };
+  }
+
+  function Launcher({ desktop, ...panel }) {
+    const [state, update] = useState(() => desktopState({ kind: 'success' }));
+    const sequence = useRef(0);
+    const timer = useRef(null);
+    async function send(action) {
+      const id = ++sequence.current;
+      clearTimeout(timer.current);
+      if (action === '一键启动') update({ phase: 'starting', text: '正在连接麦克风和屏幕…' });
+      if (action === '停止') update({ phase: 'stopping', text: '正在停止…' });
+      let next;
+      try {
+        next = desktopState(await desktop(action));
+      } catch {
+        next = { phase: 'error', text: '无法连接 DSH 后台，请重新打开 DSH。' };
+      }
+      if (sequence.current !== id) return;
+      update(next);
+      if (['starting', 'stopping', 'live', 'legacy'].includes(next.phase)) {
+        timer.current = setTimeout(() => send('状态'), 1200);
+      }
+    }
+    useLayoutEffect(() => {
+      void send('界面');
+      return () => { sequence.current++; clearTimeout(timer.current); };
+    }, []);
+    if (state.phase === 'lab') return h(Panel, { ...panel, desktop });
+    const live = state.phase === 'live';
+    const stop = ['live', 'legacy', 'starting', 'stopping'].includes(state.phase);
+    return h('section', { className: 'sdk-launch', 'aria-label': 'SkydiveKit 桌面语音', 'data-phase': state.phase },
+      h('style', null, `
+        .sdk-launch{height:100%;overflow:auto;color:inherit;font:inherit;container-type:inline-size}
+        .sdk-launch .sdk-wrap{box-sizing:border-box;max-width:380px;margin:auto;padding:clamp(24px,12cqw,56px) 22px 24px;text-align:center;display:grid;justify-items:center;gap:14px}
+        .sdk-launch .sdk-brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:19px;letter-spacing:-.6px}
+        .sdk-launch .sdk-wave{display:flex;align-items:center;justify-content:center;gap:4px;height:86px;margin-top:12px}
+        .sdk-wave i{display:block;width:5px;border-radius:6px;background:linear-gradient(#28c3b7,#2367d6)}
+        .sdk-launch [role=status],.sdk-launch [role=alert]{font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+        .sdk-launch [role=alert]{color:light-dark(#b42318,#ffa39b)}
+        .sdk-launch button{display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;border:0;color:#fff;background:#205fc9;border-radius:24px;min-height:46px;width:min(100%,216px);font:inherit;font-size:16px;font-weight:600;margin:5px 0 2px}
+        .sdk-launch button:hover{filter:brightness(1.08)}
+        .sdk-launch button:focus-visible{outline:3px solid #4c9af4;outline-offset:3px}
+        .sdk-launch button:disabled{opacity:.65;cursor:wait}
+        .sdk-launch[data-phase=live] button{background:#ad3542}
+        .sdk-launch small{font-size:12px;line-height:1.75;opacity:.72;max-width:25em;text-wrap:balance}
+        @media(prefers-reduced-motion:no-preference){
+          .sdk-launch[data-phase=live] i{animation:sdk-wave 800ms ease-in-out infinite alternate}
+          @keyframes sdk-wave{to{transform:scaleY(.35)}}
+        }
+      `),
+      h('div', { className: 'sdk-wrap' },
+        h('div', { className: 'sdk-brand' }, h(Icon, { size: 28 }), 'SkydiveKit'),
+        h('div', { className: 'sdk-wave', 'aria-hidden': true },
+          [8,16,26,17,33,54,39,24,49,72,51,32,44,30,18,27,15,8].map((height, i) =>
+            h('i', { key: i, style: { height, animationDelay: (-137 * i) + 'ms' } }))),
+        h('div', { role: state.phase === 'error' ? 'alert' : 'status' }, state.text),
+        h('button', { type: 'button', disabled: state.phase === 'stopping',
+          onClick: () => send(stop ? '停止' : '一键启动') },
+          h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'currentColor', 'aria-hidden': true },
+            stop ? h('rect', { x: 2, y: 2, width: 12, height: 12, rx: 2 }) : h('path', { d: 'M3 1.6v12.8L14 8z' })),
+          stop ? state.phase === 'starting' ? '取消启动' : '停止' : '启动'),
+        h('small', null, live ? '试试说“打开计算器”。说“停止”或按 Esc 即可结束。'
+          : '启动后使用麦克风和屏幕，语音在本机转写。复杂指令会将文字和画面发给 DeepSeek，截图存入本机 DSH 附件库。')));
+  }
+
   function Desktop({ desktop }) {
     const [message, update] = useState('');
     const [managed, select] = useState(false);
@@ -2336,14 +2413,15 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
 
   function Body({ useTabInfo, sessionKey, submit, interrupt, web, desktop }) {
     const { tab } = useTabInfo();
-    return tab.visible ? h(Panel, { key: sessionKey, submit, interrupt, web, desktop }) : null;
+    if (!tab.visible) return null;
+    return h(Launcher, { key: sessionKey, submit, interrupt, web, desktop });
   }
 
   function apply(ctx) {
     ctx.effect(() => ctx.sidebarRightTabs.register({
       id, kind: 'skydivekit', title: () => 'SkydiveKit',
       guide: [{ id: 'locate', order: 32, icon: Icon, title: () => 'SkydiveKit',
-        description: () => '试用 Mac 操作、读屏与语音控制' }],
+        description: () => '启动 DeepSeek 桌面语音控制' }],
     }));
     const name = 'sidebar.right.pane.tab';
     ctx.effect(() => ctx.slots.inject(name, () => ctx.slots.register({
@@ -2374,5 +2452,5 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }),
     }, Body)));
   }
-  return { operatorMic, operatorIntent, tourCommand, browseTour, localSpeaker, speechGate, spokenIntent, createDialogue, dictate, pcm16, createArchiveRun, readChoice, createReview, readLabPoint, verified, createObserver, changed, inject: ['slots', 'sidebarRightTabs', 'remote', 'remote.commands'], apply };
+  return { desktopState, operatorMic, operatorIntent, tourCommand, browseTour, localSpeaker, speechGate, spokenIntent, createDialogue, dictate, pcm16, createArchiveRun, readChoice, createReview, readLabPoint, verified, createObserver, changed, inject: ['slots', 'sidebarRightTabs', 'remote', 'remote.commands'], apply };
 } });

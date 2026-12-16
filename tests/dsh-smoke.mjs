@@ -98,6 +98,7 @@ if (live && !process.env.DEEPSEEK_API_KEY) throw new Error('Set DEEPSEEK_API_KEY
 const home = await mkdtemp(join(tmpdir(), 'skydive-dsh-'));
 const env = { ...process.env, DSH_HOME: home, SKYDIVE_TEST_LIVE: dense ? 'dense' : live ? '1' : '0' };
 delete env.DEEPSEEK_API_KEY;
+env.SKYDIVEKIT_LAB = ui && (!scenarios.includes('--desktop') || live || replay || displayCheck) ? '1' : '0';
 env.SKYDIVE_QUICK = quick ? '1' : '0';
 env.SKYDIVEKIT_BROWSER = scenarios.some(s => ['--control', '--public', '--explore', '--tour', '--browser', '--options', '--form'].includes(s)) ? '1' : '0';
 for (const key of Object.keys(env)) if (key.startsWith('SKYDIVEKIT_MAC_')) delete env[key];

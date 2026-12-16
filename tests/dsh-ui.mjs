@@ -84,6 +84,7 @@ export async function exercisePanel(url, live, fixture) {
         return stream;
       } });
     }, png);
+    const oneClick = process.argv.includes('--desktop') && !live;
     await page.goto(url);
     const button = name => page.getByRole('button', { name, exact: true });
     await button('继续').click();
@@ -95,6 +96,32 @@ export async function exercisePanel(url, live, fixture) {
     }
     await button('打开右侧边栏').click();
     await page.getByRole('button', { name: /SkydiveKit/ }).first().click();
+    if (oneClick) {
+      const pane = page.getByRole('region', { name: 'SkydiveKit 桌面语音' });
+      const launch = pane.getByRole('button', { name: '启动', exact: true });
+      await launch.waitFor();
+      assert.equal(await pane.getByRole('button').count(), 1);
+      assert.equal(await pane.locator('input,select,textarea').count(), 0);
+      if (process.env.SKYDIVEKIT_LAUNCH_PREVIEW) {
+        await pane.locator('.sdk-wrap').screenshot({ path: process.env.SKYDIVEKIT_LAUNCH_PREVIEW });
+      }
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await launch.click();
+        try {
+          await pane.locator('[role=alert], [role=status]').filter({ hasText: /正在聆听/ })
+            .or(pane.getByRole('alert')).waitFor({ timeout: 35000 });
+          assert.equal(await pane.getAttribute('data-phase'), 'live', await pane.innerText());
+          assert.equal(await pane.getByRole('button').count(), 1);
+          console.log('DSH one-click listening confirmed', attempt + 1);
+        } finally {
+          const stop = pane.getByRole('button', { name: /停止|取消启动/ });
+          if (await stop.isVisible()) await stop.click();
+        }
+        await launch.waitFor();
+        assert.equal(await pane.getAttribute('data-phase'), 'idle');
+      }
+      return;
+    }
     const panel = page.getByRole('region', { name: 'SkydiveKit 窗口定位' });
     const choose = button('选择窗口');
     const freeze = button('截取一帧并停止共享');

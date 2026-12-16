@@ -8,11 +8,11 @@ export const inject = ['commands', 'llm', 'attachments'];
 
 const help = [
   '输入 /skydive 桌面 启动 打开语音浮动栏，使用 /skydive 桌面 停止 退出。',
-  'SkydiveKit · 打开右侧栏 → SkydiveKit → 通用操作 → 试用 Mac 窗口。',
+  'SkydiveKit · 打开右侧栏 → SkydiveKit → 启动，直接说出操作。',
   '附上一张截图，输入 /skydive 定位 设计规范.pdf 这一行左侧的复选框',
   '附图输入 /skydive 读屏 下一班车几点出发？将发送截图和问题，调用一次模型，可能计费。',
   '“定位”会通过 DSH 将截图和目标发送给 DeepSeek Flash，最多两次模型调用，可能计费。',
-  '只返回建议，不会操作桌面。请先遮挡敏感信息。',
+  '附图定位和读屏只返回建议。请先遮挡敏感信息。',
 ].join('\n');
 
 const stops = {
@@ -96,6 +96,8 @@ export function apply(ctx) {
   });
   async function dispatch(invocation) {
     const input = invocation.rawInput.trim();
+    if (input === '桌面 界面') return process.env.SKYDIVEKIT_LAB === '1'
+      ? { kind: 'success', text: '实验室' } : desktop.execute('状态');
     if (input.startsWith('桌面 ')) return desktop.execute(input.slice(3));
     if (/^浏览器 [a-f0-9-]{36} ctrl-/u.test(input)) return harness.execute(ctx.llm, invocation);
     if (input.startsWith('浏览器 ')) return web ? web.execute(ctx.llm, invocation) :
