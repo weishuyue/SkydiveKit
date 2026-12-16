@@ -1,6 +1,7 @@
 import { modelPipe } from './desktop-model.js';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -35,7 +36,42 @@ function launch(managed, listen, direct) {
   return spawn(executable, [dir], { cwd: dir, env, stdio: ['ignore', 'ignore', 'ignore', 'pipe'] });
 }
 
-export function createDesktop(start = launch, ctx, direct = useKeychain()) {
+const modes = new Set(['all', 'smart', 'clicks', 'never']);
+
+// Same user data directory as the desktop runtime. Never expose the rest of
+// preferences.json (which may contain encrypted credentials) through DSH.
+function preferences(dir) {
+  const file = join(dir, 'preferences.json');
+  function read() {
+    let raw;
+    try { raw = readFileSync(file, 'utf8'); }
+    catch (err) { if (err.code === 'ENOENT') return {}; throw err; }
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw Error('Invalid preferences');
+    return saved;
+  }
+  return {
+    mode() {
+      try {
+        const { reviewMode } = read();
+        return modes.has(reviewMode) ? reviewMode : 'all';
+      } catch { return null; }
+    },
+    save(mode) {
+      const saved = read();
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const tmp = file + '.' + randomUUID();
+      try {
+        writeFileSync(tmp, JSON.stringify({ ...saved, reviewMode: mode }), { flag: 'wx', mode: 0o600 });
+        renameSync(tmp, file);
+      } finally { rmSync(tmp, { force: true }); }
+    },
+  };
+}
+
+export function createDesktop(start = launch, ctx, direct = useKeychain(),
+  userData = process.env.SKYDIVEKIT_DESKTOP_USER_DATA || join(homedir(), 'Library', 'Application Support', 'SkydiveKit Desktop')) {
+  const prefs = preferences(userData);
   let active, lastFailure, disposed = false;
   function stop() {
     const run = active;
@@ -192,5 +228,18 @@ export function createDesktop(start = launch, ctx, direct = useKeychain()) {
     }).on('error', disconnect);
     return run.opened.promise;
   }
-  return { execute, dispose() { disposed = true; return stop(); } };
+  // Only the launcher's four fixed RPCs can change approval, never chat input.
+  function setApproval(mode) {
+    if (disposed || active) return error('请停止语音后再切换，或在浮动栏设置里修改。');
+    if (!modes.has(mode)) return error('未知审批模式。');
+    try {
+      prefs.save(mode);
+      return { ...ok('已保存'), reviewMode: mode };
+    } catch { return error('未能保存操作审批，请检查本机偏好设置。'); }
+  }
+  async function panel(command) {
+    const result = await execute(command);
+    return { ...result, reviewMode: prefs.mode() };
+  }
+  return { execute, panel, setApproval, dispose() { disposed = true; return stop(); } };
 }

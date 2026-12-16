@@ -211,7 +211,8 @@ test('sidebar exposes only fixed voice controls outside the conversation', async
       });
     },
   });
-  assert.deepEqual(manifest.invocations.map(x => x.method), ['panel', 'status', 'start', 'stop']);
+  assert.deepEqual(manifest.invocations.map(x => x.method), ['panel', 'status', 'start', 'stop',
+    'approvalAll', 'approvalSmart', 'approvalClicks', 'approvalNever']);
   for (const item of manifest.invocations) {
     assert.equal(item.namespace, 'skydiveVoice');
     assert.deepEqual(item.parameters, []);

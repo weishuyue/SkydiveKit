@@ -177,6 +177,7 @@ try {
   if ((live || replay || displayCheck || spokenStop || oneClickDialogue) && scenarios.includes('--desktop')) {
     const dir = env.SKYDIVEKIT_DESKTOP_DIR = join(home, 'test-runtime');
     await mkdir(dir);
+    env.SKYDIVEKIT_DESKTOP_USER_DATA = dir;
     await symlink(join(root, 'desktop/node_modules'), join(dir, 'node_modules'));
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
     const entry = spokenStop || oneClickDialogue ? 'tests/dsh-spoken-stop.cjs' : displayCheck ? 'desktop/scripts/check-mac-displays.js'

@@ -1,10 +1,13 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { Duplex } from 'node:stream';
 import { createDesktop } from '../plugins/dsh-skydivekit/desktop.js';
 
-function fixture(direct = false) {
+function fixture(direct = false, userData) {
   const child = new EventEmitter();
   const commands = [];
   const pipe = new Duplex({
@@ -21,7 +24,7 @@ function fixture(direct = false) {
   });
   child.stdio = [null, null, null, pipe];
   let count = 0;
-  const desktop = createDesktop(() => { count++; return child; }, direct ? undefined : { attachments }, direct);
+  const desktop = createDesktop(() => { count++; return child; }, direct ? undefined : { attachments }, direct, userData);
   return { desktop, child, commands, pipe, count: () => count };
 }
 
@@ -378,4 +381,35 @@ test('settings pause keeps one-click session open until resumed or stopped', asy
   pipe.push('paused settings\nstopped\n');
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(commands, ['quit\n']);
+});
+
+test('home approval persists across opens without starting capture or exposing other settings', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'skydive-approval-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'preferences.json');
+  const { desktop, count, pipe } = fixture(true, dir);
+  assert.equal((await desktop.panel('界面')).reviewMode, 'all');
+  writeFileSync(file, JSON.stringify({ reviewMode: 'smart', secret: 'private', language: 'zh-Hans' }));
+  const panel = await desktop.panel('界面');
+  assert.equal(panel.reviewMode, 'smart');
+  assert.doesNotMatch(JSON.stringify(panel), /private|secret/);
+  for (const mode of ['smart', 'clicks', 'never', 'all']) {
+    assert.equal(desktop.setApproval(mode).reviewMode, mode);
+    assert.equal((await fixture(true, dir).desktop.panel('状态')).reviewMode, mode);
+    assert.deepEqual(JSON.parse(readFileSync(file)), { reviewMode: mode, secret: 'private', language: 'zh-Hans' });
+  }
+  assert.equal(desktop.setApproval('bad').kind, 'error');
+  assert.equal((await desktop.execute('approvalNever')).kind, 'error');
+  assert.equal(count(), 0);
+  const started = desktop.panel('一键启动');
+  assert.equal(desktop.setApproval('never').kind, 'error');
+  pipe.push('ready 111 1 keychain listen\nlistening\n');
+  assert.equal((await started).reviewMode, 'all');
+  assert.equal(desktop.setApproval('never').kind, 'error');
+  writeFileSync(file, '{"reviewMode":"smart"}');
+  assert.equal((await desktop.panel('停止')).reviewMode, 'smart');
+  writeFileSync(file, '{');
+  assert.equal((await desktop.panel('界面')).reviewMode, null);
+  assert.equal(desktop.setApproval('never').kind, 'error');
+  assert.equal(readFileSync(file, 'utf8'), '{');
 });

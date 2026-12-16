@@ -8,7 +8,7 @@ export const inject = ['commands', 'llm', 'attachments'];
 
 const help = [
   '输入 /skydive 桌面 启动 打开语音浮动栏，使用 /skydive 桌面 停止 退出。',
-  'SkydiveKit · 打开右侧栏 → SkydiveKit → 启动，直接说出操作。',
+  'SkydiveKit · 打开左侧栏 → SkydiveKit → 启动，直接说出操作。',
   '附上一张截图，输入 /skydive 定位 设计规范.pdf 这一行左侧的复选框',
   '附图输入 /skydive 读屏 下一班车几点出发？将发送截图和问题，调用一次模型，可能计费。',
   '“定位”会通过 DSH 将截图和目标发送给 DeepSeek Flash，最多两次模型调用，可能计费。',
@@ -89,10 +89,14 @@ function registerVoice(ctx, desktop) {
   const namespace = 'skydiveVoice';
   const service = {
     panel: () => process.env.SKYDIVEKIT_LAB === '1'
-      ? { kind: 'success', text: '实验室' } : desktop.execute('界面'),
-    status: () => desktop.execute('状态'),
-    start: () => desktop.execute('一键启动'),
-    stop: () => desktop.execute('停止'),
+      ? { kind: 'success', text: '实验室' } : desktop.panel('界面'),
+    status: () => desktop.panel('状态'),
+    start: () => desktop.panel('一键启动'),
+    stop: () => desktop.panel('停止'),
+    approvalAll: () => desktop.setApproval('all'),
+    approvalSmart: () => desktop.setApproval('smart'),
+    approvalClicks: () => desktop.setApproval('clicks'),
+    approvalNever: () => desktop.setApproval('never'),
   };
   const invocations = Object.keys(service).map(method => ({
     id: 'dsh-skydivekit#' + namespace + '/' + method, service: namespace, namespace, method,
