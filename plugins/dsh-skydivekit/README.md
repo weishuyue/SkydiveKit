@@ -1,8 +1,8 @@
 # SkydiveKit · DeepSeek Harness 插件
 
-## 桌面语音 · v0.48 开发分支
+## 桌面语音 · v0.48 源码版
 
-本分支的新版界面需要同一分支的插件和[桌面运行时](../../desktop/README.md)。此前发布的 [0.47.0 预览版](https://github.com/weishuyue/SkydiveKit/releases/tag/dsh-v0.47.0) 不含这些改动。
+请按[源码安装步骤](../../README.zh-CN.md#mac-安装)构建完整安装包。新版界面需要配套的插件和[桌面运行时](../../desktop/README.md)。此前发布的 [0.47.0 预览版](https://github.com/weishuyue/SkydiveKit/releases/tag/dsh-v0.47.0) 不含这些改动。
 
 手动安装时，在 Mac 上安装[桌面运行时](../../desktop/README.md)和本插件后，从左侧“新会话”和“插件”之间打开 **SkydiveKit**，再点 **启动**。0.47.0 预览版入口仍在右侧栏。看到“正在聆听”后直接说“向下滚动”。同一个按钮变为 **停止**。语音在本机转写，复杂指令使用 DSH 的 DeepSeek Flash，文字和画面会交给模型，提交的截图会保留在本机 DSH 附件库。也可按[桌面说明](../../desktop/README.md#直连-deepseek-官方-api)在 macOS 钥匙串配置官方密钥。此时桌面语音不经过 DSH 的模型连接和附件库，普通聊天配置不变。
 

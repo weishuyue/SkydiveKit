@@ -14,7 +14,7 @@
 
 看到“正在聆听”后先说“打开计算器”。也可以打开不含隐私内容的页面，问“这个窗口里有什么”。等待操作时可以开口打断。说“停止”、按 Esc 或点 **停止** 可结束会话，已执行的操作无法撤销。
 
-语音在本机转写。复杂请求可能向 DeepSeek 发送转写文字、会话上下文和选定显示器截图，API 可能计费。官方直连不经过 DSH 附件库。请先收起敏感信息。核对屏幕上的操作目标再确认点击或输入。上一条指令失败时先检查实际结果，插件不会自动重放。
+语音在本机转写。复杂请求可能向 DeepSeek 发送转写文字、会话上下文和选定显示器截图，API 可能计费。官方直连不经过 DSH 附件库。请先收起敏感信息。首次使用建议选择“每次确认”。在“无需确认”下，发送、删除和付款也可能直接执行。上一条指令失败时先检查实际结果，插件不会自动重放。
 
 ## 更新与移除
 
@@ -22,4 +22,4 @@
 
 先停止语音，在 DSH 的插件管理页移除 dsh-skydivekit 并重启。若不再使用，可在钥匙串访问中删除 SkydiveKit 的 DeepSeek 条目，并从上述目录移除对应的 skydivekit-desktop、skydivekit-desktop-*、skydivekit-asr-v1、skydivekit-use-keychain 和 dsh-skydivekit-*.tgz。请保留其他插件和 DSH 配置文件。
 
-[源码与许可证](https://github.com/weishuyue/SkydiveKit/tree/codex/deepseek-desktop) · 桌面运行时基于 [OpenSky](https://github.com/saadkamal/opensky) 的 MIT 授权代码，见 desktop/LICENSE。
+[源码与许可证](https://github.com/weishuyue/SkydiveKit/tree/main) · 桌面运行时基于 [OpenSky](https://github.com/saadkamal/opensky) 的 MIT 授权代码，见 desktop/LICENSE。

@@ -1,15 +1,66 @@
 <p align="center"><img src="src-tauri/icons/icon.png" width="64" alt=""></p>
 <h1 align="center">SkydiveKit</h1>
-<p align="center"><strong>Run a Windows task. Take over at any time. Check what actually changed.</strong><br>
-An independent open-source experiment inspired by <a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a>, built with Rust and Tauri.</p>
+<p align="center"><strong>Give DeepSeek a goal by voice. Watch it work on your Mac, interrupt it or take over.</strong></p>
 <p align="center">
-  <a href="https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.1/SkydiveKit-0.3.1-windows-x64.zip"><strong>Download for Windows x64</strong></a> ·
+  <a href="#install-on-mac"><strong>Install the Mac voice plugin</strong></a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#windows-preview">Windows preview</a> ·
   <a href="https://weishuyue.github.io/SkydiveKit/?demo=review">Try the simulator</a> ·
-  <a href="docs/quickstart.md">Quick start</a> ·
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-**macOS** · [DeepSeek Harness voice plugin](plugins/dsh-skydivekit/README.md) · [Desktop runtime](desktop/README.md)
+SkydiveKit is an open-source desktop assistant. [OpenAI Skydive](https://openai.com/index/meet-skydive/) inspired its voice interaction and mid-task handoff. We adapted the Mac runtime from [Saad Kamal’s OpenSky](https://github.com/saadkamal/opensky) under its [MIT license](desktop/LICENSE). SkydiveKit integrates it with DeepSeek Harness (DSH) and adds local Mandarin recognition, cross-window controls and goal tracking.
+
+## Try a voice command
+
+Open a test document in TextEdit, then switch back to your browser. In the **DSH left sidebar**, choose **SkydiveKit → 启动** (Start). With the default Mandarin recognizer, say **“切换到应用文本编辑，然后全选当前文档内容。”** This asks the assistant to switch to TextEdit and select the document’s contents.
+
+[![SkydiveKit home with a Start button, approval preferences, dock icons and a conversation history tab](docs/images/dsh/home.png)](desktop/README.md)
+
+| Listening | Working | Paused by you |
+| :---: | :---: | :---: |
+| ![The dock is waiting for a spoken goal](docs/images/dsh/listening.png) | ![The goal stays at 512 while step two reports 128](docs/images/dsh/working.png) | ![An orange resume button replaces the pause button while mic and screen sharing are paused](docs/images/dsh/paused.png) |
+
+*Version 0.48 built from source, with sample data in the dock.* Drag the icon to move the dock. Click the blue button to pause or the orange button to resume. Click **×** or press **Esc** to end the session. The home page lets you view or clear the last 30 text exchanges held in plugin memory.
+
+## How it works
+
+SkydiveKit leaves the model weights unchanged. The table follows the Mac plugin’s **direct connection to DeepSeek Flash** from spoken instructions to local input. The plugin combines local sampling with streamed replies. It sends selected frames and text without a continuous audiovisual stream or access to Skydive’s internal protocol.
+
+| Capability | DeepSeek API | What SkydiveKit does on the Mac |
+| --- | --- | --- |
+| 🎙️ Voice input | Receives transcribed text | [X-ASR or Whisper](desktop/app/vercel.js) transcribes speech locally. Built-in shortcuts can run without a model request. |
+| 👁️ Screen understanding | Reads a screenshot and the instruction, then answers or proposes an action | The [runtime](desktop/app/main.js) captures the selected display on demand and checks the screen again after input. |
+| 🎞️ Changes over time | Compares 2–4 ordered images in one request | The [sampler](desktop/app/voice-frames.js) checks for changes about every 240 ms during speech. A question about changes triggers a read-only comparison. |
+| 🖱️ Mouse and keyboard | Returns structured tool calls with coordinates or keys | The [action guard](desktop/app/controls/guard.js) checks targets and focus. Local code handles approval and dispatches input. |
+| 🪟 Cross-window tasks | Plans the next step from the new view | The [window controller](desktop/app/mac-display-plan.js) parses explicit app, window or display names and verifies focus before continuing. |
+| 🎯 Persistent goals | Plans from new observations or reports evidence of completion | The [goal tracker](desktop/app/voice-goal.js) keeps the original goal and checks reported values against numeric targets. A progress report alone does not finish the task. |
+| 🛡️ Approval | Proposes actions without granting permission | The [DSH home page](plugins/dsh-skydivekit/client.js) offers per-action approval or no prompts. Window and target checks remain local in both modes. |
+| ⏸ Interruption | Streams responses over a cancellable request | The [voice loop](desktop/app/chat-completions.js) cancels the old request when you speak over it. Manual pause disables the microphone and screen tracks. Completed actions cannot be undone. |
+
+**What did we verify?** In the [synthetic counter test](desktop/scripts/check-voice-goal.js), four calls to the official DeepSeek API observed **64 → 128 → 256 → 512** and stopped at the target. The fixture simulated key presses. This test does not measure success in a real 2048 game. The model can misread values, and brief changes can fall between samples.
+
+## Install on Mac
+
+The screenshots show **0.48.0 built from source**. The [older 0.47.0 installer](https://github.com/weishuyue/SkydiveKit/releases/tag/dsh-v0.47.0) uses the previous right sidebar. For a new installation, build from the repository. If your 0.48.0 installation already shows this interface, you can skip these steps.
+
+1. Use an Apple silicon Mac with Git, Node.js 22.13 or later, npm and Python 3.11 or 3.12. Install DeepSeek Harness in Applications, open it once, save your work and quit with **⌘Q**.
+2. Clone the repository and build the local installer.
+
+```sh
+git clone https://github.com/weishuyue/SkydiveKit.git
+cd SkydiveKit
+bash scripts/dsh-preview/build.sh
+```
+
+3. Extract the ZIP printed by the script. Review and run `Install.command`. Follow the prompts to save your official API key in macOS Keychain. Reopen DSH, choose **SkydiveKit → 启动** and grant Microphone, Screen Recording and Accessibility access when prompted.
+4. Start with **每次确认** (ask before each action). Try “打开计算器” (open Calculator). **无需确认** (no prompts) also allows sending, deleting and paying without another prompt. Ambiguous targets, stalled progress and user takeover can still pause the task.
+
+**Data and cost** · Complex requests send transcripts, context and images of the selected display to DeepSeek. Multi-step tasks can incur multiple API charges. Hide sensitive windows first. If you use DSH’s model connection instead of direct mode, DSH also stores submitted images in its local attachment library.
+
+[Installer and removal](scripts/dsh-preview/README.md) · [DSH plugin](plugins/dsh-skydivekit/README.md) · [Desktop runtime and tests](desktop/README.md) · [Targeting results](docs/deepseek-grounding.md#english)
+
+## Browser example
 
 [![A paraglider over an alpine lake in Squoosh, with the resize controls set to 1200 × 750 and MozJPEG quality 85](examples/squoosh/preview.jpg)](examples/squoosh/README.md)
 
@@ -19,6 +70,8 @@ An independent open-source experiment inspired by <a href="https://openai.com/in
 This **browser example** uses SkydiveKit’s Rust planner with DeepSeek Flash to locate controls in [Squoosh](https://squoosh.app/). The model picked quality, resize and width. The driver checked each target, entered the preset values and verified the file. It runs from source in isolated Chrome. The Windows download has its own task lab.
 
 ## Windows preview
+
+**[Download for Windows x64](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.1/SkydiveKit-0.3.1-windows-x64.zip)** · [Windows quick start](docs/quickstart.md)
 
 - **Type in silence.** In **Task lab**, enter `Look up RK-374` and press Enter to preview. Select **Try offline · No key** for a simulated readback of `LAB317`. No microphone, network or desktop actions are needed.
 - **Run on Windows.** Set up DeepSeek Flash in [Services](docs/desktop-031.md#services). Voice can stay off. Review the parcel and the two allowed windows, then approve one run. The model chooses one action per fresh image. The app compares the page's collection code with fresh text from Notepad. [Harness](plugins/dsh-plugin-skydivekit/README.md) requires the same local approval.
@@ -103,13 +156,17 @@ Rust checks the proposal's shape, bounds and allowed keys. A one-use approval ex
 
 ## What we are testing
 
-[OpenAI's launch post](https://openai.com/index/meet-skydive/) describes continuous desktop video, streaming voice, in-flight steering and real-time safeguards. Its [system card](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive) identifies GPT-6.1 Terra. We use discrete observations, with per-action approval in single-step mode or a single bounded authorization in the task lab. The public playground has voice transcription and replay. The desktop preview has typed instructions, single-window capture and real input on Windows.
+[OpenAI's launch post](https://openai.com/index/meet-skydive/) describes continuous desktop video, streaming voice, in-flight steering and real-time safeguards. Its [system card](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive) identifies GPT-6.1 Terra. The Mac plugin samples individual frames and runs speech recognition and input control locally. The Windows task lab accepts typed or spoken instructions and scopes approval to one test task. The browser simulator supports replay.
 
 We focus on a reproducible failure case. If the recipient, draft, window or target pixels change while an action waits, can the controller reject the old approval? All 36 checks passed in our [four-round browser simulation](docs/benchmark.md). See [the validation report](docs/validation.md) for the separate evidence on model proposals, Windows input and observed outcomes. We have no head-to-head speed or accuracy results.
 
 SkydiveKit is a community project unaffiliated with OpenAI. It contains no proprietary Skydive software, model weights or private streaming interface.
 
 ## Run the tests
+
+For the Mac plugin, run `node --test tests/dsh-*.test.mjs` from the repository root. After [installing the desktop dependencies](desktop/README.md), run `npm run check` in `desktop/` with a standalone Node.js installation. The [counter test](desktop/scripts/check-voice-goal.js) is a separate, opt-in check that uses a paid API.
+
+For the Rust and browser checks, run the following from the repository root.
 
 ```sh
 cargo test --manifest-path src-tauri/Cargo.toml --no-default-features --lib --example deepseek_grounding

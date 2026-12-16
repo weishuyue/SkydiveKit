@@ -19,7 +19,7 @@ npm run smoke
 
 ## DSH 桌面插件 · macOS
 
-[下载预览版 ZIP](https://github.com/weishuyue/SkydiveKit/releases/tag/dsh-v0.47.0) 后解压，运行 `Install.command` 即可安装插件、桌面运行时和本机语音识别，使用钥匙串直连。详见[安装指南](../scripts/dsh-preview/README.md)。以下为开发者手动安装方式。
+要使用 0.48.0 主页和语音浮动栏，请按[源码安装步骤](../README.zh-CN.md#mac-安装)构建 ZIP，并按[安装指南](../scripts/dsh-preview/README.md)运行 `Install.command`。脚本安装插件、桌面运行时和本机语音识别，使用钥匙串直连官方 API。[已发布的 0.47.0 预览包](https://github.com/weishuyue/SkydiveKit/releases/tag/dsh-v0.47.0) 使用旧界面。
 
 DeepSeek 接口与回复校验基于 [OpenSky ad73c90](https://github.com/saadkamal/opensky/tree/ad73c90942dae8d9824d305c5bed1b27b76e501a)。DSH 侧栏通过独立方法查询状态和启停，不会向聊天记录提交轮询命令。
 
@@ -29,7 +29,7 @@ DeepSeek 接口与回复校验基于 [OpenSky ad73c90](https://github.com/saadka
 
 ### 语音浮动栏和操作确认
 
-DSH 开发分支的主页提供两档操作确认。启动前选择，设置会保存在本机。旧的“智能确认”和“仅点击前询问”在这个入口按“每次确认”处理。
+DSH 插件 0.48 的主页提供两档操作确认。启动前选择，设置会保存在本机。旧的“智能确认”和“仅点击前询问”在这个入口按“每次确认”处理。
 
 | 模式 | 行为 |
 | --- | --- |

@@ -1,15 +1,66 @@
 <p align="center"><img src="src-tauri/icons/icon.png" width="64" alt=""></p>
 <h1 align="center">SkydiveKit</h1>
-<p align="center"><strong>让助手操作电脑，随时接管，核对结果。</strong><br>
-受 <a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a> 启发的独立开源实验。</p>
+<p align="center"><strong>说出目标，让 DeepSeek 看屏幕、操作 Mac。你可以随时打断、暂停或接管。</strong></p>
 <p align="center">
-  <a href="https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.1/SkydiveKit-0.3.1-windows-x64.zip"><strong>下载 Windows 版</strong></a> ·
-  <a href="https://weishuyue.github.io/SkydiveKit/">模拟体验</a> ·
-  <a href="docs/quickstart.zh-CN.md">快速上手</a> ·
+  <a href="#mac-安装"><strong>安装 Mac 语音插件</strong></a> ·
+  <a href="#能力对照">能力对照</a> ·
+  <a href="#快速开始">Windows 预览版</a> ·
+  <a href="https://weishuyue.github.io/SkydiveKit/">在线模拟</a> ·
   <a href="README.md">English</a>
 </p>
 
-**macOS** · [DeepSeek Harness 桌面语音插件](plugins/dsh-skydivekit/README.md) · [桌面运行时](desktop/README.md)
+SkydiveKit 是一个开源桌面助手。我们参考了 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 的语音交互和执行中接管体验，基于 [Saad Kamal 的 OpenSky](https://github.com/saadkamal/opensky) 改造了 Mac 桌面运行时，保留其 [MIT 许可与署名](desktop/LICENSE)。我们把它接入 DeepSeek Harness（DSH），加入了本机普通话识别、跨窗口操作和持续目标跟踪。
+
+## 在 Mac 上试一句话
+
+打开一份测试文档，切回浏览器。在 **DSH 左侧栏 → SkydiveKit → 启动** 后，说 **“切换到应用文本编辑，然后全选当前文档内容。”** 浮动栏会显示目标和当前状态。你可以在执行中改口，也可以点暂停。
+
+[![SkydiveKit 主页。左侧启动桌面语音，右侧选择操作确认模式、浮动栏图标或查看历史对话](docs/images/dsh/home.png)](desktop/README.md#语音浮动栏和操作确认)
+
+| 正在聆听 | 执行中 | 手动暂停 |
+| :---: | :---: | :---: |
+| ![浮动栏等待语音目标](docs/images/dsh/listening.png) | ![目标为 512，第 2 步显示当前数值 128](docs/images/dsh/working.png) | ![橙色开始键，麦克风与屏幕共享已暂停](docs/images/dsh/paused.png) |
+
+*以上为 0.48 源码版界面，浮动栏使用示例数据。* 拖动图标可移动浮动栏。点蓝色按钮暂停，点橙色按钮恢复，点 **×** 或按 **Esc** 结束。历史对话仅在插件内存中保留最近 30 轮文字，可在主页清空。
+
+## 能力对照
+
+我们没有修改 DeepSeek 的模型权重。下表以 **Mac 插件直连 DeepSeek Flash** 为例，说明语音、屏幕和桌面操作如何配合。插件用本机采样和流式回复实现交互，没有向模型持续推送音视频，也没有接入 Skydive 的内部协议。
+
+| 能力 | DeepSeek API 收到或返回什么 | SkydiveKit 在 Mac 上做什么 |
+| --- | --- | --- |
+| 🎙️ 听懂语音 | 接收转写后的文字 | [X-ASR 或 Whisper](desktop/app/vercel.js) 在本机识别语音。内置快捷指令可直接执行，无需请求模型。 |
+| 👁️ 看懂屏幕 | 接收指令和当前截图，返回回答或动作建议 | [桌面运行时](desktop/app/main.js) 按需截取选定显示器的画面，操作后再观察结果。 |
+| 🎞️ 看出画面变化 | 在一次请求中比较 2–4 张有序截图 | [本机采样](desktop/app/voice-frames.js) 在说话期间约每 240 毫秒取样、去重。询问变化时才发送多帧，这一轮只读。 |
+| 🖱️ 操作电脑 | 返回结构化工具调用，例如点击坐标和按键 | [动作检查](desktop/app/controls/guard.js) 核验目标和焦点，按所选模式询问，再由本机执行。 |
+| 🪟 跨窗口工作 | 根据切换后的新画面决定下一步 | [窗口切换](desktop/app/mac-display-plan.js) 解析明确的应用、窗口或屏幕名称，检查前台窗口，避免把输入发到别处。 |
+| 🎯 持续追踪目标 | 根据新画面继续规划，或报告完成依据和当前值 | [目标跟踪](desktop/app/voice-goal.js) 保留原始目标，核对模型报告的数值。进度汇报不会直接结束任务。 |
+| 🛡️ 操作确认 | 模型提出动作，不能自行授权 | 在 [DSH 主页](plugins/dsh-skydivekit/client.js) 选“每次确认”或“无需确认”。窗口和目标核验仍由本机执行。 |
+| ⏸ 打断与接管 | 流式返回内容，当前请求可取消 | [语音控制循环](desktop/app/chat-completions.js) 在改口时取消旧请求。手动暂停会停用麦克风和屏幕轨道，已执行的动作无法撤销。 |
+
+**验证过什么？** 在[合成计数器测试](desktop/scripts/check-voice-goal.js)中，DeepSeek 官方 API 经过 4 次请求，依次观察到 **64 → 128 → 256 → 512**，达到目标后停止。按键由测试程序模拟。模型仍可能看错屏幕，这项测试不能证明真实 2048 棋局的胜率。短暂变化也可能在两次采样之间漏掉。
+
+## Mac 安装
+
+本页展示的是 **0.48.0 源码版**。[此前发布的 0.47.0 安装包](https://github.com/weishuyue/SkydiveKit/releases/tag/dsh-v0.47.0) 使用旧版右侧栏。首次安装新版请按下列步骤构建。已在使用 0.48.0 且界面与上图一致的用户无需重装。
+
+1. 准备 Apple 芯片 Mac、Git、Node.js 22.13 或更高版本、npm 和 Python 3.11 或 3.12。将 DeepSeek Harness 安装到“应用程序”，打开一次，保存工作并按 **⌘Q** 退出。
+2. 克隆仓库并生成本机安装包。
+
+```sh
+git clone https://github.com/weishuyue/SkydiveKit.git
+cd SkydiveKit
+bash scripts/dsh-preview/build.sh
+```
+
+3. 解压脚本最后打印的 ZIP，阅读并运行 `Install.command`。按提示将官方 API 密钥保存在 macOS 钥匙串。重开 DSH，点 **SkydiveKit → 启动**，按系统提示允许麦克风、屏幕录制和辅助功能。
+4. 建议先选 **每次确认**，说“打开计算器”。选择 **无需确认** 后，发送、删除和付款也可能直接执行。目标不明确、连续无进展或检测到用户接管时，任务仍可能暂停。
+
+**数据与费用**　直连模式下，复杂指令会把转写文字、上下文和选定屏幕的画面发给 DeepSeek。多步任务可能产生多次 API 费用。请先收起敏感窗口。若改走 DSH 模型连接，发送的截图还会保存在本机 DSH 附件库。
+
+[安装、更新与移除](scripts/dsh-preview/README.md) · [语音插件](plugins/dsh-skydivekit/README.md) · [桌面运行时与测试](desktop/README.md) · [视觉定位实测](docs/deepseek-grounding.md)
+
+## 浏览器示例
 
 [![滑翔伞飞过高山湖泊。Squoosh 实测画面中，图片宽高为 1200 × 750，MozJPEG 画质为 85](examples/squoosh/preview.jpg)](examples/squoosh/README.md#中文)
 
@@ -19,6 +70,8 @@
 这个**浏览器示例**用 SkydiveKit 的 Rust 规划器和 DeepSeek Flash 在 [Squoosh](https://squoosh.app/) 中定位控件。模型依次选中画质、缩放和宽度。驱动逐次核对落点，填入预设数值，最后解码核验成品。示例需要从源码运行，Windows 下载版的多步任务另有独立的测试场景。
 
 ## 快速开始
+
+**Windows 0.3.1 预览版** · [下载 Windows x64](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.1/SkydiveKit-0.3.1-windows-x64.zip) · [Windows 快速上手](docs/quickstart.zh-CN.md)
 
 - **先打字，无需开麦**　打开**多步任务**，输入 `查 RK-374`。选字时按回车只确认候选词，输入完再按回车预览。点**免密钥离线演练**，模拟回读应为 `LAB317`。演练不联网，也不会操作桌面。
 - **运行一次真机查询**　打开[服务设置](docs/desktop-031.md#服务设置)，配置 DeepSeek Flash，语音可保持关闭。核对测试包裹和两个授权窗口，另行批准。模型根据每次新画面选择动作，程序将网页取件码与记事本最新文字比对。[Harness 插件](plugins/dsh-plugin-skydivekit/README.md#中文)也需要本机批准。
@@ -101,7 +154,7 @@ cargo run --release
 
 ## 和官方 Skydive 的关系
 
-[OpenAI 发布说明](https://openai.com/index/meet-skydive/)介绍了持续桌面视频、流式语音、执行中纠偏与实时安全审查，[系统卡](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive)说明底层使用 GPT-6.1 Terra。本项目使用逐帧截图。单步模式逐次审批，多步模式按单次限定任务授权。语音听写与轨迹回放在模拟实验台中提供，Windows 真机端使用文字指令。
+[OpenAI 发布说明](https://openai.com/index/meet-skydive/)介绍了持续桌面视频、流式语音、执行中纠偏与实时安全审查，[系统卡](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive)说明底层使用 GPT-6.1 Terra。Mac 插件按需发送截图，语音转写和输入控制在本机完成。Windows 实验台支持文字指令和可选语音，授权范围限定为一次测试任务。浏览器模拟器可回放操作轨迹。
 
 这是社区独立实现，与 OpenAI 无隶属关系，未包含官方源码、模型权重或内部流式接口。暂未完成与其他项目的同条件速度或成功率对测。
 
