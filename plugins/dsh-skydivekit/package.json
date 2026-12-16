@@ -1,7 +1,8 @@
 {
   "name": "dsh-skydivekit",
-  "version": "0.46.0",
-  "description": "DSH 桌面语音浮动栏、macOS 原生控件操作、通用浏览器操作、公开文档只读浏览、多页寻答、语音追问与播报、离线语音查书、实时语音读屏、中文语音输入、截图问答、窗口定位、连续观察、多步模拟归档和独立浏览器演练。Window grounding and a browser lab for DeepSeek Harness.",
+  "version": "0.47.0",
+  "description": "在 DeepSeek Harness 侧栏启动 Mac 桌面语音。普通话本机转写，使用 DeepSeek 读屏和操作窗口。需配套桌面运行时。",
+  "homepage": "https://github.com/weishuyue/SkydiveKit/releases/tag/dsh-v0.47.0",
   "type": "module",
   "main": "index.js",
   "files": [

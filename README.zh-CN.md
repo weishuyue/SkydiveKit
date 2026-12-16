@@ -6,7 +6,7 @@
 
 你刚看完发给 Maya 的回复，点下批准前，窗口已经切到了 Noah。电脑助手还应该执行刚才的操作吗？SkydiveKit 把这个容易忽略的问题做成了一个可以亲手验证的实验。
 
-**[DeepSeek Harness 插件 v0.46](desktop/README.md)** · 在 Mac 上安装桌面运行时和插件，打开 **DSH 右侧栏 → SkydiveKit → 启动**。看到“正在聆听”就可以说“切换到应用文本编辑，然后全选”。说“停止”、按 Esc 或点同一个按钮即可结束。语音在本机转写，复杂指令将文字和画面发给 DeepSeek。默认通过 DSH 转发并在本机附件库保留截图，也可配置 macOS 钥匙串直连官方 API。
+**[DeepSeek Harness 插件 v0.47](https://github.com/weishuyue/SkydiveKit/releases/tag/dsh-v0.47.0)** · 解压 Apple 芯片 Mac 预览包，运行 `Install.command`，打开 **DSH 右侧栏 → SkydiveKit → 启动**。看到“正在聆听”就可以说“切换到应用文本编辑，然后全选”。说“停止”、按 Esc 或点同一个按钮即可结束。语音在本机转写，复杂指令将文字和画面发给 DeepSeek。ZIP 安装器使用 macOS 钥匙串直连官方 API。单独使用 DSH 转发时，提交的截图会保留在本机附件库。
 
 [![SkydiveKit 模拟收件箱、动作轨迹与发送前确认](docs/playground.png)](https://weishuyue.github.io/SkydiveKit/)
 

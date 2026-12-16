@@ -19,6 +19,10 @@ npm run smoke
 
 ## DSH 桌面插件 · macOS
 
+[下载预览版 ZIP](https://github.com/weishuyue/SkydiveKit/releases/tag/dsh-v0.47.0) 后解压，运行 `Install.command` 即可安装插件、桌面运行时和本机语音识别，使用钥匙串直连。详见[安装指南](../scripts/dsh-preview/README.md)。以下为开发者手动安装方式。
+
+DeepSeek 接口与回复校验基于 [OpenSky ad73c90](https://github.com/saadkamal/opensky/tree/ad73c90942dae8d9824d305c5bed1b27b76e501a)。DSH 侧栏通过独立方法查询状态和启停，不会向聊天记录提交轮询命令。
+
 安装依赖后在本目录运行 `node scripts/install-dsh.js`。脚本将运行时独立复制到 `~/.dsh/local-plugins/`，更新 `skydivekit-desktop` 符号链接，保留旧版本。使用 `dsh plugin --profile desktop add ../plugins/dsh-skydivekit` 安装插件。看不到入口时保存工作并重启 DSH。
 
 在 Mac 上打开 **DSH 右侧栏 → SkydiveKit → 启动**。启动会使用麦克风和屏幕，自动连接 DSH 的 DeepSeek Flash。看到“正在聆听”后可以直接说“向下滚动”。语音在本机转写，复杂指令会将文字和画面发给 DeepSeek，可能计费。提交的截图保留在 DSH 本机附件库，停止不会自动删除。说“停止”、按 Esc 或点侧栏的 **停止** 即可结束。需要授权时，按提示在系统设置中开启辅助功能、屏幕录制和麦克风。
@@ -41,7 +45,7 @@ touch "${DSH_HOME:-$HOME/.dsh}/local-plugins/skydivekit-use-keychain"
 
 在项目根目录运行 `node tests/dsh-smoke.mjs --packed --ui --desktop` 检查单按钮页面和两次启动、停止。这项检查会短暂使用真实麦克风和屏幕。增加 `--spoken-stop` 后改用合成麦克风和测试画面，检查模拟麦克风断开后侧栏仍显示原因，重试后说“停止”恢复为“启动”。两项测试都使用隔离 DSH 配置。macOS 会分别检查启动测试的宿主和 DeepSeek Harness 的权限，仍需在桌面应用中验证一次。
 
-运行 `node tests/dsh-smoke.mjs --packed --ui --desktop --one-click-dialogue` 检查单按钮启动、流式回答期间改口、多轮颜色问答和口头停止。默认回放模型响应。添加 `--live` 并在环境中提供 `DEEPSEEK_API_KEY` 会通过隔离 DSH 发送最多三次请求，可能计费。语音由本机合成，屏幕来自圆形测试画布。测试核对图像来源、取消信号、已完成的历史回答和新画面的颜色，禁止执行模型动作。使用 `--keychain` 代替 `--live` 可测试官方直连。它会使用本机钥匙串中的密钥调用真实 API，最多三次请求。
+运行 `node tests/dsh-smoke.mjs --packed --ui --desktop --one-click-dialogue` 检查单按钮启动、流式回答期间改口、多轮颜色问答和口头停止。默认先注入一次无效响应，检查停止按钮仍可用，再回放正常响应。添加 `--live` 并在环境中提供 `DEEPSEEK_API_KEY` 会通过隔离 DSH 发送最多三次请求，可能计费。语音由本机合成，屏幕来自圆形测试画布。测试核对图像来源、取消信号、已完成的历史回答和新画面的颜色，禁止执行模型动作。使用 `--keychain` 代替 `--live` 可测试官方直连。它会使用本机钥匙串中的密钥调用真实 API，最多三次请求。
 
 要验证真实应用，请先退出计算器并处理系统授权弹窗。运行 `node tests/dsh-smoke.mjs --packed --ui --desktop --one-click-app`，先在模拟授权等待中取消，再从同一侧栏重新启动。测试会用合成麦克风输入“打开计算器”和“停止”，要求真实系统计算器成为前台并保持到本地识别停止。画面来自真实显示器，仅在本机处理。测试会尝试关闭本次打开的计算器。
 
