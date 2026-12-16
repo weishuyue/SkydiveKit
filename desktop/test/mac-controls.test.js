@@ -77,8 +77,13 @@ function fixture(t) {
       state.created = id;
       return retain(app);
     },
-    AXUIElementSetMessagingTimeout: (el, seconds) =>
-      +(el === desktop || seconds > 0.04),
+    AXUIElementSetMessagingTimeout(el, seconds) {
+      if (el === desktop) return 1;
+      if (seconds <= 0.04) return 0;
+      if (el.AXRole !== "AXButton" || seconds !== 0.25) return 1;
+      state.pressTimeoutFor = el;
+      return state.rejectTimeout ? 1 : 0;
+    },
     AXUIElementGetPid(el, out) {
       out[0] = el.pid;
       return 0;
@@ -156,6 +161,17 @@ test("macOS returns stable opaque IDs and absolute logical coordinates", (t) => 
   assert.deepEqual(target(ax), first);
   ax.dispose();
   assert.equal(ax.press(first), false);
+});
+
+test("only a verified native button press has a longer response budget", (t) => {
+  const ax = fixture(t);
+  const request = target(ax);
+  assert(ax.matches(request));
+  assert.equal(ax.pressTimeoutFor, undefined);
+  ax.rejectTimeout = true;
+  assert.equal(ax.press(request), false);
+  assert.equal(ax.pressTimeoutFor, ax.button);
+  assert.deepEqual(ax.performed, []);
 });
 
 test("macOS omits sensitive labels, fields, hidden and off-window controls", (t) => {
