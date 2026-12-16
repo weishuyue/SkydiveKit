@@ -1,6 +1,6 @@
 # Mac 桌面语音验收记录
 
-2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.31.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
+2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.32.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
 
 本轮以 [OpenSky 桌面版](https://github.com/saadkamal/opensky/tree/a838a07d1c24d1f1a445f79e7a1f7fa44fb6ddb8) 和 [Skydive 公开介绍](https://openai.com/index/meet-skydive/) 为对照。运行步骤见[桌面说明](../desktop/README.md)。实际控制操作限定在本次创建的窗口和系统计算器。语音来自 macOS 合成的普通话音频。
 
@@ -29,6 +29,7 @@
 | 0.24 流式普通话跨应用 | 通过 | 打包的 DSH 侧栏与真实 DeepSeek 完成五次请求。滚动独立 Chrome、读到“海棠”、启动计算器、复查、追问，最后语音撤回真实确认框。另在本机已安装的 desktop 配置中验证启动、权限状态和退出 |
 | 0.25 说话期间的画面变化 | 通过 | 合成语音提问时将测试画布上的蓝圆改成橙圆。打包的 DSH 插件向真实 DeepSeek 提交两帧，单次请求按顺序答对两种颜色。未开放工具，未执行桌面操作 |
 | 0.26 短暂画面变化 | 通过 | 独立计时器让蓝圆变成橙色约 600 毫秒，再恢复蓝色。DSH 打包插件将三帧按时间顺序传给真实 DeepSeek，一次请求答对“蓝、橙、蓝”。测试用合成画布和合成普通话，没有提交个人桌面 |
+| 开口前的短暂画面变化 | 桌面和 DSH 回放、真实 DeepSeek 通过 | 确认偏好设置默认关闭后，在临时配置中开启。蓝圆在开口前变成橙色约 600 毫秒，再恢复蓝色。提问时变为绿色。DSH 0.32 打包插件仅提交蓝、橙、蓝三帧，未提交绿色，不提供工具。真实 DeepSeek 单次请求按顺序答对。第一次测试的画布流仍显示占位图，改为创建流前绘制蓝圆。两次蓝色画面的 JPEG 编码不同，分别核对每一帧的来源、颜色和顺序 |
 | 原生点击、键入、快捷键 | 驱动通过 | 独立 Chrome 收到系统点击，输入“北京 Sky”，按 ⌘A 并替换为“海棠”成功。独立测试未代替用户点击批准按钮 |
 | 系统文本编辑 | 驱动通过 | 验证临时文档 URL 和选区，输入“北京 · 海棠”，按 ⌘S 保存，读回磁盘内容一致，文档及测试进程已关闭 |
 | 同一会话切换应用与追问 | 首次超时，之后连续通过两次 | 在 DSH 中先滚动真实 Chrome，再经 DeepSeek 打开计算器，撤去示意图后追问应用名。模型回答正确，确认框中说“停止”结束会话。首次超时原因待查 |
@@ -59,6 +60,8 @@ node tests/dsh-smoke.mjs --packed --ui --desktop --visual-point --live
 node tests/dsh-smoke.mjs --packed --ui --desktop --changes --replay
 node tests/dsh-smoke.mjs --packed --ui --desktop --changes --live
 node tests/dsh-smoke.mjs --packed --ui --desktop --changes --transient --live
+node tests/dsh-smoke.mjs --packed --ui --desktop --changes --transient --before-speech --replay
+node tests/dsh-smoke.mjs --packed --ui --desktop --changes --transient --before-speech --live
 node tests/dsh-smoke.mjs --packed --ui --desktop --cross-app --replay
 node tests/dsh-smoke.mjs --packed --ui --desktop --live
 node tests/dsh-smoke.mjs --packed --ui --desktop --live --calculator
