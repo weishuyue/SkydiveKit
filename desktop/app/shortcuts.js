@@ -77,4 +77,21 @@ function shortcut(text, platform) {
   if (/^(?:take a |copy a )?screenshot$/.test(text))
     return { action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 };
 }
-module.exports = { shortcut };
+// Reuse the same bindings as English. In browsers the ninth shortcut
+// means "last", so only accept explicit ordinal positions one to eight.
+function mandarinTab(input, language) {
+  if (!["auto", "zh", "zh-Hans", "zh-Hant"].includes(language)) return;
+  const match =
+    /^(?:请|請)?(?:切换到|切換到|切换|切換|换到|換到)?(上一|下一|最后一|最後一|第\s*[一二三四五六七八1-8])\s*[个個]?(?:标签页|標籤頁|分頁)[。.!！]?$/u.exec(
+      input.trim(),
+    );
+  if (!match) return;
+  const order = match[1];
+  if (order === "上一") return shortcut("previous tab");
+  if (order === "下一") return shortcut("next tab");
+  if (order.startsWith("最")) return shortcut("last tab");
+  const digit = order.at(-1);
+  const index = "一二三四五六七八".indexOf(digit) + 1;
+  return shortcut("tab " + (index || digit));
+}
+module.exports = { shortcut, mandarinTab };

@@ -85,3 +85,39 @@ test("only two explicit Mac window shortcuts pass validation, always alone", () 
     [{ action: "type", text: "cmd+grave" }],
   );
 });
+
+test("Mandarin tab requests reuse the browser shortcuts only for complete phrases", () => {
+  const shortcuts = new LocalCommands();
+  for (const [phrase, chord] of [
+    ["上一个标签页", "ctrl+shift+tab"],
+    ["請切換到下一個分頁。", "ctrl+tab"],
+    ["切换到第二个标签页", "primary+2"],
+    ["换到第 3 个标签页", "primary+3"],
+    ["第八个标签页", "primary+8"],
+    ["最後一個標籤頁", "primary+9"],
+    ["最后一个标签页", "primary+9"],
+  ]) {
+    for (const lang of ["auto", "zh-Hans", "zh-Hant", "zh"]) {
+      const step = shortcuts.match(phrase, lang, true);
+      assert.deepEqual(step, { action: "press", text: chord });
+      assert.equal(needsReview(step), false);
+      assert.deepEqual(validate([step]), [step]);
+    }
+    assert.equal(shortcuts.match(phrase, "zh-Hans", false), undefined);
+    assert.equal(shortcuts.match(phrase, "en", true), undefined);
+  }
+  for (const phrase of [
+    "不要切换到第一个标签页",
+    "第二个标签页是什么",
+    "上一个标签页？",
+    "下一个标签页然后点击",
+    "打开新标签页",
+    "第九个标签页",
+    "第9个标签页",
+    "第11个标签页",
+    "下一页",
+    "上一个标签",
+    "关闭标签页",
+  ])
+    assert.equal(shortcuts.match(phrase, "zh-Hans", true), undefined);
+});
