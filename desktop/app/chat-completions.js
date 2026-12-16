@@ -1,3 +1,4 @@
+const { displayPlan, startPlan } = require("./mac-display-plan");
 const { displayTarget } = require("./mac-displays");
 const { focusTarget } = require("./mac-activate");
 const { VoiceFrames, RecentFrames, earlierFrames } = require("./voice-frames");
@@ -63,27 +64,44 @@ class ChatCompletions {
     let compare = false,
       before;
     try {
-      if (pending?.stream || (audio && this.speech.recognize)) {
+      const spoken = pending?.stream || (audio && this.speech.recognize);
+      if (spoken) {
         this.arm();
         this.status("Transcribing locally…");
         text = await this.speech.transcript(audio, turn.signal, pending);
         if (turn.signal.aborted) return;
         if (this.stopPhrase?.(text) && this.endVoice) return this.endVoice();
         if (!text || this.reviewOnly) return this.done("Listening…");
+      }
+      const plan =
+        this.switchDisplay &&
+        this.focusRunning &&
+        displayPlan(text, this.language);
+      let destination;
+      if (plan) {
+        this.arm();
+        destination = await startPlan(this, plan, turn.signal);
+        if (turn.signal.aborted) return;
+        if (!destination.check) return this.done(destination.message);
+        text = plan.task;
+        preview = null;
+      }
+      if (spoken || plan) {
         const display =
-          this.switchDisplay && displayTarget(text, this.language);
+          !plan && this.switchDisplay && displayTarget(text, this.language);
         if (display) {
           const result = await this.switchDisplay(display);
           if (!turn.signal.aborted) this.done(result);
           return;
         }
-        if (this.asksBeforeSpeech?.(text)) {
+        if (!plan && this.asksBeforeSpeech?.(text)) {
           before = preview?.before;
           if (!before || before.length < 2)
             return this.done(this.recallStatus(!!this.recent, before?.length));
         }
         if (preview) delete preview.before;
-        compare = !!before || (this.voiceFrames && this.comparing?.(text));
+        compare =
+          !plan && (!!before || (this.voiceFrames && this.comparing?.(text)));
         if (!compare) preview = null;
         if (compare && !before && !preview?.frames.length)
           return this.done(this.comparisonStatus(false));
@@ -94,7 +112,14 @@ class ChatCompletions {
               this.language,
               this.constructor.macWindows,
             );
-        if (step) {
+        if (
+          step &&
+          (!plan ||
+            (step.action === "press" &&
+              /^(?:primary\+[1-9a]|ctrl\+(?:shift\+)?tab)$/i.test(step.text)))
+        ) {
+          if (destination && !(await destination.check()))
+            return this.done(destination.stopped);
           const result = await this.act(
             validate([step], this.constructor.macWindows),
             true,
@@ -105,13 +130,16 @@ class ChatCompletions {
           return;
         }
         const focus =
-          !compare && this.focusRunning && focusTarget(text, this.language);
+          !plan &&
+          !compare &&
+          this.focusRunning &&
+          focusTarget(text, this.language);
         if (focus) {
           const result = await this.focusRunning(focus);
           if (!turn.signal.aborted) this.done(result);
           return;
         }
-        if (!compare && this.point && (await this.point(text))) {
+        if (!plan && !compare && this.point && (await this.point(text))) {
           if (!turn.signal.aborted) this.done("Marked");
           return;
         }
@@ -162,6 +190,8 @@ class ChatCompletions {
         ];
         messages.push({ role: "user", content });
         this.status("Thinking…");
+        if (!i && destination && !(await destination.check()))
+          return this.done(destination.stopped);
         const requestSignal = AbortSignal.any([
           turn.signal,
           AbortSignal.timeout(90000),
@@ -232,6 +262,8 @@ class ChatCompletions {
           message.tool_calls[0].function?.name !== tool.name
         )
           throw Error("Unsupported tool request.");
+        if (!i && destination && !(await destination.check()))
+          return this.done(destination.stopped);
         const call = message.tool_calls[0];
         if (typeof call.id !== "string" || seen.has(call.id))
           throw Error("Paused · Duplicate tool request.");

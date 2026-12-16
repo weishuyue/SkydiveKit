@@ -28,8 +28,9 @@ const {
   languageInstructions,
   whisperLanguage,
 } = require("./languages");
+const { displayPlan } = require("./mac-display-plan");
 const { displayTarget, chooseDisplay } = require("./mac-displays");
-const { focusTarget, activate } = require("./mac-activate");
+const { focusTarget, activateTarget } = require("./mac-activate");
 const { LocalCommands, folders, programs, validate } = require("./commands");
 const Live = require("./realtime");
 const { Gemini } = require("./gemini");
@@ -157,7 +158,7 @@ const dsh = require("./dsh");
 const hosted = () => dsh.managed && provider() === "deepseek";
 const apiKey = () =>
   hosted() ? null : readKey(provider(), config, safeStorage);
-async function switchDisplay(target) {
+async function switchDisplay(target, continuing = false) {
   if (
     !mac ||
     provider() !== "deepseek" ||
@@ -172,10 +173,12 @@ async function switchDisplay(target) {
     targetDisplay().id,
     target,
   );
-  if (!choice)
-    return zh
+  if (!choice) {
+    const message = zh
       ? "找不到唯一的目标屏幕，未切换。"
       : "No unique display matches. Screen unchanged.";
+    return continuing ? { ready: false, message } : message;
+  }
   const { display, number, same } = choice;
   if (!same) {
     // Speech onset and typed submissions interrupt the previous turn before
@@ -196,6 +199,7 @@ async function switchDisplay(target) {
     if (token !== epoch || targetDisplay().id !== display.id)
       throw Error("Cancelled");
   }
+  if (continuing) return { ready: true };
   return zh
     ? "浮动栏已在屏幕 " + number + "，前台应用未切换。"
     : "Bar on display " + number + ". App focus unchanged.";
@@ -386,16 +390,45 @@ function watchEscape() {
     });
 }
 let focusRequest;
-async function focusRunning(name) {
+async function focusRunning(name, continuing = false) {
   if (reviewing() || !mac || provider() !== "deepseek")
     throw Error("Cancelled");
   const controller = (focusRequest = new AbortController());
   try {
-    return await activate(
+    const { message, pid } = await activateTarget(
       name,
       languageCode(config.language),
       controller.signal,
     );
+    if (!continuing) return message;
+    if (!pid) return { message };
+    const { id, bounds } = targetDisplay();
+    // Allow the newly activated app to draw before observing or dispatching.
+    await delay(180, undefined, { signal: controller.signal });
+    const snapshot = await guard.access.run("snapshot", {
+      expected: { pid, bounds },
+    });
+    controller.signal.throwIfAborted();
+    if (!snapshot?.window) return {};
+    const token = epoch;
+    return {
+      message,
+      async verify() {
+        await guard.observation?.map;
+        if (token !== epoch || targetDisplay().id !== id || reviewing())
+          return false;
+        const focused = await guard.access.run("focused", {
+          window: snapshot.window,
+          expected: { pid, bounds },
+        });
+        return (
+          !!focused &&
+          token === epoch &&
+          !reviewing() &&
+          targetDisplay().id === id
+        );
+      },
+    };
   } finally {
     if (focusRequest === controller) focusRequest = null;
   }
@@ -1061,6 +1094,15 @@ ipcMain.on("command", async (_, input) => {
     await release();
     if (token !== epoch) return;
 
+    if (
+      mac &&
+      provider() === "deepseek" &&
+      displayPlan(input, languageCode(config.language))
+    ) {
+      const client = connect();
+      await client.ask(input);
+      return;
+    }
     if (display) {
       const result = await switchDisplay(display);
       if (token === epoch) finish(result);

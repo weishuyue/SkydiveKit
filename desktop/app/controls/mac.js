@@ -391,8 +391,8 @@ function createAdapter(lib) {
   return {
     snapshot: ({ signal, frontPid, expected } = {}) =>
       run(null, false, signal, frontPid, expected),
-    focused: ({ window, signal, frontPid }) =>
-      run({ window, windowOnly: true }, false, signal, frontPid),
+    focused: ({ window, signal, frontPid, expected }) =>
+      run({ window, windowOnly: true }, false, signal, frontPid, expected),
     matches: (target) =>
       run(target ?? {}, false, target?.signal, target?.frontPid),
     press: (target) =>

@@ -337,6 +337,13 @@ test("a named application must own the focused window on the requested display",
   assert.equal(ax.focused({ frontPid, window: result.window }), true);
   ax.win.AXPosition.pair[0] += 1;
   assert.equal(ax.focused({ frontPid, window: result.window }), false);
+  ax.win.AXPosition.pair[0] = 100;
+  assert.equal(ax.snapshot({ frontPid }).window, result.window);
+  assert.equal(
+    ax.focused({ frontPid, window: result.window, expected }),
+    false,
+  );
+  ax.win.AXPosition.pair[0] = -799;
   assert.equal(ax.snapshot({ expected }), null);
   for (const bad of [
     { ...expected, pid: frontPid + 1 },
