@@ -113,3 +113,65 @@ test("a rejected action or failed stream never replays input or contaminates the
     client.close();
   }
 });
+
+test("DeepSeek follows approval mode and re-plans one unsent click at most once", async () => {
+  for (const unattended of [true, false]) {
+    let attempts = 0,
+      frames = 0,
+      result;
+    const client = new DeepSeek(
+      "",
+      {
+        unattended,
+        arm() {},
+        status() {},
+        cancel() {},
+        error: assert.fail,
+        frame: () => "screen" + ++frames,
+        recoverTurn: (phase, error) => turnNotice(phase, error)?.text,
+        done: (text) => (result = text),
+        act(steps) {
+          attempts++;
+          assert.equal(steps[0].x, frames * 100);
+          if (attempts === 1 || !unattended)
+            throw Object.assign(
+              Error("Paused · The target changed. Ask again."),
+              { code: "CLICK_NOT_SENT" },
+            );
+        },
+      },
+      async (_, opts) => {
+        const { messages } = JSON.parse(opts.body);
+        assert.equal(
+          messages[0].content.includes("wait for explicit confirmation"),
+          !unattended,
+        );
+        if (frames === 2)
+          assert.match(messages.at(-2).content, /No click was sent/);
+        const message =
+          frames === 3
+            ? { content: "done" }
+            : {
+                tool_calls: [
+                  {
+                    id: "click" + frames,
+                    type: "function",
+                    function: {
+                      name: "desktop",
+                      arguments: JSON.stringify({
+                        steps: [{ action: "click", x: 100 * frames, y: 230 }],
+                      }),
+                    },
+                  },
+                ],
+              };
+        return Response.json({ choices: [{ message }] });
+      },
+    );
+    await client.ask("click search");
+    assert.equal(attempts, 2);
+    assert.equal(frames, unattended ? 3 : 2);
+    assert.equal(result, unattended ? "done" : "目标已变化，已停止本次操作。");
+    client.close();
+  }
+});

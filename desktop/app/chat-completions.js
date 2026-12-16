@@ -5,7 +5,7 @@ const { focusTarget } = require("./mac-activate");
 const { VoiceFrames, RecentFrames, earlierFrames } = require("./voice-frames");
 const { Speech } = require("./speech");
 const { readMessage } = require("./chat-stream");
-const { instructions, singleStepInstructions } = require("./realtime");
+const { desktopInstructions } = require("./realtime");
 const { tool, validate, LocalCommands } = require("./commands");
 
 class ChatCompletions {
@@ -178,9 +178,10 @@ class ChatCompletions {
         {
           role: "system",
           content:
-            (available.parameters.properties.steps.maxItems === 1
-              ? singleStepInstructions
-              : instructions) +
+            desktopInstructions(
+              available.parameters.properties.steps.maxItems === 1,
+              this.unattended === true,
+            ) +
             "\n" +
             this.preferences +
             (pointing ? "\n" + pointing.instructions : ""),
@@ -194,6 +195,8 @@ class ChatCompletions {
           }
         : { type: "text", text };
       const seen = new Set();
+      let refreshed = false;
+      let skipped = false;
       for (let i = 0; i < 20; i++) {
         this.arm();
         this.status("Looking…");
@@ -214,7 +217,12 @@ class ChatCompletions {
           return this.done(trip.stopped);
         const content = [
           i
-            ? { type: "text", text: "Updated screen after your actions." }
+            ? {
+                type: "text",
+                text: skipped
+                  ? "Fresh screen. Previous click was not sent."
+                  : "Updated screen after your actions.",
+              }
             : prompt,
           ...(!i && routedTrip
             ? [
@@ -373,7 +381,24 @@ class ChatCompletions {
         } else {
           const checked = validate(steps, this.constructor.macWindows);
           phase = "action";
-          result = await this.act(checked);
+          skipped = false;
+          try {
+            result = await this.act(checked);
+          } catch (error) {
+            if (
+              error.code !== "CLICK_NOT_SENT" ||
+              refreshed ||
+              trip ||
+              plan ||
+              checked.length !== 1 ||
+              !checked[0].action.includes("click") ||
+              turn.signal.aborted
+            )
+              throw error;
+            refreshed = skipped = true;
+            result =
+              "Target moved before input. No click was sent. Locate the requested target again on the fresh screen. Do not repeat completed steps.";
+          }
         }
         if (turn.signal.aborted) return;
         content.splice(1);

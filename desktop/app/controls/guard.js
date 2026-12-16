@@ -83,6 +83,7 @@ class Guard {
   clearObservation() {
     this.observation = this.retry = this.cached = this.attempt = null;
     this.unverified = false;
+    this.refreshWindow = null;
   }
   get signal() {
     return this.controller.signal;
@@ -142,6 +143,13 @@ class Guard {
     }
     const current = (this.observation = { frame });
     current.map = this.map(current);
+    if (this.refreshWindow) {
+      const expected = this.refreshWindow;
+      this.refreshWindow = null;
+      await current.map;
+      if (this.observation !== current || current.window !== expected) stale();
+      await this.verifyWindow(current, this.signal);
+    }
     if (!share) return "";
     const controls = await current.map;
     return this.observation === current ? hints(controls) : "";
@@ -251,7 +259,8 @@ class Guard {
     const scope = typing
       ? await this.typingTarget(observation, signal, 0)
       : undefined;
-    if (askForAction(this.reviewMode(), step, item)) {
+    const ask = askForAction(this.reviewMode(), step, item);
+    if (ask) {
       if (!(await this.approve({ step, item, frame, signal, scope })))
         throw Object.assign(Error("Action cancelled"), {
           code: "ACTION_CANCELLED",
@@ -267,7 +276,28 @@ class Guard {
     {
       const now = await this.read();
       signal.throwIfAborted();
-      if (!this.patchMatches(frame, now, step)) stale();
+      if (!this.patchMatches(frame, now, step)) {
+        // Only a changed patch in the same window, before any input or
+        // approval, can be re-observed. Never retry a native press.
+        if (
+          now &&
+          verify &&
+          observation.window &&
+          click &&
+          !ask &&
+          !this.unverified
+        ) {
+          await this.verifyWindow(observation, signal);
+          await check();
+          signal.throwIfAborted();
+          this.refreshWindow = observation.window;
+          throw Object.assign(
+            Error("Paused · The target changed. Ask again."),
+            { code: "CLICK_NOT_SENT" },
+          );
+        }
+        stale();
+      }
     }
     await check();
     if (typing) return { frame, typing: { observation, scope, signal } };

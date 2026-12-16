@@ -954,6 +954,7 @@ function connect() {
       ...(mode === "deepseek"
         ? {
             reviewing,
+            unattended: reviewMode(config.reviewMode) === "never",
             recoverTurn(phase, error) {
               if (!dsh.oneClick || !voice) return;
               const notice = require("./voice-failure").turnNotice(

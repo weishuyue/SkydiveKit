@@ -744,3 +744,27 @@ test("unattended typing preserves focus and chunk validation, and Stop cancels a
   );
   assert.deepEqual(events, []);
 });
+
+test("only an unsent click may refresh in the same focused window", async () => {
+  for (const switched of [true, false]) {
+    let id = "A";
+    const { guard, events } = setup({
+      snapshot: () => ({ ...view(button), window: id }),
+      focused: () => true,
+      mode: "never",
+      screen: ["changed", "changed"],
+    });
+    await guard.observe("before");
+    await assert.rejects(guard.before(click, noop), { code: "CLICK_NOT_SENT" });
+    assert.deepEqual(events, []);
+    if (switched) {
+      id = "B";
+      await assert.rejects(guard.observe("changed"), /target changed/);
+      assert.deepEqual(events, []);
+    } else {
+      await guard.observe("changed");
+      await guard.before(click, noop);
+      assert.deepEqual(events, ["press"]);
+    }
+  }
+});

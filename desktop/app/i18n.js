@@ -319,7 +319,7 @@ const simplifiedChinese = {
   "Couldn’t match a control in the active window.":
     "在当前窗口中找不到匹配的控件。",
   "No visible change. Check the result before continuing.":
-    "画面没有明显变化。请确认操作结果后再继续。",
+    "画面没有明显变化，未重复操作。",
   "Display changed. Ask again.": "显示设置已更改。请重新发出指令。",
   Marked: "已标记",
   "Share control names with the model": "与模型共享控件名称",
