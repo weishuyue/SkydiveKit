@@ -121,7 +121,7 @@ async function startVoice(automatic) {
   }
   stream = mic;
   stream.getAudioTracks()[0].onended = () => {
-    if (stream === mic) sky.send("stop");
+    if (stream === mic) sky.send("stop", "mic");
   };
   context = new AudioContext({ sampleRate: session.rate || 24000 });
   await context.audioWorklet.addModule("audio.js");
@@ -199,7 +199,7 @@ function capture() {
     }
     display = s;
     s.getVideoTracks()[0].onended = () => {
-      if (s === display) sky.send("stop");
+      if (s === display) sky.send("stop", "screen");
     };
     video.srcObject = s;
     await video.play();

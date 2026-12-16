@@ -14,6 +14,7 @@ const record = value => writeFileSync(result, value);
 // First launch waits for cancellation without prompting macOS. The next
 // launch still performs every real permission check before opening media.
 const cancelled = join(dir, 'cancelled');
+const lost = join(dir, 'mic-lost');
 const attach = dsh.attach;
 dsh.attach = options => attach({
   ...options,
@@ -59,7 +60,14 @@ const report = dsh.voiceState;
 dsh.voiceState = state => {
   if (state === 'listening') {
     if (dialogue) session.start();
-    else play(open || stop);
+    else if (!launchApp && !existsSync(lost)) {
+      writeFileSync(lost, 'disconnect');
+      bar.executeJavaScript(`setTimeout(() => {
+        const track = stream.getAudioTracks()[0];
+        track.stop();
+        track.dispatchEvent(new Event('ended'));
+      }, 1600)`);
+    } else play(open || stop);
   }
   if (state === 'stopped' && !existsSync(result)) {
     if (existsSync(join(dir, 'preferences.json'))) record('preferences changed');

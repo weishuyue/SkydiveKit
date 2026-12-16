@@ -524,8 +524,9 @@ function cancel() {
     overlay.webContents.send("clear");
   }
 }
-function stop(message = "") {
-  if (voice) dsh.voiceState("stopped");
+function stop(message = "", reason) {
+  if (reason) dsh.voiceState("failed " + reason);
+  else if (voice) dsh.voiceState(message ? "failed session" : "stopped");
   shortcuts.reset();
   clearTimeout(idleTimer);
   clearTimeout(escapeTimer);
@@ -966,7 +967,10 @@ function connect() {
       done: finish,
       preview: () => visibility?.restore(),
       error: (message) => {
-        stop(message);
+        const connection =
+          hosted() &&
+          /^DSH (DeepSeek request failed|connection unavailable)/.test(message);
+        stop(message, connection ? "provider" : undefined);
         if (
           mode === "chatgpt" &&
           /Sign in with ChatGPT|available ChatGPT vision model|Codex CLI/.test(
@@ -1069,9 +1073,7 @@ ipcMain.on("resize", (event, height, settings) => {
 });
 ipcMain.on("stop", (event, failure) => {
   if (event.sender !== bar.webContents) return;
-  if (["asr", "mic", "screen"].includes(failure))
-    dsh.voiceState("failed " + failure);
-  stop();
+  stop("", ["asr", "mic", "screen"].includes(failure) ? failure : undefined);
 });
 ipcMain.on("hide", () => {
   stop();
@@ -1370,7 +1372,8 @@ else
         const next = screen.getDisplayMatching(bar.getBounds()).id;
         if (barDisplay === next) return;
         barDisplay = next;
-        if (provider() === "deepseek") stop(tr("Display changed. Ask again."));
+        if (provider() === "deepseek")
+          stop(tr("Display changed. Ask again."), "display");
       });
     }
     if (process.platform === "win32")
@@ -1416,7 +1419,7 @@ else
       if (bar.isDestroyed()) return;
       if (mac) barDisplay = screen.getDisplayMatching(bar.getBounds()).id;
       if (busy || reviewing() || (mac && provider() === "deepseek"))
-        stop(tr("Display changed. Ask again."));
+        stop(tr("Display changed. Ask again."), "display");
       position(bar.getBounds().height);
     }
     screen.on("display-metrics-changed", resetDisplay);

@@ -117,6 +117,14 @@ export async function exercisePanel(url, live, fixture) {
         assert.equal(await readFile(fixture.result.replace(/result$/, 'cancelled'), 'utf8'), 'cancelled');
         assert.equal(await pane.getAttribute('data-phase'), 'idle');
         console.log('Cancelled during simulated permission wait before voice startup.');
+        if (!dialogue && !launchApp) {
+          await launch.click();
+          await pane.getByRole('status').filter({ hasText: '正在聆听' }).waitFor({ timeout: 35000 });
+          await pane.getByRole('alert').filter({ hasText: '麦克风连接中断' }).waitFor();
+          await launch.waitFor();
+          assert.equal(await pane.getByRole('button').count(), 1);
+          console.log('Simulated microphone loss left a visible error and a single retry button.');
+        }
       }
       for (let attempt = 0; attempt < (spokenStop ? 1 : 2); attempt++) {
         await launch.click();

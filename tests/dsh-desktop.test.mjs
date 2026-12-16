@@ -283,3 +283,28 @@ test('cancel while permission pending ignores all late readiness signals', async
   assert.match((await desktop.execute('状态')).text, /已关闭/);
   assert.deepEqual(commands, ['quit\n']);
 });
+
+test('a failed live session leaves a useful sidebar error after the child exits', async () => {
+  for (const [reason, expected] of [
+    ['provider', /DeepSeek 请求失败/], ['mic', /麦克风连接中断/], ['screen', /屏幕共享已中断/],
+    ['session', /桌面语音运行中断/], ['display', /显示器已变更/], ['exit', /意外退出/],
+    ['disconnect', /连接已断开/],
+  ]) {
+    const { desktop, pipe, child } = fixture();
+    const start = desktop.execute('一键启动');
+    pipe.push('ready 111 1 dsh listen\nlistening\n');
+    assert.equal((await start).text, '正在聆听');
+    if (reason === 'exit') child.emit('close', 1);
+    else if (reason === 'disconnect') pipe.emit('error', Error('sensitive data'));
+    else pipe.push('failed ' + reason + '\nstopped\n');
+    await new Promise(resolve => setImmediate(resolve));
+    const state = await desktop.execute('状态');
+    assert.equal(state.kind, 'error');
+    assert.match(state.text, expected);
+    assert.doesNotMatch(state.text, /sensitive/);
+    assert.deepEqual(await desktop.execute('状态'), state);
+    await desktop.execute('停止');
+    assert.match((await desktop.execute('状态')).text, /已关闭/);
+    await desktop.dispose();
+  }
+});

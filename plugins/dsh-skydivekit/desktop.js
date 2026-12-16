@@ -73,7 +73,7 @@ export function createDesktop(start = launch, ctx) {
       clearTimeout(run.kill);
       run.model?.cancel();
       if (active === run) {
-        if (!run.stopping && run.permission) lastFailure = error(failed);
+        if (!run.stopping && listen) lastFailure = error(run.listening ? '桌面语音意外退出，请重新启动。' : failed);
         active = null;
       }
       run.opened.resolve(error(failed));
@@ -83,7 +83,7 @@ export function createDesktop(start = launch, ctx) {
     child.once('error', () => { if (!child.pid) finish(); });
     function abort(text) {
       if (active !== run || run.stopping) return;
-      if (run.permission) lastFailure = error(text);
+      if (listen) lastFailure = error(text);
       run.opened.resolve(error(text));
       void stop();
     }
@@ -93,7 +93,8 @@ export function createDesktop(start = launch, ctx) {
     }
     const timeout = '语音启动超时，请检查本机语音模型、麦克风和屏幕录制权限后重试。';
     deadline(listen ? 30000 : 12000, listen ? timeout : failed);
-    pipe.on('error', () => { if (active === run) void stop(); });
+    const disconnect = () => abort('与桌面浮动栏的连接已断开，请重新启动。');
+    pipe.on('error', disconnect);
     createInterface({ input: pipe }).on('line', line => {
       if (active !== run || run.stopping) return;
       if (listen && !run.ready && /^access (mic|input|screen)$/.test(line)) {
@@ -113,14 +114,25 @@ export function createDesktop(start = launch, ctx) {
         if (line === 'listening') {
           clearTimeout(run.timer);
           run.permission = null;
+          run.listening = true;
           run.status = '正在聆听';
           run.opened.resolve(ok(run.status));
           return;
         }
-        if (line === 'stopped') return abort('已停止。');
+        if (line === 'stopped') {
+          run.opened.resolve(error('已停止。'));
+          return void stop();
+        }
+        if (line === 'failed provider') return abort('DeepSeek 请求失败，语音已停止。请检查 DSH 的模型连接和网络后重试。');
+        if (line === 'failed display') return abort('显示器已变更，语音已停止。请确认显示器连接后重新启动。');
+        if (line === 'failed session') return abort('桌面语音运行中断，请检查本机语音服务和屏幕共享后重试。');
         if (line === 'failed asr') return abort('本机语音识别未启动，请检查 X-ASR 或 Whisper 是否安装。');
-        if (line === 'failed mic') return abort('麦克风未启动，请检查系统输入设备和权限。');
-        if (line === 'failed screen') return abort('无法读取屏幕，请检查屏幕录制权限后重试。');
+        if (line === 'failed mic') return abort(run.listening
+          ? '麦克风连接中断，语音已停止。请检查输入设备后重新启动。'
+          : '麦克风未启动，请检查系统输入设备和权限。');
+        if (line === 'failed screen') return abort(run.listening
+          ? '屏幕共享已中断，语音已停止。请检查屏幕录制权限后重试。'
+          : '无法读取屏幕，请检查屏幕录制权限后重试。');
       }
       if (run.ready) return run.model?.receive(line);
       const state = /^ready ([01])([01])([01]) ([01])( dsh)?( listen)?$/.exec(line);
@@ -140,7 +152,7 @@ export function createDesktop(start = launch, ctx) {
         (managed ? '已连接 DSH，发送的截图会保存在本机附件库。' : state[4] === '0' ? '请在浮动栏设置 DeepSeek API Key。' : 'DeepSeek 已配置。');
       run.ready = true;
       run.opened.resolve(ok(run.status));
-    }).on('error', () => { if (active === run) void stop(); });
+    }).on('error', disconnect);
     return run.opened.promise;
   }
   return { execute, dispose() { disposed = true; return stop(); } };
