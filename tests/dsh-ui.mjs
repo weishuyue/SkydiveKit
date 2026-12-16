@@ -120,28 +120,29 @@ export async function exercisePanel(url, live, fixture) {
       await pane.waitFor({ state: 'hidden' });
       await entry.click();
       await launch.waitFor();
-      assert.equal(await pane.getByRole('button').count(), 1);
-      const mode = pane.getByRole('combobox', { name: '操作审批' });
-      const selected = value => pane.locator('select:enabled:has(option[value="' + value + '"]:checked)').waitFor();
+      const mode = pane.getByRole('radio', { name: '每次确认' });
+      const auto = pane.getByRole('radio', { name: '无需确认' });
+      const selected = value => pane.locator('.sdk-modes button[aria-checked=true]:enabled').filter({hasText:value==='all'?'每次确认':'无需确认'}).waitFor();
       await mode.waitFor();
       assert.equal(await pane.locator('input,textarea').count(), 0);
+      assert.equal(await pane.locator('.sdk-modes button').count(),2);
       const approvalTest = process.argv.includes('--spoken-stop') && !process.argv.includes('--one-click-app');
       if (approvalTest) {
-        // Only change modes in a disposable runtime with synthetic media.
         assert.ok(fixture?.result);
         await selected('all');
-        assert.deepEqual(await mode.locator('option').allTextContents(), ['逐步确认','智能确认','仅点击前询问','从不询问']);
-        for (const value of ['clicks', 'never', 'all', 'smart']) {
-          await mode.selectOption(value);
-          await selected(value);
-          if (value === 'never') await pane.getByText(/发送、删除和付款/).waitFor();
-        }
+        await auto.click();
+        await selected('never');
+        await pane.getByText(/发送、删除和付款/).waitFor();
+        await pane.getByRole('radio',{name:'声波'}).click();
+        await pane.locator('[aria-label="声波"][aria-checked=true]').waitFor();
         await button('插件').click();
         await pane.waitFor({ state: 'hidden' });
         await entry.click();
-        await selected('smart');
-        assert.equal(await pane.getAttribute('data-phase'), 'idle');
-        console.log('Four approval modes saved before launch. Smart persisted across navigation.');
+        await selected('never');
+        assert.equal(await pane.getByRole('radio',{name:'声波'}).getAttribute('aria-checked'),'true');
+        await mode.click();
+        await selected('all');
+        console.log('Two approval modes and dock icons saved across navigation.');
       }
       if (process.argv.includes('--keychain')) await pane.getByText(/直连 DeepSeek 官方 API/).waitFor();
       if (process.env.SKYDIVEKIT_LAUNCH_PREVIEW) {
@@ -152,7 +153,7 @@ export async function exercisePanel(url, live, fixture) {
       if (spokenStop) {
         await launch.click();
         await pane.getByRole('status').filter({ hasText: '正在等待麦克风授权' }).waitFor();
-        assert.equal(await pane.getByRole('button').count(), 1);
+        assert.equal(await pane.locator('.sdk-start').count(), 1);
         await pane.getByRole('button', { name: '取消启动' }).click();
         await launch.waitFor();
         assert.equal(await readFile(fixture.result.replace(/result$/, 'cancelled'), 'utf8'), 'cancelled');
@@ -163,7 +164,7 @@ export async function exercisePanel(url, live, fixture) {
           await pane.getByRole('status').filter({ hasText: '正在聆听' }).waitFor({ timeout: 35000 });
           await pane.getByRole('alert').filter({ hasText: '麦克风连接中断' }).waitFor();
           await launch.waitFor();
-          assert.equal(await pane.getByRole('button').count(), 1);
+          assert.equal(await pane.locator('.sdk-start').count(), 1);
           console.log('Simulated microphone loss left a visible error and a single retry button.');
         }
       }
@@ -173,15 +174,15 @@ export async function exercisePanel(url, live, fixture) {
           await pane.locator('[role=alert], [role=status]').filter({ hasText: /正在聆听/ })
             .or(pane.getByRole('alert')).waitFor({ timeout: 35000 });
           assert.equal(await pane.getAttribute('data-phase'), 'live', await pane.innerText());
-          assert.equal(await pane.getByRole('button').count(), 1);
+          assert.equal(await pane.locator('.sdk-start').count(), 1);
           console.log('DSH one-click listening confirmed', attempt + 1);
           if (spokenStop) {
             if (!dialogue && !launchApp) {
               assert.ok(await mode.isDisabled());
-              assert.equal(await mode.inputValue(), 'smart');
-              await pane.getByText(/麦克风和屏幕共享已暂停/).waitFor();
+              assert.equal(await mode.getAttribute('aria-checked'), 'true');
+              await pane.getByText(/点击浮动栏的开始键/).waitFor();
               await pane.getByText('正在聆听', { exact: true }).waitFor({ timeout: 35000 });
-              console.log('Approval settings paused both streams and resumed in the same DSH session.');
+              console.log('Manual pause disabled both streams and resumed in the same DSH session.');
             }
             if (dialogue && !live) {
               await pane.getByRole('status').filter({ hasText: '上一条指令未完成' }).waitFor({ timeout: 20000 });

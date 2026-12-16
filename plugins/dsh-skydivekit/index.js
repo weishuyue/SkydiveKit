@@ -94,9 +94,13 @@ function registerVoice(ctx, desktop) {
     start: () => desktop.panel('一键启动'),
     stop: () => desktop.panel('停止'),
     approvalAll: () => desktop.setApproval('all'),
-    approvalSmart: () => desktop.setApproval('smart'),
-    approvalClicks: () => desktop.setApproval('clicks'),
     approvalNever: () => desktop.setApproval('never'),
+    iconWhale: () => desktop.setIcon('whale'),
+    iconPointer: () => desktop.setIcon('pointer'),
+    iconWave: () => desktop.setIcon('wave'),
+    iconCustom: () => desktop.setIcon('custom'),
+    history: () => desktop.history(),
+    clearHistory: () => desktop.history(true),
   };
   const invocations = Object.keys(service).map(method => ({
     id: 'dsh-skydivekit#' + namespace + '/' + method, service: namespace, namespace, method,

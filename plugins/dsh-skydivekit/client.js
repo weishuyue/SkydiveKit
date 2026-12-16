@@ -1979,13 +1979,68 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
   }
 
   const approvals = {
-    all: ['逐步确认', '点击、输入、录屏等操作前逐步询问。'],
-    smart: ['智能确认', '常用导航直接执行，其他点击和文字输入需确认。'],
-    clicks: ['仅点击前询问', '输入、快捷键、录屏和覆盖剪贴板会直接执行。'],
-    never: ['从不询问', '发送、删除和付款也会直接执行。按 Esc 可停止。'],
+    all: ['每次确认', '每次操作前都要你确认。'],
+    never: ['无需确认', '发送、删除和付款也会直接执行。按 Esc 可停止。'],
   };
+  const logos = { whale:'DeepSeek', pointer:'SkydiveKit', wave:'声波', custom:'本机图片' };
+  function dockLogo(icon, size) {
+    if (icon === 'pointer') return h(Icon, { size });
+    if (icon === 'wave') return h('svg', { width:size,height:size,viewBox:'0 0 32 32' },
+      h('rect',{width:32,height:32,rx:10,fill:'#2063dd'}),
+      [6,13,21,10,6].map((v,i)=>h('rect',{key:i,x:6+i*4.4,y:16-v/2,width:2.6,height:v,rx:1.3,fill:'white'})));
+    if (icon === 'custom') return h('span', { style:{fontSize:21} }, '+');
+    if (/^data:image\/(png|jpeg);base64,/.test(icon)) return h('img', { src:icon, alt:'', width:size,height:size,style:{borderRadius:'24%',objectFit:'cover'} });
+    return h('svg',{width:size,height:size,viewBox:'0 0 24 24', 'aria-hidden':true}, h('path',{fill:'#407BFF',d:'M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588zM11.581 18c-2.089-1.642-3.102-2.183-3.52-2.16-.392.024-.321.471-.235.763.09.288.207.486.371.739.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.167-1.361-.802-2.5-1.86-3.301-3.307-.774-1.393-1.224-2.887-1.298-4.482-.02-.386.093-.522.477-.592a4.696 4.696 0 011.529-.039c2.132.312 3.946 1.265 5.468 2.774.868.86 1.525 1.887 2.202 2.891.72 1.066 1.494 2.082 2.48 2.914.348.292.625.514.891.677-.802.09-2.14.11-3.054-.614zm1-6.44a.306.306 0 01.415-.287.302.302 0 01.2.288.306.306 0 01-.31.307.303.303 0 01-.304-.308zm3.11 1.596c-.2.081-.399.151-.59.16a1.245 1.245 0 01-.798-.254c-.274-.23-.47-.358-.552-.758a1.73 1.73 0 01.016-.588c.07-.327-.008-.537-.239-.727-.187-.156-.426-.199-.688-.199a.559.559 0 01-.254-.078c-.11-.054-.2-.19-.114-.358.028-.054.16-.186.192-.21.356-.202.767-.136 1.146.016.352.144.618.408 1.001.782.391.451.462.576.685.914.176.265.336.537.445.848.067.195-.019.354-.25.452z'}));
+  }
 
+  const launchStyle = `
+    .sdk-launch{--soft:color-mix(in srgb,currentColor 4%,transparent);--line:color-mix(in srgb,currentColor 11%,transparent);--dim:color-mix(in srgb,currentColor 65%,transparent);--accent:light-dark(#205ed3,#92b7ff);width:100%;height:100%;overflow:auto;display:grid;align-items:safe center;container-type:inline-size;color:inherit;font:inherit}
+    .sdk-launch *{box-sizing:border-box}
+    .sdk-wrap{width:min(100%,864px);margin:auto;padding:clamp(18px,5cqw,44px);font-size:14px;line-height:1.55}
+    .sdk-wrap button{display:inline-flex;align-items:center;justify-content:center;gap:7px;color:inherit;font:inherit;cursor:pointer;border:1px solid transparent;border-radius:10px;background:none;padding:6px 11px}
+    .sdk-wrap button:hover{background:var(--soft)}
+    .sdk-wrap button:focus-visible{outline:3px solid #467fff66;outline-offset:2px}
+    .sdk-wrap button:disabled{cursor:default;opacity:.58}
+    .sdk-brand,.sdk-label,.sdk-logotypes,.sdk-top,.sdk-tabs{display:flex;align-items:center;gap:9px}
+    .sdk-top{justify-content:space-between;margin-bottom:22px}
+    .sdk-brand{font-size:21px;font-weight:650;letter-spacing:-.65px}
+    .sdk-top small{font-size:12px;color:var(--dim)}
+    .sdk-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+    .sdk-hero,.sdk-options{border-radius:22px;border:1px solid var(--line);padding:24px;min-width:0}
+    .sdk-hero{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(ellipse at 50% 19%,#4caeff1a,transparent 69%),linear-gradient(155deg,#467aff0d,#10d8c806)}
+    .sdk-orbit{position:relative;display:grid;place-items:center;width:144px;height:144px;margin:0 auto 14px;border-radius:50%;border:1px solid #478bff20;box-shadow:0 0 0 12px #529dff07}
+    .sdk-orbit:before{content:'';position:absolute;inset:12px;border-radius:50%;border:1px solid #529dff30}
+    .sdk-orbit>span{display:grid;place-items:center;width:92px;height:92px;background:light-dark(white,#202c42);border-radius:50%;box-shadow:0 7px 24px #1357bd1c}
+    .sdk-hero h2{font-size:21px;letter-spacing:-.5px;margin:0 0 6px}
+    .sdk-hero [role=status],.sdk-hero [role=alert]{color:var(--dim);text-wrap:balance;overflow-wrap:anywhere;font-size:13px}
+    .sdk-hero [role=alert]{color:light-dark(#b42318,#ffa39b)}
+    .sdk-wrap .sdk-start{border:none;color:white;background:#245fda;border-radius:30px;height:46px;width:min(100%,216px);font-weight:600;font-size:16px;margin:22px 0 6px;box-shadow:0 4px 12px #2767dd28}
+    .sdk-wrap .sdk-start:hover{background:#174fc5}
+    .sdk-wrap .sdk-start[data-stop=true]{background:#b33843}
+    .sdk-tabs{border-bottom:1px solid var(--line);gap:22px;margin-bottom:20px}
+    .sdk-tabs button{padding:0 0 12px;border-radius:0;color:var(--dim)}
+    .sdk-tabs button[aria-pressed=true]{color:var(--accent);border-bottom:2px solid;font-weight:600}
+    .sdk-label{font-weight:600;margin:4px 0 10px}
+    .sdk-modes{display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border-radius:12px;padding:4px}
+    .sdk-modes button{font-size:13px;white-space:nowrap}
+    .sdk-wrap button[aria-checked=true]{background:light-dark(white,#29354b);box-shadow:0 1px 5px #0d24491c;color:var(--accent);font-weight:600}
+    .sdk-note,.sdk-bottom{font-size:12px;color:var(--dim);margin-top:9px}
+    .sdk-note[data-warn=true]{color:light-dark(#a44b0a,#ffbb78)}
+    .sdk-logotypes button{padding:0;width:46px;height:46px;border-radius:13px;border:1px solid var(--line)}
+    .sdk-logotypes button[aria-checked=true]{border-color:var(--accent);box-shadow:0 0 0 2px #3485ff21}
+    .sdk-bottom{display:flex;align-items:baseline;gap:7px;margin:19px 3px 0}
+    .sdk-list{overflow:auto;max-height:230px;overflow-wrap:anywhere}
+    .sdk-list article{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+    .sdk-list article div{color:var(--dim);white-space:pre-wrap;margin-top:6px}
+    .sdk-list time{color:var(--dim);font-size:11px;display:block}
+    .sdk-options .sdk-clear{color:var(--accent);font-size:12px;margin-left:auto;padding:3px}
+    @media(prefers-reduced-motion:no-preference){.sdk-launch[data-phase=live] .sdk-orbit:before{animation:sdk-breathe 1.8s ease-in-out infinite alternate}@keyframes sdk-breathe{to{transform:scale(1.2);opacity:.3}}}
+    @container(max-width:680px){.sdk-grid{grid-template-columns:1fr}.sdk-wrap{max-width:460px}.sdk-options,.sdk-hero{padding:18px}.sdk-orbit{width:100px;height:100px}.sdk-orbit>span{width:70px;height:70px}.sdk-top small{display:none}.sdk-top{margin-bottom:15px}}
+  `;
   function Launcher({ desktop, ...panel }) {
+    const [icon,setIcon]=useState('whale');
+    const [history,setHistory]=useState(false);
+    const [turns,setTurns]=useState([]);
     const [mode, setMode] = useState(null);
     const [saving, setSaving] = useState(false);
     const [state, update] = useState(() => desktopState({ kind: 'success' }));
@@ -2001,6 +2056,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       try {
         const reply = await desktop(action);
         if (sequence.current !== id) return;
+        if(reply.dockIcon) setIcon(reply.dockIcon);
         setMode(Object.hasOwn(approvals, reply.reviewMode) ? reply.reviewMode : null);
         const prefix = 'DeepSeek 官方 API\n';
         if (action === '界面' && reply.text.startsWith(prefix)) {
@@ -2041,67 +2097,61 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         }
       } finally { setSaving(false); }
     }
-    if (state.phase === 'lab') return h(Panel, { ...panel, desktop });
     const live = state.phase === 'live';
     const stop = ['live', 'paused', 'legacy', 'starting', 'stopping', 'unknown'].includes(state.phase);
-    return h('section', { className: 'sdk-launch', 'aria-label': 'SkydiveKit 桌面语音', 'data-phase': state.phase },
-      h('style', null, `
-        .sdk-launch{width:100%;height:100%;overflow:auto;display:grid;align-items:safe center;color:inherit;font:inherit;container-type:inline-size}
-        .sdk-launch .sdk-wrap{box-sizing:border-box;max-width:380px;margin:auto;padding:clamp(24px,12cqw,56px) 22px 24px;text-align:center;display:grid;justify-items:center;gap:14px}
-        .sdk-launch .sdk-brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:19px;letter-spacing:-.6px}
-        .sdk-launch .sdk-wave{display:flex;align-items:center;justify-content:center;gap:4px;height:86px;margin-top:12px}
-        .sdk-wave i{display:block;width:5px;border-radius:6px;background:linear-gradient(#28c3b7,#2367d6)}
-        .sdk-launch [role=status],.sdk-launch [role=alert]{font-size:14px;line-height:1.65;overflow-wrap:anywhere}
-        .sdk-launch [role=alert]{color:light-dark(#b42318,#ffa39b)}
-        .sdk-launch .sdk-approval{position:relative;display:flex;align-items:center;box-sizing:border-box;width:min(100%,238px);padding:0 14px;min-height:42px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:12px;gap:7px;font-size:13px;background:color-mix(in srgb,currentColor 2%,transparent)}
-        .sdk-approval .sdk-mode{margin-left:auto;color:light-dark(#1857b8,#91baff);font-weight:550}
-        .sdk-approval[data-risk=true] .sdk-mode{color:light-dark(#a4440d,#ffb980)}
-        .sdk-approval select{appearance:none;position:absolute;inset:0;height:100%;width:100%;opacity:0;cursor:pointer}
-        .sdk-approval:has(select:enabled):hover{border-color:#6b98df}
-        .sdk-approval:focus-within{outline:3px solid #4c9af44d;border-color:#4c9af4}
-        .sdk-approval select:disabled{cursor:default}
-        .sdk-launch .sdk-hint{font-size:12px;line-height:1.55;max-width:24em;margin-top:-6px;opacity:.78;text-wrap:balance}
-        .sdk-launch button{display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;border:0;color:#fff;background:#205fc9;border-radius:24px;min-height:46px;width:min(100%,238px);font:inherit;font-size:16px;font-weight:600;margin:5px 0 2px}
-        .sdk-launch button:hover{filter:brightness(1.08)}
-        .sdk-launch button:focus-visible{outline:3px solid #4c9af4;outline-offset:3px}
-        .sdk-launch button:disabled{opacity:.65;cursor:wait}
-        .sdk-launch[data-phase=paused] i{background:#d98a29}
-        .sdk-launch[data-phase=paused] button,.sdk-launch[data-phase=live] button{background:#ad3542}
-        .sdk-launch small{font-size:12px;line-height:1.75;opacity:.72;max-width:25em;text-wrap:balance}
-        @media(prefers-reduced-motion:no-preference){
-          .sdk-launch[data-phase=live] i{animation:sdk-wave 800ms ease-in-out infinite alternate}
-          @keyframes sdk-wave{to{transform:scaleY(.35)}}
-        }
-      `),
-      h('div', { className: 'sdk-wrap' },
-        h('div', { className: 'sdk-brand' }, h(Icon, { size: 28 }), 'SkydiveKit'),
-        h('div', { className: 'sdk-wave', 'aria-hidden': true },
-          [8,16,26,17,33,54,39,24,49,72,51,32,44,30,18,27,15,8].map((height, i) =>
-            h('i', { key: i, style: { height, animationDelay: (-137 * i) + 'ms' } }))),
-        h('div', { role: state.phase === 'error' ? 'alert' : 'status' }, state.text),
-        h('label', { className: 'sdk-approval', 'data-risk': mode === 'never' || mode === 'clicks' },
-          h('svg', { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
-            strokeWidth: 1.8, strokeLinejoin: 'round', strokeLinecap: 'round', 'aria-hidden': true },
-            h('path', { d: 'M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5z M8.5 12l2.5 2.5 4.5-5' })),
-          '操作审批',
-          h('span', { className: 'sdk-mode', 'aria-hidden': true }, saving ? '保存中…' : mode ? approvals[mode][0] : '未读取'),
-          !stop && h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', 'aria-hidden': true },
-            h('path', { d: 'm3 6 5 5 5-5', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' })),
-          h('select', { 'aria-label': '操作审批', 'aria-describedby': 'sdk-approval-note',
-            value: mode || '', disabled: !mode || saving || stop,
-            onChange: e => changeMode(e.target.value) },
-            !mode && h('option', { value: '', disabled: true }, '未读取'),
-            Object.entries(approvals).map(([id, [name]]) => h('option', { key: id, value: id }, name)))),
-        h('div', { className: 'sdk-hint', id: 'sdk-approval-note', 'aria-live': 'polite' },
-          stop ? '聆听期间可在浮动栏设置里更改审批模式。' : mode ? approvals[mode][1] : '正在读取审批模式，若未显示请重新打开插件。'),
-        h('button', { type: 'button', disabled: state.phase === 'stopping' || (!stop && (saving || !mode)),
-          onClick: () => send(stop ? '停止' : '一键启动') },
-          h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'currentColor', 'aria-hidden': true },
-            stop ? h('rect', { x: 2, y: 2, width: 12, height: 12, rx: 2 }) : h('path', { d: 'M3 1.6v12.8L14 8z' })),
-          stop ? state.phase === 'starting' ? '取消启动' : '停止' : '启动'),
-        h('small', null, live ? '试试说“打开计算器”。说“停止”或按 Esc 即可结束。'
-          : direct ? '语音在本机转写。复杂指令的文字和屏幕画面直连 DeepSeek 官方 API，密钥由 macOS 钥匙串保管。'
-          : '启动后使用麦克风和屏幕，语音在本机转写。复杂指令会将文字和画面发给 DeepSeek，截图存入本机 DSH 附件库。')));
+    async function selectIcon(name) {
+      if (stop || saving) return;
+      setSaving(true);
+      try {
+        const reply = await desktop(name);
+        if (reply.kind==='success') { setIcon(reply.dockIcon); update(desktopState({kind:'success'})); }
+        else update(desktopState(reply));
+      } catch { update({phase:'error', text:'图标未能保存。'}); }
+      finally { setSaving(false); }
+    }
+    async function readHistory(clear=false) {
+      try { const result = await desktop(clear ? 'clearHistory':'history'); setTurns(result.turns || []); }
+      catch { setTurns(null); }
+    }
+    useLayoutEffect(()=>{
+      if (!history) return;
+      void readHistory();
+      if (stop) {
+        const id = setInterval(()=>void readHistory(),3000);
+        return ()=>clearInterval(id);
+      }
+    },[history,stop]);
+    if (state.phase === 'lab') return h(Panel, { ...panel, desktop });
+    const locked = stop || saving || !mode;
+    const action = stop ? state.phase === 'starting' ? '取消启动' : '停止' : '启动';
+    return h('section', { className:'sdk-launch', 'aria-label':'SkydiveKit 桌面语音', 'data-phase':state.phase },
+      h('style',null,launchStyle),
+      h('div',{className:'sdk-wrap'},
+        h('div',{className:'sdk-top'}, h('div',{className:'sdk-brand'},h(Icon,{size:29}),'SkydiveKit'),
+          h('small',null,direct?'DeepSeek 官方 API':'DeepSeek · DSH')),
+        h('div',{className:'sdk-grid'},
+          h('div',{className:'sdk-hero'},
+            h('div',{className:'sdk-orbit','aria-hidden':true},h('span',null,dockLogo(icon,48))),
+            h('h2',null,state.phase==='paused'?'任务已暂停':live?'正在聆听你的指令':'桌面语音助手'),
+            h('div',{role:state.phase==='error'?'alert':'status'},state.text),
+            h('button',{className:'sdk-start','data-stop':stop,disabled:state.phase==='stopping'||(!stop&&locked),onClick:()=>send(stop?'停止':'一键启动')},
+              h('svg',{width:17,height:17,viewBox:'0 0 20 20',fill:'currentColor','aria-hidden':true},
+                h('path',{d:stop?'M4 4h12v12H4z':'M5 2L18 10L5 18Z'})),action)),
+          h('div',{className:'sdk-options'},
+            h('div',{className:'sdk-tabs'}, ...['偏好设置','历史对话'].map((name,i)=>h('button',{key:name,'aria-pressed':history===!!i,onClick:()=>setHistory(!!i)},name))),
+            history ? h('div',null,
+              h('div',{className:'sdk-label'},'最近对话',h('button',{className:'sdk-clear',disabled:!turns?.length,onClick:()=>readHistory(true)},'清空历史')),
+              h('div',{className:'sdk-list'},turns===null?'暂时无法读取对话':!turns.length?'还没有对话。说出第一条指令后，结果会显示在这里。':
+                turns.map(({question,answer,time},i)=>h('article',{key:time+'-'+i},h('time',null,new Date(time).toLocaleTimeString('zh-CN')),h('strong',null,question),h('div',null,answer)))),
+              h('div',{className:'sdk-note'},'只保留最近 30 轮文字，退出 DSH 后清除。'))
+            : h('div',null,
+              h('div',{className:'sdk-label'},'操作确认'),
+              h('div',{className:'sdk-modes',role:'radiogroup','aria-label':'操作确认'},Object.entries(approvals).map(([key,[name]])=>h('button',{key,role:'radio','aria-checked':mode===key,disabled:locked,onClick:()=>changeMode(key)},name))),
+              h('div',{className:'sdk-note','data-warn':mode==='never'},mode?approvals[mode][1]:'正在读取设置…'),
+              h('div',{className:'sdk-label',style:{marginTop:24}},'浮动栏图标'),
+              h('div',{className:'sdk-logotypes',role:'radiogroup','aria-label':'浮动栏图标'},Object.entries(logos).map(([key,name])=>h('button',{key,title:name,'aria-label':name,role:'radio','aria-checked':key===(icon.startsWith('data:')?'custom':icon),disabled:locked,onClick:()=>selectIcon(key)},dockLogo(key==='custom'&&icon.startsWith('data:')?icon:key,26)))),
+              h('div',{className:'sdk-note'},stop?'关闭浮动栏后可修改设置。':'可选本机 PNG 或 JPEG，最大 256 KB。')))),
+        h('div',{className:'sdk-bottom'}, direct?'语音在本机转写。复杂指令的文字和画面直连 DeepSeek 官方 API，密钥保存在 macOS 钥匙串。':'语音在本机转写。复杂指令的文字和画面会发给 DeepSeek，截图存入本机 DSH 附件库。')));
   }
 
   function Desktop({ desktop }) {
@@ -2486,7 +2536,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
   }
 
   const voiceMethods = { 界面: 'panel', 状态: 'status', 一键启动: 'start', 停止: 'stop',
-    all: 'approvalAll', smart: 'approvalSmart', clicks: 'approvalClicks', never: 'approvalNever' };
+    all: 'approvalAll', never: 'approvalNever', whale: 'iconWhale', pointer: 'iconPointer', wave: 'iconWave',
+    custom: 'iconCustom', history: 'history', clearHistory: 'clearHistory' };
   async function apply(ctx) {
     const namespace = 'skydiveVoice';
     const unmount = await ctx.remote.$mount({

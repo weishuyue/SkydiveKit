@@ -391,9 +391,11 @@ test('home approval persists across opens without starting capture or exposing o
   assert.equal((await desktop.panel('界面')).reviewMode, 'all');
   writeFileSync(file, JSON.stringify({ reviewMode: 'smart', secret: 'private', language: 'zh-Hans' }));
   const panel = await desktop.panel('界面');
-  assert.equal(panel.reviewMode, 'smart');
+  assert.equal(panel.reviewMode, 'all');
+  assert.equal(desktop.setApproval('smart').kind, 'error');
+  assert.equal(desktop.setApproval('clicks').kind, 'error');
   assert.doesNotMatch(JSON.stringify(panel), /private|secret/);
-  for (const mode of ['smart', 'clicks', 'never', 'all']) {
+  for (const mode of ['never', 'all']) {
     assert.equal(desktop.setApproval(mode).reviewMode, mode);
     assert.equal((await fixture(true, dir).desktop.panel('状态')).reviewMode, mode);
     assert.deepEqual(JSON.parse(readFileSync(file)), { reviewMode: mode, secret: 'private', language: 'zh-Hans' });
@@ -405,9 +407,15 @@ test('home approval persists across opens without starting capture or exposing o
   assert.equal(desktop.setApproval('never').kind, 'error');
   pipe.push('ready 111 1 keychain listen\nlistening\n');
   assert.equal((await started).reviewMode, 'all');
+  pipe.push('dialogue ' + JSON.stringify({question:'合成 512',answer:'最大 64',key:'private'}) + '\n');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(desktop.history().turns[0].question,'合成 512');
+  assert.doesNotMatch(JSON.stringify(await desktop.panel('状态')),/512/);
+  assert.doesNotMatch(JSON.stringify(desktop.history()),/private/);
+  assert.equal(desktop.history(true).turns.length,0);
   assert.equal(desktop.setApproval('never').kind, 'error');
   writeFileSync(file, '{"reviewMode":"smart"}');
-  assert.equal((await desktop.panel('停止')).reviewMode, 'smart');
+  assert.equal((await desktop.panel('停止')).reviewMode, 'all');
   writeFileSync(file, '{');
   assert.equal((await desktop.panel('界面')).reviewMode, null);
   assert.equal(desktop.setApproval('never').kind, 'error');

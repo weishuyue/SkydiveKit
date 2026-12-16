@@ -1,5 +1,5 @@
 import { modelPipe } from './desktop-model.js';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -36,7 +36,27 @@ function launch(managed, listen, direct) {
   return spawn(executable, [dir], { cwd: dir, env, stdio: ['ignore', 'ignore', 'ignore', 'pipe'] });
 }
 
-const modes = new Set(['all', 'smart', 'clicks', 'never']);
+const modes = new Set(['all', 'never']);
+const preset = new Set(['whale','pointer','wave']);
+function iconValue(value) {
+  return preset.has(value) || (typeof value==='string' && value.length < 360000 &&
+    /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(value)) ? value : 'whale';
+}
+// The sidebar cannot supply a path. Only the local macOS file chooser can.
+async function chooseIcon() {
+  const script = 'POSIX path of (choose file with prompt "选择浮动栏图标（PNG 或 JPEG，最多 256 KB）" of type {"public.png", "public.jpeg"})';
+  const path = await new Promise((resolve, reject) => execFile('/usr/bin/osascript', ['-e',script],
+    (err,out) => err ? (String(err).includes('-128') ? resolve(null) : reject(err)) : resolve(out.trimEnd())));
+  if (!path) return null;
+  const { statSync } = await import('node:fs');
+  const info = statSync(path);
+  if (!info.isFile() || info.size > 262144) throw Error('size');
+  const bytes = readFileSync(path);
+  const hex = bytes.subarray(0,8).toString('hex');
+  const mime = hex === '89504e470d0a1a0a' ? 'png' : hex.startsWith('ffd8ff') ? 'jpeg' : null;
+  if (!mime || bytes.length > 262144) throw Error('image');
+  return 'data:image/' + mime + ';base64,' + bytes.toString('base64');
+}
 
 // Same user data directory as the desktop runtime. Never expose the rest of
 // preferences.json (which may contain encrypted credentials) through DSH.
@@ -57,12 +77,15 @@ function preferences(dir) {
         return modes.has(reviewMode) ? reviewMode : 'all';
       } catch { return null; }
     },
-    save(mode) {
+    icon() {
+      try { return iconValue(read().dockIcon); } catch { return 'whale'; }
+    },
+    save(patch) {
       const saved = read();
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       const tmp = file + '.' + randomUUID();
       try {
-        writeFileSync(tmp, JSON.stringify({ ...saved, reviewMode: mode }), { flag: 'wx', mode: 0o600 });
+        writeFileSync(tmp, JSON.stringify({ ...saved, ...patch }), { flag: 'wx', mode: 0o600 });
         renameSync(tmp, file);
       } finally { rmSync(tmp, { force: true }); }
     },
@@ -72,6 +95,22 @@ function preferences(dir) {
 export function createDesktop(start = launch, ctx, direct = useKeychain(),
   userData = process.env.SKYDIVEKIT_DESKTOP_USER_DATA || join(homedir(), 'Library', 'Application Support', 'SkydiveKit Desktop')) {
   const prefs = preferences(userData);
+  // Memory only. Separate from the chat log, model pipe and status polling.
+  const turns = [];
+  function history(clear=false) {
+    if (clear) turns.length=0;
+    return { ...ok('历史对话'), turns: turns.slice().reverse() };
+  }
+  async function setIcon(name) {
+    if (active || disposed) return error('请先关闭浮动栏。');
+    try {
+      const dockIcon = name === 'custom' ? await chooseIcon() : name;
+      if (!dockIcon) return {...ok('已取消'), dockIcon:prefs.icon()};
+      if (active || disposed || iconValue(dockIcon)!==dockIcon) return error('无法更换图标。');
+      prefs.save({ dockIcon });
+      return {...ok('已保存'), dockIcon};
+    } catch { return error('请选择 256 KB 以内的 PNG 或 JPEG 图片。'); }
+  }
   let active, lastFailure, disposed = false;
   function stop() {
     const run = active;
@@ -158,6 +197,20 @@ export function createDesktop(start = launch, ctx, direct = useKeychain(),
         return;
       }
       if (run.ready && listen) {
+        if (run.listening && line.startsWith('dialogue ')) {
+          try {
+            const { question, answer } = JSON.parse(line.slice(9));
+            if (typeof question === 'string' && question.trim() && typeof answer === 'string') {
+              turns.push({ question:question.slice(0,1000), answer:answer.slice(0,3000), time:Date.now() });
+              if (turns.length>30) turns.shift();
+            }
+          } catch {}
+          return;
+        }
+        if (run.listening && line === 'paused manual') {
+          run.status = '已暂停。点击浮动栏的开始键继续。';
+          return;
+        }
         if (line === 'listening') {
           clearTimeout(run.timer);
           run.permission = null;
@@ -228,18 +281,18 @@ export function createDesktop(start = launch, ctx, direct = useKeychain(),
     }).on('error', disconnect);
     return run.opened.promise;
   }
-  // Only the launcher's four fixed RPCs can change approval, never chat input.
+  // Only the launcher's two fixed RPCs can change approval, never chat input.
   function setApproval(mode) {
-    if (disposed || active) return error('请停止语音后再切换，或在浮动栏设置里修改。');
+    if (disposed || active) return error('请先关闭浮动栏再切换。');
     if (!modes.has(mode)) return error('未知审批模式。');
     try {
-      prefs.save(mode);
+      prefs.save({ reviewMode: mode });
       return { ...ok('已保存'), reviewMode: mode };
     } catch { return error('未能保存操作审批，请检查本机偏好设置。'); }
   }
   async function panel(command) {
     const result = await execute(command);
-    return { ...result, reviewMode: prefs.mode() };
+    return { ...result, reviewMode: prefs.mode(), ...(command === '界面' ? {dockIcon:prefs.icon()} : {}) };
   }
-  return { execute, panel, setApproval, dispose() { disposed = true; return stop(); } };
+  return { execute, panel, setApproval, setIcon, history, dispose() { disposed = true; return stop(); } };
 }
