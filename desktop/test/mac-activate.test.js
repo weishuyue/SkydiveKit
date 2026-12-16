@@ -123,3 +123,24 @@ test("named focus stays local and cannot be approved during a pending review", a
   assert.deepEqual(answers, ["done", "Listening…"]);
   assert.deepEqual(client.history, []);
 });
+
+test("only successful activations with an exact local pid can continue a task", async () => {
+  const { activateTarget } = require("../app/mac-activate");
+  const signal = new AbortController().signal;
+  const result = (stdout) =>
+    activateTarget("TextEdit", "zh-Hans", signal, async () => ({ stdout }));
+  const pid = process.pid + 1;
+  const ok = await result("active:" + pid + "\n");
+  assert.equal(ok.pid, pid);
+  assert.ok(!ok.message.includes(String(pid)));
+  for (const value of [
+    "active",
+    "failed",
+    "active:-1",
+    "active:0",
+    "active:9999999999",
+    "active:" + process.pid,
+    "active:2\nextra",
+  ])
+    assert.equal((await result(value)).pid, undefined);
+});

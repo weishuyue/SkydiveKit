@@ -123,7 +123,7 @@ function createAdapter(lib) {
     saved = undefined;
   }
 
-  function run(target, press, signal, frontPid) {
+  function run(target, press, signal, frontPid, expected) {
     const reading = target === null;
     const fail = reading ? null : false;
     const previousSnapshot = saved;
@@ -217,6 +217,21 @@ function createAdapter(lib) {
       const active = focus();
       if (!active) return fail;
       const { win, owner, rect } = active;
+      // Match a local activation to the actual frontmost window on this
+      // display. Neither process IDs nor desktop geometry leave the adapter.
+      if (expected) {
+        const b = expected.bounds;
+        const cx = rect.x + rect.width / 2,
+          cy = rect.y + rect.height / 2;
+        if (
+          !b ||
+          owner !== expected.pid ||
+          frontPid !== owner ||
+          ![b.x, b.y, b.width, b.height].every(Number.isFinite) ||
+          !(cx >= b.x && cx < b.x + b.width && cy >= b.y && cy < b.y + b.height)
+        )
+          return fail;
+      }
       const current = saved && saved.owner === owner && equal(saved.win, win);
       function stillFocused() {
         const latest = focus();
@@ -374,7 +389,8 @@ function createAdapter(lib) {
     }
   }
   return {
-    snapshot: ({ signal, frontPid } = {}) => run(null, false, signal, frontPid),
+    snapshot: ({ signal, frontPid, expected } = {}) =>
+      run(null, false, signal, frontPid, expected),
     focused: ({ window, signal, frontPid }) =>
       run({ window, windowOnly: true }, false, signal, frontPid),
     matches: (target) =>

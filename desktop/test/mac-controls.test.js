@@ -325,3 +325,27 @@ test("a new foreground window gets fresh control IDs and invalidates the old one
     old = now;
   }
 });
+
+test("a named application must own the focused window on the requested display", (t) => {
+  const ax = fixture(t),
+    frontPid = ax.app.pid;
+  const bounds = { x: -1000, y: -50, width: 1000, height: 800 };
+  const expected = { pid: frontPid, bounds };
+  const result = ax.snapshot({ frontPid, expected });
+  assert.ok(result.window);
+  assert.deepEqual(Object.keys(result).sort(), ["controls", "window"]);
+  assert.equal(ax.focused({ frontPid, window: result.window }), true);
+  ax.win.AXPosition.pair[0] += 1;
+  assert.equal(ax.focused({ frontPid, window: result.window }), false);
+  assert.equal(ax.snapshot({ expected }), null);
+  for (const bad of [
+    { ...expected, pid: frontPid + 1 },
+    { ...expected, bounds: { ...bounds, x: 0 } },
+    { ...expected, bounds: { ...bounds, width: 601 } },
+    { ...expected, bounds: { ...bounds, height: 100 } },
+    { ...expected, bounds: { ...bounds, width: Infinity } },
+  ])
+    assert.equal(ax.snapshot({ frontPid, expected: bad }), null);
+  assert.equal(ax.focused({ frontPid, window: result.window }), false);
+  assert.deepEqual(ax.performed, []);
+});

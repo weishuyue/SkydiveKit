@@ -49,10 +49,10 @@ function run(args){
   if(!found)return "missing";
   const pid=found.processIdentifier;
   if(found.terminated || workspace.frontmostApplication.processIdentifier!==initial)return "changed";
-  if(pid===initial)return "active";
+  if(pid===initial)return "active:"+pid;
   if(!found.activateWithOptions($.NSApplicationActivateIgnoringOtherApps))return "failed";
   for(let i=0;i<24;i++){
-    if(workspace.frontmostApplication.processIdentifier===pid && !found.terminated)return "active";
+    if(workspace.frontmostApplication.processIdentifier===pid && !found.terminated)return "active:"+pid;
     // AppKit refreshes its frontmost-application cache on the run loop.
     $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.04));
   }
@@ -70,9 +70,10 @@ const messages = {
   changed: ["前台应用已变化，已暂停。", "The active app changed. Paused."],
   failed: ["未能确认切换结果。", "Could not verify the app switch."],
 };
-async function activate(name, language, signal, execute = run) {
+async function activateTarget(name, language, signal, execute = run) {
   signal.throwIfAborted();
-  let status = "failed";
+  let status = "failed",
+    pid;
   try {
     const result = await execute(
       "/usr/bin/osascript",
@@ -85,16 +86,29 @@ async function activate(name, language, signal, execute = run) {
       },
     );
     const value = result.stdout.trim();
-    if (Object.hasOwn(messages, value)) status = value;
+    const match = /^active:([1-9]\d{0,9})$/.exec(value);
+    if (
+      match &&
+      Number(match[1]) <= 0x7fffffff &&
+      Number(match[1]) !== process.pid
+    ) {
+      status = "active";
+      pid = Number(match[1]);
+    } else if (Object.hasOwn(messages, value)) status = value;
   } catch {
     // Never forward stderr, program arguments or framework diagnostics.
   }
   signal.throwIfAborted();
-  return messages[status][
-    language?.startsWith("zh") ||
-    (language === "auto" && /\p{Script=Han}/u.test(name))
-      ? 0
-      : 1
-  ];
+  const message =
+    messages[status][
+      language?.startsWith("zh") ||
+      (language === "auto" && /\p{Script=Han}/u.test(name))
+        ? 0
+        : 1
+    ];
+  return { message, pid };
 }
-module.exports = { focusTarget, activate };
+async function activate(...args) {
+  return (await activateTarget(...args)).message;
+}
+module.exports = { focusTarget, activate, activateTarget };
