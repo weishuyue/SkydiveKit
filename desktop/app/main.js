@@ -857,6 +857,11 @@ function connect() {
       ...(mode === "deepseek"
         ? {
             reviewing,
+            showPending: () => visibility?.restore(),
+            prepareAction: () => {
+              prepare();
+              return settled;
+            },
             endVoice: () => stop(),
             voiceFrames: !driver.hypr,
             recallBeforeSpeech: config.recallBeforeSpeech === true,

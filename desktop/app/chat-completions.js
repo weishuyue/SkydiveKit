@@ -26,8 +26,10 @@ class ChatCompletions {
         // Speaking over an approval can veto it, never grant permission.
         this.reviewOnly = !!this.reviewing?.();
         const before = !this.reviewOnly && this.recent?.take();
+        const interrupted = !!this.turn;
         this.interrupt();
         this.status("Listening…");
+        if (interrupted) this.showPending?.();
         if (this.voiceFrames && !this.reviewOnly) {
           this.speechPreview = new VoiceFrames(
             (background) => this.frame(background),
@@ -192,6 +194,9 @@ class ChatCompletions {
         this.status("Thinking…");
         if (!i && destination && !(await destination.check()))
           return this.done(destination.stopped);
+        // The capture is complete. Keep Stop and partial answers visible
+        // while the model is working, without activating the bar.
+        this.showPending?.();
         const requestSignal = AbortSignal.any([
           turn.signal,
           AbortSignal.timeout(90000),
@@ -262,6 +267,12 @@ class ChatCompletions {
           message.tool_calls[0].function?.name !== tool.name
         )
           throw Error("Unsupported tool request.");
+        // A text prefix can still be followed by a tool. Clear the bar
+        // before checking the actual destination or comparing pixels.
+        if (this.prepareAction) {
+          await this.prepareAction();
+          turn.signal.throwIfAborted();
+        }
         if (!i && destination && !(await destination.check()))
           return this.done(destination.stopped);
         const call = message.tool_calls[0];

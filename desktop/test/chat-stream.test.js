@@ -275,3 +275,124 @@ for (const Provider of [OpenRouter, Vercel]) {
     },
   );
 }
+const { DeepSeek } = require("../app/vercel");
+
+function deepSeekTurn(t, prepareAction) {
+  const trace = [];
+  const streams = [streaming(), streaming()];
+  let i = 0;
+  const client = new DeepSeek(
+    "",
+    {
+      model: "deepseek-flash",
+      preferences: "",
+      arm() {},
+      cancel() {
+        trace.push("cancel");
+      },
+      status(text) {
+        trace.push(text);
+      },
+      async frame() {
+        trace.push("frame");
+        return "jpeg";
+      },
+      showPending() {
+        trace.push("visible");
+      },
+      async prepareAction() {
+        trace.push("park");
+        await prepareAction?.();
+      },
+      async act() {
+        trace.push("act");
+      },
+      done(text) {
+        trace.push("done " + text);
+      },
+      error: assert.fail,
+    },
+    async () => {
+      trace.push("request");
+      return streams[i++].response;
+    },
+  );
+  t.after(() => client.close());
+  return { trace, client, streams };
+}
+test("DeepSeek restores Stop before inference, hides before input and shows the next streamed reply", async (t) => {
+  const {
+    client,
+    trace,
+    streams: [a, b],
+  } = deepSeekTurn(t);
+  const turn = client.ask("scroll down and read the page");
+  a.send(delta({ content: "准备滚动" }));
+  await new Promise(setImmediate);
+  assert.deepEqual(trace.slice(-3), ["visible", "request", "准备滚动"]);
+  a.send(delta(calls(tool(args)), "tool_calls"));
+  await new Promise(setImmediate);
+  assert.deepEqual(
+    trace.filter((v) =>
+      ["frame", "visible", "request", "park", "act"].includes(v),
+    ),
+    [
+      "frame",
+      "visible",
+      "request",
+      "park",
+      "act",
+      "frame",
+      "visible",
+      "request",
+    ],
+  );
+  b.send(delta({ content: "第二" }));
+  await new Promise(setImmediate);
+  assert.equal(trace.at(-1), "第二");
+  b.send(delta({ content: "页" }, "stop"));
+  await turn;
+  assert.equal(trace.at(-1), "done 第二页");
+});
+test("speech during bar removal revokes even a fully streamed DeepSeek action", async (t) => {
+  const gate = Promise.withResolvers();
+  const {
+    client,
+    trace,
+    streams: [a],
+  } = deepSeekTurn(t, () => gate.promise);
+  const turn = client.ask("scroll this page");
+  a.send(delta(calls(tool(args)), "tool_calls"));
+  await new Promise(setImmediate);
+  assert.equal(trace.at(-1), "park");
+  const loud = Buffer.alloc(client.rate / 25, 32);
+  for (let i = 0; i < 4; i++) client.audio(loud);
+  gate.resolve();
+  await turn;
+  assert.deepEqual(trace.slice(-3), ["cancel", "Listening…", "visible"]);
+  assert.ok(!trace.includes("act"));
+  assert.deepEqual(client.history, []);
+});
+test("speech cancels a partial DeepSeek answer before transcription and drops it from context", async (t) => {
+  const {
+    client,
+    trace,
+    streams: [a, b],
+  } = deepSeekTurn(t);
+  const old = client.ask("old question");
+  a.send(delta({ content: "未说完" }));
+  await new Promise(setImmediate);
+  assert.equal(trace.at(-1), "未说完");
+  for (let i = 0; i < 4; i++) client.audio(Buffer.alloc(client.rate / 25, 32));
+  await old;
+  assert.equal(a.cancelled, 1);
+  assert.deepEqual(client.history, []);
+  assert.equal(trace.at(-1), "visible");
+  client.speech.recognize = async () => "新问题";
+  b.send(delta({ content: "新回答" }, "stop"));
+  await client.ask(null, "clip");
+  assert.deepEqual(
+    client.history.map((m) => m.content),
+    ["新问题", "新回答"],
+  );
+});
