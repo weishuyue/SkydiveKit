@@ -121,3 +121,29 @@ test("Mandarin tab requests reuse the browser shortcuts only for complete phrase
   ])
     assert.equal(shortcuts.match(phrase, "zh-Hans", true), undefined);
 });
+
+test("Mandarin select-all is a single local shortcut, never a partial compound request", () => {
+  const shortcuts = new LocalCommands();
+  for (const phrase of [
+    "全选",
+    "请全选当前文档内容。",
+    "選中全部文字",
+    "全選當前文檔內容",
+  ]) {
+    const step = shortcuts.match(phrase, "zh-Hans", true);
+    assert.deepEqual(step, shortcuts.match("select all", "en", true));
+    assert.equal(needsReview(step), false);
+    assert.equal(shortcuts.match(phrase, "zh-Hans", false), undefined);
+    assert.equal(shortcuts.match(phrase, "en", true), undefined);
+  }
+  for (const phrase of [
+    "别全选",
+    "全选？",
+    "全选然后删除",
+    "全选当前",
+    "全选文件夹",
+    "全选第二个文档",
+    "选中全部按钮",
+  ])
+    assert.equal(shortcuts.match(phrase, "zh-Hans", true), undefined);
+});

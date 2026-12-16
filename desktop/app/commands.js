@@ -1,5 +1,5 @@
 const { quickCommand } = require("./languages");
-const { shortcut, mandarinTab } = require("./shortcuts");
+const { shortcut, mandarinTab, mandarinSelection } = require("./shortcuts");
 const { windowChord, localWindow } = require("./mac-windows");
 const folders = ["desktop", "downloads", "documents", "pictures", "videos"];
 const programs = {
@@ -102,6 +102,8 @@ class LocalCommands {
     if (chord) return { action: "press", text: chord };
     const tab = macWindows && mandarinTab(input, language);
     if (tab) return tab;
+    const selection = macWindows && mandarinSelection(input, language);
+    if (selection) return selection;
     if (
       previous &&
       this.now() - previous.at < 15000 &&

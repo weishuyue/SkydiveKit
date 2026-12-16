@@ -94,4 +94,13 @@ function mandarinTab(input, language) {
   const index = "一二三四五六七八".indexOf(digit) + 1;
   return shortcut("tab " + (index || digit));
 }
-module.exports = { shortcut, mandarinTab };
+function mandarinSelection(input, language) {
+  if (!["auto", "zh", "zh-Hans", "zh-Hant"].includes(language)) return;
+  if (
+    /^(?:请|請)?(?:全选|全選|选中全部|選中全部)(?:(?:当前|目前|當前)?(?:文档|文檔)(?:内容|內容|文字)?|内容|內容|文字)?[。.!！]?$/u.test(
+      input.trim(),
+    )
+  )
+    return shortcut("select all");
+}
+module.exports = { shortcut, mandarinTab, mandarinSelection };
