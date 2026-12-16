@@ -5,7 +5,7 @@
 
 **Would you still approve a click if the window changed while you were reading the prompt?** SkydiveKit lets you break an approval on purpose, inspect what happened, and try the same idea on a Windows app with Rust and Tauri.
 
-**[DeepSeek Harness plugin v0.45](desktop/README.md)** · Install the Mac runtime and plugin, then click **SkydiveKit → 启动** in the DSH sidebar. Once listening, try “Switch to app TextEdit, then select all.” Say “stop”, press Esc or use the same button to end the session. Speech is transcribed locally. Complex requests send text and screen images to DeepSeek through DSH, which retains submitted screenshots as local attachments.
+**[DeepSeek Harness plugin v0.46](desktop/README.md)** · Install the Mac runtime and plugin, then click **SkydiveKit → 启动** in the DSH sidebar. Once listening, try “Switch to app TextEdit, then select all.” Say “stop”, press Esc or use the same button to end the session. Speech is transcribed locally. Complex requests send text and screen images to DeepSeek. The DSH relay saves submitted screenshots locally. The optional macOS Keychain connection sends them directly to the official API.
 
 [![SkydiveKit playground showing an unsent reply to Maya, an action trace and the option to switch recipients before approval](docs/playground.png)](https://weishuyue.github.io/SkydiveKit/?demo=review)
 
