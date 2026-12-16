@@ -122,7 +122,8 @@ export async function exercisePanel(url, live, fixture) {
             if (!result) await page.waitForTimeout(200);
           }
           assert.equal(result, 'pass');
-          console.log(process.argv.includes('--titles') && questions ? 'DeepSeek read isolated pages across a spoken window switch and recalled both cities from a blank frame.'
+          console.log(process.argv.includes('--interrupt') ? (questions ? 'Live DeepSeek' : 'Offline replay') + ' showed a partial answer, stopped on speech, selected the new window and answered with clean context.'
+            : process.argv.includes('--titles') && questions ? 'DeepSeek read isolated pages across a spoken window switch and recalled both cities from a blank frame.'
             : process.argv.includes('--titles') ? 'DSH rejected a duplicate title, selected only the named Chrome window, returned and stopped by voice offline.'
             : process.argv.includes('--document-title') ? 'One utterance switched displays and selected the verified TextEdit document by title from Chrome.'
             : process.argv.includes('--combined') ? (questions

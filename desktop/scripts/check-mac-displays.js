@@ -7,6 +7,8 @@ const { tmpdir } = require("node:os");
 const { setTimeout: wait } = require("node:timers/promises");
 const withVoice = process.argv.includes("--voice");
 const titles = process.argv.includes("--titles");
+const interrupt = process.argv.includes("--interrupt");
+if (interrupt) assert.ok(titles);
 const combined = process.argv.includes("--combined");
 const withApps = process.argv.includes("--apps");
 if (titles) assert.ok(withVoice && !withApps);
@@ -39,7 +41,11 @@ delete process.env.DEEPSEEK_API_KEY;
 const askCities = process.argv.includes("--display-questions");
 const online = process.argv.includes("--live");
 if (online)
-  assert.ok(askCities && dsh.managed && !process.argv.includes("--replay"));
+  assert.ok(
+    (askCities || interrupt) &&
+      dsh.managed &&
+      !process.argv.includes("--replay"),
+  );
 if (askCities) assert.ok(withVoice && (withApps || titles));
 let phase = "setup",
   answer;
@@ -48,13 +54,18 @@ function report(name) {
   if (dsh.managed) fs.writeFileSync(path.join(dir, "progress"), phase);
   else console.log(phase);
 }
-const questions = askCities
-  ? require("./display-questions").questions(
+const questions = interrupt
+  ? require("./interrupt-questions").interruption(
       online ? dsh.post : null,
       report,
-      titles,
     )
-  : null;
+  : askCities
+    ? require("./display-questions").questions(
+        online ? dsh.post : null,
+        report,
+        titles,
+      )
+    : null;
 let attempts = 0;
 global.fetch = dsh.post = async () => {
   attempts++;
@@ -64,6 +75,10 @@ if (withVoice) {
   if (!dsh.managed) process.env.DEEPSEEK_API_KEY = "offline-fixture";
   const provider = require("../app/vercel");
   provider.DeepSeek = class extends provider.DeepSeek {
+    audio(bytes) {
+      if (interrupt) questions.audio(bytes);
+      super.audio(bytes);
+    }
     constructor(key, hooks) {
       super(
         key,
@@ -81,6 +96,10 @@ if (withVoice) {
                 observe: (frame) => hooks.observe(frame, false),
               }
             : {}),
+          status(text) {
+            if (interrupt) questions.status(text);
+            hooks.status(text);
+          },
           async focusWindow(title) {
             if (documentTitle) return apps.focus(title, hooks.focusWindow);
             assert.ok(titles && browser);
@@ -283,8 +302,15 @@ async function voiceCheck(bar, run, displays) {
       "Wrong display after switch",
     );
   };
+  // Do not block Electron running the system synthesizer while measuring
+  // a streaming model response or the interruption that follows.
+  const replacement = "切换到标题包含城市计划杭州的窗口然后全选当前文档内容。";
+  const prepared = interrupt ? speech(16000, replacement, "Tingting") : null;
   const play = async (prompt) => {
-    const bytes = speech(16000, prompt, "Tingting");
+    const bytes =
+      prepared && prompt === replacement
+        ? prepared
+        : speech(16000, prompt, "Tingting");
     await run("playSpeech(" + JSON.stringify(bytes.toString("base64")) + ")");
   };
   await until(() => run("!!prefs?.onboarded && !voice"));
@@ -334,7 +360,27 @@ async function voiceCheck(bar, run, displays) {
     report("duplicate-title");
     assert.match(await select("城市计划"), /多个窗口/);
     await browser.before();
-    if (questions) {
+    if (interrupt) {
+      const count = completed;
+      report("waiting-for-stream");
+      await play("请用八百字详细介绍网页里写的这个城市。");
+      await questions.waitForReply(
+        bar,
+        run,
+        until,
+        () => !failed && !attempts && completed === count,
+      );
+      await browser.before();
+      allowSelection = true;
+      await select("城市计划杭州", "然后全选当前文档内容");
+      assert.equal(completed, count + 1);
+      assert.equal(allowSelection, false);
+      questions.verifyAbort();
+      await browser.checkSelection();
+      await browser.checkCapture(await frame());
+      questions.finish(await ask("请只告诉我这个网页里写的城市名。", true));
+      assert.equal(completed, count + 2);
+    } else if (questions) {
       await questions.ask(0, (text) => ask(text, true));
       expectedTitle = "城市计划杭州";
       await questions.ask(1, (text) =>
