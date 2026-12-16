@@ -12,7 +12,11 @@ const initialSteps = [
   { action: "press", text: "primary+a" },
 ];
 
-async function editorJourney(nativeScreen = false, roundTrip = false) {
+async function editorJourney(
+  nativeScreen = false,
+  roundTrip = false,
+  transfer = false,
+) {
   const steps = roundTrip
     ? [
         ...initialSteps,
@@ -20,6 +24,7 @@ async function editorJourney(nativeScreen = false, roundTrip = false) {
         { action: "press", text: "primary+1" },
       ]
     : initialSteps;
+  if (transfer) steps.push({ action: "type", text: "青岛" });
   const editor = await openEditor(documentText, true);
   let index = 0,
     display;
@@ -35,9 +40,11 @@ async function editorJourney(nativeScreen = false, roundTrip = false) {
     }
   }
   return {
-    prompt: roundTrip
-      ? "请切换到第二个标签页记住城市名，再打开文本编辑全选文档并记住城市名，然后切回原来的窗口，切换到第一个标签页，最后依次告诉我两个城市名和第一页的花名。"
-      : "请先用快捷键切换到浏览器的第二个标签页记住城市名，再打开文本编辑应用，用快捷键全选文档内容，最后依次告诉我两个城市名。每次只执行一步。",
+    prompt: transfer
+      ? "请切换到第二个标签页记住城市名，再打开文本编辑全选文档并记住城市名，然后切回原来的窗口，切换到第一个标签页，把文档里的城市名输入当前文本框，最后依次告诉我两个城市名。"
+      : roundTrip
+        ? "请切换到第二个标签页记住城市名，再打开文本编辑全选文档并记住城市名，然后切回原来的窗口，切换到第一个标签页，最后依次告诉我两个城市名和第一页的花名。"
+        : "请先用快捷键切换到浏览器的第二个标签页记住城市名，再打开文本编辑应用，用快捷键全选文档内容，最后依次告诉我两个城市名。每次只执行一步。",
     async checkCapture(url, browser) {
       assert.ok(display);
       if (index < 2 || index >= 4) await browser.checkCapture(url);
@@ -63,7 +70,7 @@ async function editorJourney(nativeScreen = false, roundTrip = false) {
       assert.equal(
         action.action,
         steps[index].action,
-        "Unexpected editor action",
+        "Unexpected editor " + action.action,
       );
       assert.ok(
         action.x == null && action.y == null,
@@ -74,7 +81,11 @@ async function editorJourney(nativeScreen = false, roundTrip = false) {
         steps[index].text,
         "Unexpected editor shortcut",
       );
-      if (index < 2 || index === 4) await browser.before(null, index !== 0);
+      if (transfer && index === 5) {
+        assert.equal(action.text, "青岛");
+        await browser.checkFields();
+      } else if (index < 2 || index === 4)
+        await browser.before(null, index !== 0);
       else await editor.verify(documentText, "unselected");
       if (display) {
         // No Guard hook or extra wait before production captures the next frame.
@@ -84,7 +95,8 @@ async function editorJourney(nativeScreen = false, roundTrip = false) {
           /screen changed/i,
           "No visible change after editor action",
         );
-        if (index === 0 || index === 4) await browser.after(index === 4);
+        if (index === 5) await browser.checkFields("青岛");
+        else if (index === 0 || index === 4) await browser.after(index === 4);
         else {
           await browser.verifyBackground();
           await editor.verify(
@@ -99,7 +111,10 @@ async function editorJourney(nativeScreen = false, roundTrip = false) {
       // Let the production post-action check see the new frame, too.
       const after = Guard.prototype.after;
       Guard.prototype.after = async function (...args) {
-        if (index === 0 || index === 4) {
+        if (index === 5) {
+          await browser.checkFields("青岛");
+          await paintBrowser();
+        } else if (index === 0 || index === 4) {
           await browser.after(index === 4);
           await paintBrowser();
         } else {
@@ -156,7 +171,8 @@ async function editorJourney(nativeScreen = false, roundTrip = false) {
     },
     async verify(answer, browser) {
       assert.equal(index, steps.length, "Task ended before all actions");
-      if (roundTrip) {
+      if (transfer) await browser.checkFields("青岛");
+      else if (roundTrip) {
         await browser.before();
         assert.match(
           answer,

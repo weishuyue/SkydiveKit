@@ -28,6 +28,10 @@ if (editor && !tabs) throw Error('Use --editor with --cross-app --tabs.');
 if (windows && (!cross || tabs)) throw Error('Use --windows with --cross-app without --tabs.');
 if (tabs && !cross) throw Error('Use --tabs with --cross-app.');
 const replay = process.argv.includes('--replay');
+const transfer = process.argv.includes('--transfer');
+const divertInput = process.argv.includes('--divert-input');
+if (transfer && !roundTrip) throw Error('Use --transfer with --round-trip.');
+if (divertInput && !(transfer && replay && !process.argv.includes('--native-screen'))) throw Error('Use --divert-input with --transfer --replay and an isolated capture.');
 const nativeScreen = process.argv.includes('--native-screen');
 if (nativeScreen && !((windows || (editor && !process.argv.includes('--before-speech'))) && replay && !process.argv.includes('--live'))) {
   throw Error('--native-screen is offline only. Use --cross-app --replay with --windows or --tabs --editor.');
@@ -141,7 +145,7 @@ try {
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
     const entry = displayCheck ? 'desktop/scripts/check-mac-displays.js'
       : calculator || changes || visualPoint ? 'desktop/scripts/check-mac-app.js' : 'tests/dsh-desktop-live.cjs';
-    const flags = titles ? ['--voice', '--titles', ...(interrupt ? ['--interrupt'] : live ? ['--display-questions'] : []), ...(live ? ['--live'] : [])] : displayCheck ? ['--voice', '--apps', ...(combined ? ['--combined'] : []), ...(documentTitle ? ['--document-title'] : []), ...(displayQuestions ? ['--display-questions', '--live'] : [])] : [...editor ? ['--editor'] : [], ...roundTrip ? ['--round-trip'] : [], ...beforeSpeech ? ['--before-speech'] : [], ...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
+    const flags = titles ? ['--voice', '--titles', ...(interrupt ? ['--interrupt'] : live ? ['--display-questions'] : []), ...(live ? ['--live'] : [])] : displayCheck ? ['--voice', '--apps', ...(combined ? ['--combined'] : []), ...(documentTitle ? ['--document-title'] : []), ...(displayQuestions ? ['--display-questions', '--live'] : [])] : [...editor ? ['--editor'] : [], ...roundTrip ? ['--round-trip'] : [], ...transfer ? ['--transfer'] : [], ...divertInput ? ['--divert-input'] : [], ...beforeSpeech ? ['--before-speech'] : [], ...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
     const prepare = 'process.argv.push(...' + JSON.stringify(flags) + ');' + (cross || visualPoint || displayCheck ? 'Object.assign(process.env,' + JSON.stringify({
       SKYDIVEKIT_TEST_PLAYWRIGHT: createRequire(import.meta.url).resolve('playwright'),
       CHROME_PATH: process.env.CHROME_PATH,

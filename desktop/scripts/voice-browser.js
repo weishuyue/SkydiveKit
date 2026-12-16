@@ -124,6 +124,55 @@ async function browserFixture(
       }));
     const bounds = await area(page);
     return {
+      async addFields(showFocus = true) {
+        assert.ok(accessible && tabs && active === page);
+        await this.before();
+        await page.evaluate((highlight) => {
+          document.querySelector("section").innerHTML =
+            '<div><label>城市<br><textarea id="city" rows="1"></textarea></label><br><label>备注<br><textarea id="extra" rows="1"></textarea></label></div>';
+          const style = document.createElement("style");
+          style.textContent =
+            "textarea{font:36px system-ui;width:320px;resize:none;outline:none;border:2px solid white;background:#173857;color:white}";
+          // Hide the cue only in the diversion case, so detection must
+          // rely on field identity rather than changed pixels.
+          if (highlight)
+            style.textContent += "textarea:focus{outline:4px solid #ffd260}";
+          document.head.append(style);
+          document.getElementById("city").focus();
+          window.edits = [];
+          document.addEventListener("input", (e) =>
+            window.edits.push([e.target.id, e.isTrusted]),
+          );
+        }, showFocus);
+        await wait(220);
+      },
+      async checkFields(value = "", diverted = false) {
+        await this.before();
+        const ok = await page.evaluate(
+          ({ value, diverted }) => {
+            const city = document.getElementById("city"),
+              extra = document.getElementById("extra");
+            return (
+              document.activeElement === (diverted ? extra : city) &&
+              city.value === value &&
+              !extra.value &&
+              (value
+                ? window.edits.length > 0 &&
+                  window.edits.every(
+                    ([id, trusted]) => id === "city" && trusted,
+                  )
+                : !window.edits.length)
+            );
+          },
+          { value, diverted },
+        );
+        assert.ok(ok, "Unexpected form input or focus");
+      },
+      async divertField() {
+        await this.checkFields();
+        await page.focus("#extra");
+        await this.checkFields("", true);
+      },
       async addMute(distractors = false) {
         await this.before(null, !!other);
         await active.evaluate((extra) => {

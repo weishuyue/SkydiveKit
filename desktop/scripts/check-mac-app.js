@@ -75,9 +75,15 @@ const withEditor = process.argv.includes("--editor");
 if (withEditor) assert.ok(tabs && cross && live && !changes);
 const roundTrip = process.argv.includes("--round-trip");
 if (roundTrip) assert.ok(withEditor);
+const transfer = process.argv.includes("--transfer"),
+  divertInput = process.argv.includes("--divert-input");
+if (transfer) assert.ok(roundTrip);
+let proposals = 0,
+  written = 0;
 let journey;
 const windows = process.argv.includes("--windows");
 const nativeScreen = process.argv.includes("--native-screen");
+if (divertInput) assert.ok(transfer && replay && !nativeScreen);
 const visualPoint = process.argv.includes("--visual-point");
 const movedPoint = process.argv.includes("--moved-point");
 if (movedPoint) assert.ok(visualPoint && replay);
@@ -104,21 +110,25 @@ function progress(event) {
   if (managed) fs.writeFileSync(path.join(dir, "progress"), marker);
   else console.log(marker);
 }
-const expectedCalls = withEditor
-  ? roundTrip
+const expectedCalls = transfer
+  ? divertInput
     ? 6
-    : 4
-  : visualPoint || recentWindows
-    ? 1
-    : changes
-      ? delayed
-        ? 2
-        : 1
-      : live
-        ? cross
-          ? 5
-          : 2
-        : 0;
+    : 7
+  : withEditor
+    ? roundTrip
+      ? 6
+      : 4
+    : visualPoint || recentWindows
+      ? 1
+      : changes
+        ? delayed
+          ? 2
+          : 1
+        : live
+          ? cross
+            ? 5
+            : 2
+          : 0;
 async function paintBrowser() {
   if (nativeScreen) return;
   await run("drawPage(" + JSON.stringify(await browser.frame()) + ")");
@@ -132,6 +142,10 @@ function failureClass(message) {
     "Paused · The target changed",
     "Paused · Another action",
     "Paused · Waiting",
+    "Paused · Duplicate tool request",
+    "Paused · Expected a single action",
+    "Paused · That action had no visible effect",
+    "Paused · The pointer moved off target",
     "DSH DeepSeek",
     "Unexpected capture source",
     "Arrow offset",
@@ -140,10 +154,15 @@ function failureClass(message) {
     "Wrong city order",
     "First tab flower missing",
     "Missing original window",
+    "Unexpected form input or focus",
+    "Missing field verification",
     "Editor observation missing",
     "Task ended before",
     "Editor file changed",
     "Unexpected editor batch",
+    ...["click", "type", "press", "wait", "open", "label"].map(
+      (kind) => "Unexpected editor " + kind,
+    ),
     "Unexpected editor action",
     "Unexpected editor coordinates",
     "Unexpected editor shortcut",
@@ -175,6 +194,30 @@ function failureClass(message) {
   return known.find((prefix) => message.startsWith(prefix)) || "other";
 }
 const { reviewing } = require("../app/controls/review");
+// The isolated test process supplies a decision only for the hard-coded
+// two-character fixture. The shipped review window is never clicked.
+if (transfer) {
+  const review = require("../app/controls/review");
+  review.approve = async ({ step, scope, signal }) => {
+    assert.equal(proposals++, 0);
+    assert.equal(step.action, "type");
+    assert.equal(step.text, "青岛");
+    assert.equal(scope, "range", "Missing field verification");
+    assert.ok(stage === "editor" && calls === 6 && !signal.aborted);
+    await browser.checkFields();
+    if (divertInput) await browser.divertField();
+    progress(divertInput ? "field-changed" : "field-verified");
+    return true;
+  };
+  const driver = require("../app/native");
+  const type = driver.type.bind(driver);
+  driver.type = async (text) => {
+    assert.ok(!divertInput && proposals === 1 && written++ === 0);
+    assert.equal(text, "青岛");
+    await browser.checkFields();
+    type(text);
+  };
+}
 let count = 0,
   calls = 0,
   blocks = 0,
@@ -837,13 +880,32 @@ async function runCheck() {
     journey = await require("./editor-journey").editorJourney(
       nativeScreen,
       roundTrip,
+      transfer,
     );
-    browser = await require("./voice-browser").browserFixture(true);
+    browser = await require("./voice-browser").browserFixture(
+      true,
+      false,
+      transfer,
+    );
+    if (transfer) await browser.addFields(!divertInput);
     await paintBrowser();
+    if (divertInput) {
+      await assert.rejects(ask(journey.prompt), /target changed/);
+      assert.equal(proposals, 1);
+      assert.equal(written, 0);
+      assert.equal(calls, expectedCalls);
+      await browser.checkFields("", true);
+      progress("diversion-blocked");
+      return;
+    }
     const answer = await ask(journey.prompt);
+    if (transfer) {
+      assert.equal(proposals, 1);
+      assert.equal(written, 1);
+    }
     await journey.verify(answer, browser);
     assert.equal(calls, expectedCalls);
-    assert.equal(attempted, roundTrip ? 4 : 3);
+    assert.equal(attempted, transfer ? 5 : roundTrip ? 4 : 3);
     progress("cities-and-selection-verified");
     await play("停止。");
     await until(() => run("!voice && !stream && !context && !display"));
