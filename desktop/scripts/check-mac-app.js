@@ -1,5 +1,5 @@
 // Exercise the full voice bar and /usr/bin/open with synthetic speech. Live
-// requests use only test canvas frames. Native screen checks run offline.
+// requests use only isolated fixtures. Full-screen pixels stay local.
 const { app, BrowserWindow, systemPreferences, ipcMain } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -76,6 +76,12 @@ if (withEditor) assert.ok(tabs && cross && live && !changes);
 const roundTrip = process.argv.includes("--round-trip");
 if (roundTrip) assert.ok(withEditor);
 const byApp = process.argv.includes("--by-app");
+const across = process.argv.includes("--across-screens");
+if (across) assert.ok(byApp);
+const stopReturn = process.argv.includes("--stop-return");
+if (stopReturn)
+  assert.ok(across && replay && process.argv.includes("--native-screen"));
+let checkDisplay;
 let isolated,
   switches = 0,
   returns = 0;
@@ -89,6 +95,7 @@ let proposals = 0,
 let journey;
 const windows = process.argv.includes("--windows");
 const nativeScreen = process.argv.includes("--native-screen");
+const captureDisplay = nativeScreen || across;
 if (divertInput) assert.ok(transfer && replay && !nativeScreen);
 if (cancelInput) assert.ok(transfer && replay && !divertInput);
 const visualPoint = process.argv.includes("--visual-point");
@@ -118,7 +125,7 @@ function progress(event) {
   else console.log(marker);
 }
 function requestCount() {
-  if (byApp) return 2;
+  if (byApp) return stopReturn ? 1 : 2;
   if (transfer) return divertInput || cancelInput ? 6 : 7;
   if (withEditor) return roundTrip ? 6 : 4;
   if (visualPoint || recentWindows) return 1;
@@ -152,6 +159,9 @@ function failureClass(message) {
     "Wrong city order",
     "First tab flower missing",
     "Missing original window",
+    "Wrong capture display",
+    "Capture did not rotate",
+    "Missing second display",
     "Unexpected form input or focus",
     "Missing field verification",
     "Editor observation missing",
@@ -257,6 +267,12 @@ provider.DeepSeek = class extends DeepSeek {
       {
         ...callbacks,
         async frame(background) {
+          if (across && !background) {
+            await checkDisplay(returns ? "home" : "away");
+            // Compare real pixels locally. Only the separately captured
+            // test document or test viewport may reach the model.
+            if (!nativeScreen) await journey.verify(await callbacks.frame());
+          }
           if (byApp && !nativeScreen) {
             if (background) return "";
             assert.equal(stage, "named-app");
@@ -347,6 +363,8 @@ provider.DeepSeek = class extends DeepSeek {
             failure = "Unexpected named app tool " + safe;
             throw Error(failure);
           }
+          if (stage === "after-return")
+            return journey.firstTab(steps, local, callbacks.act);
           if (journey)
             return journey.act(
               steps,
@@ -788,13 +806,13 @@ async function runCheck() {
     browser = await require("./voice-browser").browserFixture(false, true);
   } else if (beforeSpeech) stage = "compare";
   await run(
-    "(" + setup.toString() + ")(" + nativeScreen + "," + beforeSpeech + ")",
+    "(" + setup.toString() + ")(" + captureDisplay + "," + beforeSpeech + ")",
   );
   await run("beginVoice()");
   assert.ok(
     await run(
       "voice && context?.state==='running' && display?.active && video.srcObject===display && " +
-        (nativeScreen ? "!window.testStream" : "display===testStream"),
+        (captureDisplay ? "!window.testStream" : "display===testStream"),
     ),
   );
   async function play(phrase) {
@@ -934,16 +952,103 @@ async function runCheck() {
   }
   if (byApp) {
     stage = "named-tab";
-    journey = await require("./display-apps").displayApps(
-      require("electron").screen.getPrimaryDisplay(),
-    );
+    const { screen } = require("electron");
+    const primary = screen.getPrimaryDisplay();
+    const other = across
+      ? require("../app/mac-displays").chooseDisplay(
+          screen.getAllDisplays(),
+          primary.id,
+          primary.id,
+          2,
+        )?.display
+      : primary;
+    assert.ok(other, "Missing second display");
+    journey = await require("./display-apps").displayApps(other);
+    if (across) {
+      await run(
+        "window.micRef=stream;window.audioRef=context;window.displayRef=display;true",
+      );
+      const current = () => screen.getDisplayMatching(bar.getBounds()).id;
+      assert.equal(current(), primary.id);
+      checkDisplay = async (phase) => {
+        assert.equal(
+          current(),
+          phase === "home" ? primary.id : other.id,
+          "Wrong capture display",
+        );
+        assert.ok(
+          await run(
+            "voice && stream===micRef && stream.active && context===audioRef && context.state==='running' && display.active && video.srcObject===display && display!==displayRef && displayRef.getTracks().every(t=>t.readyState==='ended')",
+          ),
+          "Capture did not rotate",
+        );
+        await run("window.displayRef=display;true");
+        if (stopReturn && phase === "away") {
+          await run(`
+            window.delayedGrant=Promise.withResolvers();
+            navigator.mediaDevices.getDisplayMedia=()=>{
+              window.waitingForHome=true;
+              return delayedGrant.promise;
+            };
+            true
+          `);
+        }
+        progress("capture-" + phase);
+      };
+    }
     await ask("切换到第二个标签页。");
     assert.equal(attempted, 1);
     assert.equal(calls, 0);
     stage = "named-app";
-    const answer = await ask(
-      "切换到应用文本编辑，然后记住文档里的城市名，再切回原来的窗口，最后依次告诉我文档和网页里的城市名。",
-    );
+    const phrase =
+      (across ? "切换到第二个屏幕然后" : "") +
+      "切换到应用文本编辑，然后记住文档里的城市名，再切回原来的窗口，最后依次告诉我文档和网页里的城市名。";
+    if (stopReturn) {
+      const before = completed;
+      await Promise.race([
+        ask(phrase).then(() => {
+          throw Error("Task ended before return capture");
+        }),
+        until(
+          () =>
+            run(
+              "window.waitingForHome && voice && !!opening && !displayRef.active && stream===micRef && micRef.active",
+            ),
+          1200,
+        ),
+      ]);
+      assert.equal(screen.getDisplayMatching(bar.getBounds()).id, primary.id);
+      assert.ok(bar.isVisible(), "Stop control hidden");
+      await journey.verifyReturn();
+      progress("waiting-for-home");
+      await play("停止。");
+      await until(() =>
+        run(
+          "!voice && !stream && !context && !opening && !display && !micRef.active && audioRef.state==='closed'",
+        ),
+      );
+      await run(`
+        window.late=document.createElement("canvas").captureStream(1);
+        delayedGrant.resolve(late);
+        true
+      `);
+      await until(() =>
+        run(
+          "!late.active && !video.srcObject && !voice && !display && !opening",
+        ),
+      );
+      await wait(250);
+      await journey.verifyReturn();
+      assert.equal(attempted, 1);
+      assert.equal(calls, expectedCalls);
+      assert.equal(completed, before);
+      assert.equal(returns, 1);
+      assert.equal(stops, 1);
+      assert.equal(failure, "unknown");
+      progress("late-capture-rejected");
+      return;
+    }
+    const answer = await ask(phrase);
     assert.equal(returns, 1, "Named app return count");
     assert.equal(attempted, 1, "Named app input count");
     assert.match(
@@ -951,14 +1056,32 @@ async function runCheck() {
       /(?:青岛|青島|Qingdao)[\s\S]*?(?:苏州|蘇州|Suzhou)/iu,
       "Wrong city order",
     );
-    stage = "named-select";
-    await ask("切换到应用文本编辑然后全选当前文档内容。");
-    assert.equal(switches, 2);
+    if (across) {
+      stage = "after-return";
+      await ask("切换到第一个标签页。");
+      assert.equal(switches, 1);
+      await journey.verify(await run('media("frame")'));
+      assert.ok(
+        await run(
+          "display===displayRef && display.active && stream===micRef && context===audioRef",
+        ),
+      );
+    } else {
+      stage = "named-select";
+      await ask("切换到应用文本编辑然后全选当前文档内容。");
+      assert.equal(switches, 2);
+    }
     assert.equal(attempted, 2);
     assert.equal(calls, expectedCalls);
     await play("停止。");
     await until(() => run("!voice && !stream && !context && !display"));
     assert.equal(stops, 1);
+    if (across)
+      assert.ok(
+        await run(
+          "!micRef.active && !displayRef.active && audioRef.state==='closed'",
+        ),
+      );
     return;
   }
   if (withEditor) {

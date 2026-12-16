@@ -64,6 +64,22 @@ async function displayApps(secondary, titled = false) {
       answer: "青岛，苏州",
       observation: () => "青岛",
       replay: () => (index === 2 ? { action: "return_window" } : null),
+      async verifyReturn() {
+        assert.equal(index, 2);
+        await browser.before(null, true);
+        assert.ok(editor.matches());
+      },
+      async firstTab(steps, local, execute) {
+        assert.equal(index, 1);
+        assert.equal(local, true);
+        assert.deepEqual(steps, [{ action: "press", text: "primary+1" }]);
+        await browser.before(null, true);
+        const result = await execute(steps, local);
+        await browser.after(true);
+        await browser.before();
+        index = 0;
+        return result;
+      },
       async returnToBrowser(execute) {
         assert.equal(index, 2);
         await editor.verify(text, "unselected");
