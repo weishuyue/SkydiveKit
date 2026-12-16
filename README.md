@@ -60,15 +60,6 @@ bash scripts/dsh-preview/build.sh
 
 [Installer and removal](scripts/dsh-preview/README.md) · [DSH plugin](plugins/dsh-skydivekit/README.md) · [Desktop runtime and tests](desktop/README.md) · [Targeting results](docs/deepseek-grounding.md#english)
 
-## Browser example
-
-[![A paraglider over an alpine lake in Squoosh, with the resize controls set to 1200 × 750 and MozJPEG quality 85](examples/squoosh/preview.jpg)](examples/squoosh/README.md)
-
-**“Make this illustration 1,200 pixels wide and keep it under 200 kB.”**<br>
-[7.17 MB PNG → 138 kB JPEG](examples/squoosh/alpine.jpg) · 1200 × 750 · [Reproduce the run](examples/squoosh/README.md) · [Action log](examples/squoosh/result.json)
-
-This **browser example** uses SkydiveKit’s Rust planner with DeepSeek Flash to locate controls in [Squoosh](https://squoosh.app/). The model picked quality, resize and width. The driver checked each target, entered the preset values and verified the file. It runs from source in isolated Chrome. The Windows download has its own task lab.
-
 ## Windows preview
 
 **[Download for Windows x64](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.1/SkydiveKit-0.3.1-windows-x64.zip)** · [Windows quick start](docs/quickstart.md)

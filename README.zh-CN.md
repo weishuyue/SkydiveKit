@@ -60,15 +60,6 @@ bash scripts/dsh-preview/build.sh
 
 [安装、更新与移除](scripts/dsh-preview/README.md) · [语音插件](plugins/dsh-skydivekit/README.md) · [桌面运行时与测试](desktop/README.md) · [视觉定位实测](docs/deepseek-grounding.md)
 
-## 浏览器示例
-
-[![滑翔伞飞过高山湖泊。Squoosh 实测画面中，图片宽高为 1200 × 750，MozJPEG 画质为 85](examples/squoosh/preview.jpg)](examples/squoosh/README.md#中文)
-
-**“把这张插画缩到 1200 像素宽，控制在 200 kB 以内。”**<br>
-[7.17 MB PNG → 138 kB JPEG](examples/squoosh/alpine.jpg) · 1200 × 750 · [复现过程](examples/squoosh/README.md#中文) · [操作记录](examples/squoosh/result.json)
-
-这个**浏览器示例**用 SkydiveKit 的 Rust 规划器和 DeepSeek Flash 在 [Squoosh](https://squoosh.app/) 中定位控件。模型依次选中画质、缩放和宽度。驱动逐次核对落点，填入预设数值，最后解码核验成品。示例需要从源码运行，Windows 下载版的多步任务另有独立的测试场景。
-
 ## 快速开始
 
 **Windows 0.3.1 预览版** · [下载 Windows x64](https://github.com/weishuyue/SkydiveKit/releases/download/v0.3.1/SkydiveKit-0.3.1-windows-x64.zip) · [Windows 快速上手](docs/quickstart.zh-CN.md)
