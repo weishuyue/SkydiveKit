@@ -128,6 +128,12 @@ function warning(text = "") {
   if (text) $("setupError").scrollIntoView({ block: "nearest" });
 }
 function displayModel(provider, id) {
+  const logo = document.querySelector("#command img");
+  logo.src =
+    provider === "deepseek"
+      ? "../assets/deepseek-color.svg"
+      : "../assets/icon.svg";
+  logo.alt = provider === "deepseek" ? "DeepSeek" : "Opensky";
   $("activeModel").title = $("activeModel").textContent =
     tr(names[provider]) + " · " + (id || tr("Automatic model"));
   $("identity").hidden = !$("settings").hidden;
