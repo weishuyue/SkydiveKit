@@ -1,6 +1,6 @@
 # Mac 桌面语音验收记录
 
-2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.40.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
+2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.41.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
 
 本轮以 [OpenSky 桌面版](https://github.com/saadkamal/opensky/tree/a838a07d1c24d1f1a445f79e7a1f7fa44fb6ddb8) 和 [Skydive 公开介绍](https://openai.com/index/meet-skydive/) 为对照。运行步骤见[桌面说明](../desktop/README.md)。实际控制操作限定在本次创建的窗口和系统计算器。语音来自 macOS 合成的普通话音频。
 
@@ -51,6 +51,7 @@
 | 跨应用输入前语音取消 | 0.39 DSH 离线整屏通过 | 显示正式确认框后核对“青岛”、选区提示和单次授权按钮。合成语音“停止”关闭确认框及音频和画面流，没有调用输入，两个文本框仍为空。 |
 | 默认 Chrome 输入核验 | 0.40 DSH 离线整屏写入、焦点变化拦截及正式确认框语音取消通过 | 测试浏览器去掉强制辅助功能启动参数。按 [Chromium 的应用角色查询实现](https://github.com/chromium/chromium/blob/main/chrome/browser/chrome_browser_application_mac.mm) 在采集时先读取应用角色。独立测试连续三次识别选区、光标位置变化及输入框变化，未修改浏览器设置。 |
 | 默认 Chrome 中的连续复测 | 0.40 桌面代码经 DSH 真实 DeepSeek 连续三次通过 | 沿用同一条合成语音，重新创建隔离的 Chrome 页面和文本编辑文档。明确要求模型在文档已处于前台时直接全选。三次分别完成七轮请求，写入青岛、核验备注框为空并按顺序回答两个城市名，最后语音停止。输入授权由测试回调提供。三次测试不足以推断其他应用或真人语音的成功率。 |
+| 同屏按应用名切换并返回 | 0.41 DSH 整屏回放通过，真实 DeepSeek 连续三次通过 | 合成语音先让 Chrome 切到第二个标签页。下一句触发本机记录起始窗口、激活文本编辑、读出青岛、返回 Chrome 读出苏州，按顺序回答。再说一句切回应用全选文档，独立核验选区，最后语音停止。每次只发两轮模型请求。初版首次运行在第一轮断言失败，未能确定具体原因，原样复测通过。增加首轮已切换窗口的提示后连续通过三次。 |
 | 跨应用长任务 | 尚未全面验收 | 需要在真实应用中逐项检查批准后的结果、窗口切换和用户接管 |
 
 ## 本机语音对比
@@ -99,6 +100,8 @@ node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --tabs --e
 node tests/dsh-smoke.mjs --packed --ui --desktop --live --cross-app --tabs --editor
 node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --tabs --editor --round-trip --native-screen
 node tests/dsh-smoke.mjs --packed --ui --desktop --live --cross-app --tabs --editor --round-trip
+node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --tabs --editor --round-trip --by-app --native-screen
+node tests/dsh-smoke.mjs --packed --ui --desktop --live --cross-app --tabs --editor --round-trip --by-app
 node tests/dsh-smoke.mjs --packed --ui --desktop --live --cross-app --tabs --editor --round-trip --transfer
 node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --tabs --editor --round-trip --transfer --native-screen
 node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --tabs --editor --round-trip --transfer --divert-input
@@ -130,6 +133,8 @@ node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --windows 
 早期测试曾在切换标签页后拿到不匹配的画面。Mac 的 DeepSeek 模型操作切应用、切标签页、切窗口或全选后，增加一次间隔 120 毫秒的复查。另一次测试在全选前暂停。复现发现更换窗口时，旧控件搜索结果可能为布尔值，读取控件标识时报错，导致窗口快照被丢弃。现为新窗口分配新标识，旧窗口的动作仍会被拒绝。
 
 加 `--round-trip` 会执行五个动作，先切到临时 Chrome 的第二个标签页，再打开“文本编辑”并全选测试文档，随后通过 macOS 辅助功能返回同一个浏览器窗口，切到第一个标签页。检查之前读到的两个城市名是否仍在各轮工具记录中，并检查答案顺序和第一页花名。线上测试仅提交独立标签页或核验过的临时文档画面。真实整屏回放禁用外部请求。
+
+使用 `--by-app` 会先在本机切到第二个标签页，随后测试在同一条指令中切换到已运行的应用、读屏和返回。首轮请求只允许临时文档，次轮只允许隔离网页，并检查首轮指令未包含应用名。再说一句切到文本编辑并全选，检查操作不新增模型请求。整屏回放不联网。
 
 加 `--transfer` 会继续测试跨应用输入。只在隔离的测试进程中替换确认回调，限定第六轮、临时浏览器、已核验选区和固定文字“青岛”。正式插件仍要求用户确认。加 `--divert-input` 会在测试确认期间切换到同窗另一个输入框，检查没有发出输入事件。`--cancel-input` 单独使用正式确认框，禁用实际键入，在语音停止前后分别核对确认内容和文本框状态。
 
