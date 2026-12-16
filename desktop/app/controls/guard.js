@@ -249,7 +249,9 @@ class Guard {
       : undefined;
     if (review) {
       if (!(await this.approve({ step, item, frame, signal, scope })))
-        throw Error("Action cancelled");
+        throw Object.assign(Error("Action cancelled"), {
+          code: "ACTION_CANCELLED",
+        });
       signal.throwIfAborted();
       await this.delay(85);
       signal.throwIfAborted();

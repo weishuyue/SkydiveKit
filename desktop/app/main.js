@@ -28,6 +28,7 @@ const {
   languageInstructions,
   whisperLanguage,
 } = require("./languages");
+const { dictation } = require("./mac-dictation");
 const { displayPlan } = require("./mac-display-plan");
 const {
   raiseByTitle,
@@ -1186,7 +1187,8 @@ ipcMain.on("command", async (_, input) => {
     if (
       mac &&
       provider() === "deepseek" &&
-      displayPlan(input, languageCode(config.language))
+      (displayPlan(input, languageCode(config.language)) ||
+        dictation(input, languageCode(config.language)))
     ) {
       const client = connect();
       await client.ask(input);

@@ -1,3 +1,4 @@
+const { dictation, typeDictation } = require("./mac-dictation");
 const { displayPlan, startPlan } = require("./mac-display-plan");
 const { displayTarget } = require("./mac-displays");
 const { focusTarget } = require("./mac-activate");
@@ -79,10 +80,15 @@ class ChatCompletions {
         this.switchDisplay &&
         this.focusRunning &&
         displayPlan(text, this.language);
+      const literal =
+        this.constructor.macWindows &&
+        !plan?.invalid &&
+        dictation(plan ? plan.task : text, this.language);
+      if (literal?.message) return this.done(literal.message);
       // A local app or title switch precedes the first model request. Keep
       // the real starting window without capturing that screen for the model.
       const routedTrip =
-        plan?.task && !plan.invalid && this.windowTrip?.(plan.task);
+        plan?.task && !literal && !plan.invalid && this.windowTrip?.(plan.task);
       let destination;
       if (plan) {
         this.arm();
@@ -93,6 +99,10 @@ class ChatCompletions {
         if (!destination.check) return this.done(destination.message);
         text = plan.task;
         preview = null;
+      }
+      if (literal) {
+        await typeDictation(this, literal, destination, turn.signal);
+        return;
       }
       if (spoken || plan) {
         const display =
