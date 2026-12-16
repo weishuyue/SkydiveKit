@@ -58,6 +58,8 @@ if (displayQuestions && !(ui && scenarios.includes('--desktop') && !displays && 
   throw Error('Use --display-questions with --ui --desktop --live only.');
 }
 const displayCheck = displays || displayQuestions;
+const combined = process.argv.includes('--combined');
+if (combined && !displayCheck) throw Error('Use --combined with --displays or --display-questions.');
 if (displays && !(ui && scenarios.includes('--desktop') && !live && !replay && !calculator && !changes && !visualPoint)) {
   throw Error('Use --displays with --ui --desktop by itself. This check is offline only.');
 }
@@ -129,7 +131,7 @@ try {
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
     const entry = displayCheck ? 'desktop/scripts/check-mac-displays.js'
       : calculator || changes || visualPoint ? 'desktop/scripts/check-mac-app.js' : 'tests/dsh-desktop-live.cjs';
-    const flags = displayCheck ? ['--voice', '--apps', ...(displayQuestions ? ['--display-questions', '--live'] : [])] : [...editor ? ['--editor'] : [], ...beforeSpeech ? ['--before-speech'] : [], ...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
+    const flags = displayCheck ? ['--voice', '--apps', ...(combined ? ['--combined'] : []), ...(displayQuestions ? ['--display-questions', '--live'] : [])] : [...editor ? ['--editor'] : [], ...beforeSpeech ? ['--before-speech'] : [], ...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
     const prepare = 'process.argv.push(...' + JSON.stringify(flags) + ');' + (cross || visualPoint || displayCheck ? 'Object.assign(process.env,' + JSON.stringify({
       SKYDIVEKIT_TEST_PLAYWRIGHT: createRequire(import.meta.url).resolve('playwright'),
       CHROME_PATH: process.env.CHROME_PATH,

@@ -6,8 +6,10 @@ const path = require("node:path");
 const { tmpdir } = require("node:os");
 const { setTimeout: wait } = require("node:timers/promises");
 const withVoice = process.argv.includes("--voice");
+const combined = process.argv.includes("--combined");
 const withApps = process.argv.includes("--apps");
 if (withApps) assert.ok(withVoice);
+if (combined) assert.ok(withApps);
 let apps,
   completed = 0,
   failed = false;
@@ -62,16 +64,18 @@ if (withVoice) {
                   if (background) return "";
                   return questions.frame(apps, await hooks.frame());
                 },
-                observe: () => "",
+                observe: (frame) => hooks.observe(frame, false),
               }
             : {}),
           act(steps, local) {
             assert.ok(apps);
             return apps.act(steps, local, hooks.act);
           },
-          focusRunning(name) {
+          focusRunning(name, continuing) {
             assert.ok(apps);
-            return apps.focus(name, hooks.focusRunning);
+            return apps.focus(name, (target) =>
+              hooks.focusRunning(target, continuing),
+            );
           },
           done(message) {
             answer = message;
@@ -269,7 +273,7 @@ async function voiceCheck(bar, run, displays) {
         if (failed || attempts) throw Error("Unexpected speech route");
         return completed === before + 1;
       },
-      question ? 420 : 120,
+      question ? 500 : combined ? 300 : 120,
     );
     await wait(350);
     assert.ok(
@@ -278,7 +282,8 @@ async function voiceCheck(bar, run, displays) {
     if (question) return answer;
     await apps.verify(await frame());
   };
-  const question = (n) => questions?.ask(n, (text) => ask(text, true));
+  const question = (n, prefix = "") =>
+    questions?.ask(n, (text) => ask(prefix + text, true));
   if (apps) {
     await apps.verify(await frame());
     await ask("切换到第二个标签页。");
@@ -288,7 +293,11 @@ async function voiceCheck(bar, run, displays) {
     ["切换到第二个屏幕。", other],
     ["切换到第一个屏幕。", primary],
   ]) {
-    await play(prompt);
+    if (combined && d.id === other.id) {
+      const prefix = "切换到第二个屏幕然后切换到应用文本编辑然后";
+      if (questions) await question(1, prefix);
+      else await ask(prefix + "全选当前文档内容。");
+    } else await play(prompt);
     await until(async () => {
       if (attempts) throw Error("Unexpected model attempt");
       return (
@@ -301,9 +310,9 @@ async function voiceCheck(bar, run, displays) {
     );
     await check(d);
     if (apps && d.id === other.id) {
-      await ask("切换到应用文本编辑。");
-      await ask("请全选当前文档内容。");
-      await question(1);
+      if (!combined) await ask("切换到应用文本编辑。");
+      if (!combined || questions) await ask("请全选当前文档内容。");
+      if (!combined) await question(1);
     } else if (apps) {
       await apps.finish(await frame());
       await question(2);

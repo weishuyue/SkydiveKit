@@ -1,4 +1,4 @@
-// Offline only. Compare the test document's line in the outgoing screen
+// Compare locally the test document's line in the outgoing screen
 // frame with an independent capture of the verified TextEdit window.
 const assert = require("node:assert/strict");
 const { screen, nativeImage } = require("electron");
@@ -57,30 +57,33 @@ async function editorScreen(
     await editor.verify(text, "place", a, b);
     await wait(200);
   };
+  async function captureLine(state) {
+    await editor.verify(text, state);
+    const [window, line] = await editor.verify(text, "line");
+    const png = await editor.capture();
+    await editor.verify(text, state);
+    const [after, current] = await editor.verify(text, "line");
+    // WindowServer may round the outer edge differently by one point.
+    assert.ok(after.every((v, i) => Math.abs(v - window[i]) <= 1));
+    assert.deepEqual(current, line);
+    const reference = sample(nativeImage.createFromBuffer(png), window, line);
+    return { line, reference };
+  }
   let previous;
   const restore = () => place(left, top);
   try {
     await place(x + 230, y + 170);
     return {
       restore,
+      async baseline() {
+        previous = (await captureLine("unselected")).reference;
+      },
       async check(url, selected) {
         const state = selected ? "selected" : "unselected";
-        await editor.verify(text, state);
-        const [window, line] = await editor.verify(text, "line");
-        const png = await editor.capture();
-        await editor.verify(text, state);
-        const [after, current] = await editor.verify(text, "line");
-        // WindowServer may round the outer edge differently by one point.
-        assert.ok(after.every((v, i) => Math.abs(v - window[i]) <= 1));
-        assert.deepEqual(current, line);
+        const { line, reference } = await captureLine(state);
         const actual = sample(
           nativeImage.createFromDataURL(url),
           [x, y, width, height],
-          line,
-        );
-        const reference = sample(
-          nativeImage.createFromBuffer(png),
-          window,
           line,
         );
         const error = distance(actual, reference);

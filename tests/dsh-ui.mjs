@@ -122,7 +122,10 @@ export async function exercisePanel(url, live, fixture) {
             if (!result) await page.waitForTimeout(200);
           }
           assert.equal(result, 'pass');
-          console.log(questions ? 'DeepSeek read the isolated Chrome and TextEdit images across two displays and recalled both cities in order with a blank image.'
+          console.log(process.argv.includes('--combined') ? (questions
+            ? 'One utterance switched the display, activated TextEdit and asked DeepSeek to read the verified document. Both cities were recalled in order.'
+            : 'One utterance switched the display, activated TextEdit and selected the verified document locally.')
+            : questions ? 'DeepSeek read the isolated Chrome and TextEdit images across two displays and recalled both cities in order with a blank image.'
             : process.argv.includes('--displays') ? 'DSH switched the live share between two monitors, switched Chrome tabs, selected the temporary TextEdit document and stopped by voice without a model request.'
             : process.argv.includes('--before-speech') && process.argv.includes('--native-screen') ? 'DSH replay verified two Chrome windows in order before speech without uploading screenshots.'
             : process.argv.includes('--before-speech') ? (process.argv.includes('--replay') ? 'DSH replay' : 'Live DSH') + ' compared blue, orange, blue before speech and excluded the later green frame.'

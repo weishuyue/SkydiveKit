@@ -24,6 +24,8 @@ async function displayApps(secondary) {
   }
   try {
     view = await editorScreen(editor, text, secondary);
+    // A single utterance can select immediately after activating TextEdit.
+    await view.baseline();
     browser = await browserFixture(true);
     return {
       close,
@@ -46,7 +48,7 @@ async function displayApps(secondary) {
         assert.equal(name, "文本编辑");
         await browser.before(null, true);
         const result = await execute(name);
-        assert.match(result, /已切到/);
+        assert.match(result?.message ?? result, /已切到/);
         await browser.verifyBackground();
         await editor.verify(text, "unselected");
         index++;
@@ -61,10 +63,11 @@ async function displayApps(secondary) {
           await browser.before(null, true);
           const { data } = await browser.frame();
           img = nativeImage.createFromBuffer(Buffer.from(data, "base64"));
-        } else if (round === 1 && index === 3) {
-          await editor.verify(text, "selected");
+        } else if (round === 1 && (index === 2 || index === 3)) {
+          const phase = index === 2 ? "unselected" : "selected";
+          await editor.verify(text, phase);
           img = nativeImage.createFromBuffer(await editor.capture());
-          await editor.verify(text, "selected");
+          await editor.verify(text, phase);
         } else if (round === 2 && index === 3) {
           img = nativeImage.createFromBitmap(Buffer.alloc(128 * 128 * 4, 255), {
             width: 128,
