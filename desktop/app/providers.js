@@ -1,3 +1,4 @@
+const { reviewMode } = require("./controls/approval");
 const { languageCode } = require("./languages");
 const { localModel, studioId } = require("./local-services");
 const { normalizeBaseUrl } = require("./gateway-url");
@@ -126,6 +127,7 @@ function saveConfig(config, prefs, storage, env = process.env) {
     provider: id,
     models: { ...config.models, [id]: model },
     slow: !!prefs.slow,
+    reviewMode: reviewMode(prefs.reviewMode),
     recallBeforeSpeech: id === "deepseek" && prefs.recallBeforeSpeech === true,
     shareControls: id !== "minicpm" && prefs.shareControls === true,
     localVoice:

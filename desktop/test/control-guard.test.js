@@ -22,6 +22,7 @@ function setup({
   snapshot = () => view(button),
   screen = [],
   allow = true,
+  mode,
   press = () => true,
   matches = () => true,
   focused,
@@ -29,6 +30,7 @@ function setup({
 } = {}) {
   const events = [];
   const guard = new Guard({
+    reviewMode: () => mode,
     bounds: () => bounds,
     checkWindow: () => !!focused,
     access: new Access(
@@ -616,4 +618,129 @@ test("an explicit display round trip keeps only the pinned origin until stop", a
   guard.reset();
   assert.ok(signal.aborted);
   assert.equal(guard.pinnedDisplay, null);
+});
+
+test("approval modes persist only recognized values and default to asking", () => {
+  for (const mode of [
+    "all",
+    "clicks",
+    "smart",
+    "never",
+    null,
+    "NEVER",
+    true,
+    undefined,
+  ]) {
+    const prefs = {
+      provider: "deepseek",
+      model: "deepseek-flash",
+      preferences: "",
+      reviewMode: mode,
+    };
+    const next = saveConfig(
+      { reviewMode: "never" },
+      prefs,
+      {},
+      { DEEPSEEK_API_KEY: "fixture" },
+    );
+    assert.equal(
+      next.reviewMode,
+      ["never", "clicks", "smart"].includes(mode) ? mode : "all",
+    );
+  }
+});
+
+test("smart approval only skips a center click on known local navigation", async () => {
+  for (const [name, step, ask] of [
+    ["返回", click, false],
+    ["Next page", click, false],
+    ["首頁", click, false],
+    ["下一页", { ...click, x: 515 }, true],
+    ["首页", { ...click, action: "double_click" }, true],
+    ["发送", click, true],
+    ["支付", click, true],
+    ["删除", click, true],
+    ["Buy now", click, true],
+    ["返回并删除", click, true],
+    ["下一页\u200b", click, true],
+    ["未知", click, true],
+    ["提交", { ...click, reviewMode: "never", confirmed: true }, true],
+  ]) {
+    const { guard, events } = setup({
+      mode: "smart",
+      snapshot: () => view({ ...button, name }),
+    });
+    await guard.observe("before");
+    await guard.before(step, noop);
+    assert.equal(events.includes("ask"), ask, name);
+  }
+  for (const controls of [
+    [],
+    [button, button].map((b) => ({ ...b, name: "首页" })),
+  ]) {
+    const { guard, events } = setup({
+      mode: "smart",
+      snapshot: () => view(...controls),
+    });
+    await guard.observe("before");
+    await guard.before(click, noop);
+    assert.deepEqual(events, ["ask"]);
+  }
+});
+
+test("only the prompt changes across modes, never the target checks", async () => {
+  for (const mode of ["never", "clicks", "smart", "all", "unknown"]) {
+    for (const step of [
+      click,
+      { action: "type", text: "abc" },
+      { action: "press", text: "enter" },
+      { action: "record", seconds: 1 },
+      { action: "copy_region" },
+    ]) {
+      const { guard, events } = setup({ mode });
+      await guard.observe("before");
+      await guard.before(step, noop);
+      assert.equal(
+        events.includes("ask"),
+        mode !== "never" && (mode !== "clicks" || step === click),
+      );
+      if (step === click) assert.equal(events.at(-1), "press");
+    }
+    const { guard, events } = setup({
+      mode,
+      screen: ["changed"],
+      snapshot: () => view({ ...button, name: "返回" }),
+    });
+    await guard.observe("before");
+    await assert.rejects(guard.before(click, noop), /target changed/);
+    assert(!events.includes("press"));
+  }
+});
+
+test("unattended typing preserves focus and chunk validation, and Stop cancels a pending click", async () => {
+  for (const mode of ["never", "clicks"]) {
+    let focus = true;
+    const { guard, events } = setup({
+      mode,
+      focused: () => focus,
+      typingTarget: () => (focus ? "field" : null),
+    });
+    await guard.observe("before");
+    const { typing } = await guard.before({ action: "type", text: "x" }, noop);
+    assert.equal(typing.scope, "field");
+    focus = false;
+    await assert.rejects(
+      guard.typeReviewed(typing, "x", noop, assert.fail),
+      /target changed/,
+    );
+    await assert.rejects(guard.before(click, noop), /target changed/);
+    assert.deepEqual(events, []);
+  }
+  const { guard, events } = setup({ mode: "never" });
+  await guard.observe("before");
+  await assert.rejects(
+    guard.before(click, async () => guard.reset()),
+    { name: "AbortError" },
+  );
+  assert.deepEqual(events, []);
 });

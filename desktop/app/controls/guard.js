@@ -1,3 +1,4 @@
+const { askForAction } = require("./approval");
 const { windowChord } = require("../mac-windows");
 const { setTimeout: wait } = require("node:timers/promises");
 const { controlMap, hints, hit, pointTarget, findLabel } = require("./map");
@@ -56,6 +57,7 @@ class Guard {
     patchMatches,
     showLabel,
     checkWindow,
+    reviewMode = () => "all",
     delay = wait,
   }) {
     Object.assign(this, {
@@ -66,6 +68,7 @@ class Guard {
       patchMatches,
       showLabel,
       checkWindow,
+      reviewMode,
       delay,
     });
     this.reset();
@@ -237,8 +240,9 @@ class Guard {
       if (this.attempt === this.retry)
         throw Error("Paused · That action had no visible effect.");
     }
-    const review = needsReview(step, item);
-    if (!click && !review) return {};
+    // Approval only gates the dialog. Even unattended steps must keep all
+    // frame, focus, cancellation and input-target checks.
+    if (!needsReview(step)) return {};
     await check();
     const frame = observation?.frame ?? (await this.read());
     if (!observation) this.observation = { frame, map: null };
@@ -247,7 +251,7 @@ class Guard {
     const scope = typing
       ? await this.typingTarget(observation, signal, 0)
       : undefined;
-    if (review) {
+    if (askForAction(this.reviewMode(), step, item)) {
       if (!(await this.approve({ step, item, frame, signal, scope })))
         throw Object.assign(Error("Action cancelled"), {
           code: "ACTION_CANCELLED",

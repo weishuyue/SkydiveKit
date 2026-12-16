@@ -68,6 +68,7 @@ const {
 } = require("./permissions");
 const { compact, BarBounds } = require("./bar-bounds");
 const { Visibility, watchActiveWindow } = require("./visibility");
+const { reviewMode } = require("./controls/approval");
 const { Guard, needsReview } = require("./controls/guard");
 const { platformAccess } = require("./controls/platform");
 const { pointTarget } = require("./controls/map");
@@ -222,6 +223,7 @@ async function moveCapture(display, keepOrigin) {
 }
 const guard = new Guard({
   access: platformAccess(),
+  reviewMode: () => config.reviewMode,
   checkWindow: () => mac && provider() === "deepseek",
   bounds: () => {
     if (
@@ -300,6 +302,7 @@ function settings() {
     shareControls: config.shareControls === true,
     recallBeforeSpeech: config.recallBeforeSpeech === true,
     pointerMode: pointerMode(config.pointerMode),
+    reviewMode: reviewMode(config.reviewMode),
     speed: config.speed || "",
     shortcut,
     autoListen: !!config.autoListen,
@@ -1268,7 +1271,7 @@ ipcMain.on("command", async (_, input) => {
     if (step) {
       if (!["label", "open", "record"].includes(step.action)) await delay(35);
       if (token !== epoch) return;
-      const result = await act([step], true);
+      const result = await act([step], !needsReview(step));
       if (token === epoch) {
         shortcuts.completed(step);
         finish(result || tr("Done"));
