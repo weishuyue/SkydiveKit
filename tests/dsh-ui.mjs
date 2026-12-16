@@ -105,7 +105,8 @@ export async function exercisePanel(url, live, fixture) {
       if (process.env.SKYDIVEKIT_LAUNCH_PREVIEW) {
         await pane.locator('.sdk-wrap').screenshot({ path: process.env.SKYDIVEKIT_LAUNCH_PREVIEW });
       }
-      for (let attempt = 0; attempt < 2; attempt++) {
+      const spokenStop = process.argv.includes('--spoken-stop');
+      for (let attempt = 0; attempt < (spokenStop ? 1 : 2); attempt++) {
         await launch.click();
         try {
           await pane.locator('[role=alert], [role=status]').filter({ hasText: /正在聆听/ })
@@ -113,6 +114,11 @@ export async function exercisePanel(url, live, fixture) {
           assert.equal(await pane.getAttribute('data-phase'), 'live', await pane.innerText());
           assert.equal(await pane.getByRole('button').count(), 1);
           console.log('DSH one-click listening confirmed', attempt + 1);
+          if (spokenStop) {
+            await launch.waitFor({ timeout: 15000 });
+            assert.equal(await readFile(fixture.result, 'utf8'), 'stopped');
+            console.log('Spoken Mandarin stop returned the panel to idle without saving preferences.');
+          }
         } finally {
           const stop = pane.getByRole('button', { name: /停止|取消启动/ });
           if (await stop.isVisible()) await stop.click();

@@ -95,6 +95,10 @@ if (process.argv.includes('--point') && !(live && scenarios.includes('--dialogue
 if (scenarios.includes('--read') && !live) throw Error('Use --ui --read --live for the single-question smoke test.');
 if ((journey && (ui || dense)) || (quick && !journey)) throw Error('Use --journey [--quick] [--live] by itself.');
 if (live && !process.env.DEEPSEEK_API_KEY) throw new Error('Set DEEPSEEK_API_KEY for --live.');
+const spokenStop = process.argv.includes('--spoken-stop');
+if (spokenStop && (!ui || !scenarios.includes('--desktop') || live || replay || displayCheck)) {
+  throw Error('Use --spoken-stop with --ui --desktop only.');
+}
 const home = await mkdtemp(join(tmpdir(), 'skydive-dsh-'));
 const env = { ...process.env, DSH_HOME: home, SKYDIVE_TEST_LIVE: dense ? 'dense' : live ? '1' : '0' };
 delete env.DEEPSEEK_API_KEY;
@@ -147,12 +151,12 @@ try {
     env.SKYDIVEKIT_MAC_BUNDLE = fixture.bundle;
     env.SKYDIVEKIT_MAC_TITLE = fixture.title;
   }
-  if ((live || replay || displayCheck) && scenarios.includes('--desktop')) {
+  if ((live || replay || displayCheck || spokenStop) && scenarios.includes('--desktop')) {
     const dir = env.SKYDIVEKIT_DESKTOP_DIR = join(home, 'test-runtime');
     await mkdir(dir);
     await symlink(join(root, 'desktop/node_modules'), join(dir, 'node_modules'));
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'skydivekit-desktop', main: 'index.cjs' }));
-    const entry = displayCheck ? 'desktop/scripts/check-mac-displays.js'
+    const entry = spokenStop ? 'tests/dsh-spoken-stop.cjs' : displayCheck ? 'desktop/scripts/check-mac-displays.js'
       : calculator || changes || visualPoint ? 'desktop/scripts/check-mac-app.js' : 'tests/dsh-desktop-live.cjs';
     const flags = titles ? ['--voice', '--titles', ...(interrupt ? ['--interrupt'] : live ? ['--display-questions'] : []), ...(live ? ['--live'] : [])] : displayCheck ? ['--voice', '--apps', ...(combined ? ['--combined'] : []), ...(documentTitle ? ['--document-title'] : []), ...(displayQuestions ? ['--display-questions', '--live'] : [])] : [...editor ? ['--editor'] : [], ...roundTrip ? ['--round-trip'] : [], ...byApp ? ['--by-app'] : [], ...across ? ['--across-screens'] : [], ...stopReturn ? ['--stop-return'] : [], ...transfer ? ['--transfer'] : [], ...divertInput ? ['--divert-input'] : [], ...cancelInput ? ['--cancel-input'] : [], ...beforeSpeech ? ['--before-speech'] : [], ...movedPoint ? ['--moved-point'] : [], ...visualPoint ? ['--visual-point'] : [], ...replay ? ['--replay'] : [], ...changes ? ['--changes'] : [], ...transient ? ['--transient'] : [], ...cross ? ['--cross-app'] : [], ...tabs ? ['--tabs'] : [], ...windows ? ['--windows'] : [], ...nativeScreen ? ['--native-screen'] : []];
     const prepare = 'process.argv.push(...' + JSON.stringify(flags) + ');' + (cross || visualPoint || displayCheck ? 'Object.assign(process.env,' + JSON.stringify({
