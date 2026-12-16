@@ -1,5 +1,5 @@
 // Isolated Electron entry. Keep the real startup, audio worklet and recognizer.
-// Substitute media inputs before the renderer receives its first settings.
+// Use a synthetic microphone. --one-click-app keeps real display capture local.
 const { app, ipcMain } = require('electron');
 const assert = require('node:assert/strict');
 const { writeFileSync, existsSync } = require('node:fs');
@@ -29,10 +29,14 @@ dsh.attach = options => attach({
     return options.requestAccess(progress, signal);
   },
 });
+const launchApp = process.argv.includes('--one-click-app');
+const open = launchApp && speech(16000, '打开计算器。', 'Tingting').toString('base64');
 const stop = speech(16000, '停止。', 'Tingting').toString('base64');
 dsh.post = async () => { record('unexpected model call'); throw Error('Offline test'); };
 const handle = ipcMain.handle.bind(ipcMain);
 let bar;
+const play = pcm => bar.executeJavaScript('playSpeech(' + JSON.stringify(pcm) + ')').catch(() => record('speech failed'));
+const verified = launchApp && require('./dsh-one-click-app.cjs')(() => play(stop));
 ipcMain.handle = (name, fn) => {
   if (name !== 'settings') return handle(name, fn);
   return handle(name, async (event, ...args) => {
@@ -41,7 +45,7 @@ ipcMain.handle = (name, fn) => {
     assert.equal(settings.autoListen, false);
     assert.equal(settings.provider, 'deepseek');
     bar = event.sender;
-    await bar.executeJavaScript('(' + inject.toString() + ')(' + JSON.stringify(stop) + ')');
+    await bar.executeJavaScript('(' + inject.toString() + ')(' + JSON.stringify(launchApp) + ')');
     return settings;
   });
 };
@@ -50,21 +54,22 @@ ipcMain.handle = handle;
 const report = dsh.voiceState;
 dsh.voiceState = state => {
   if (state === 'listening') {
-    bar.executeJavaScript('playStop()').catch(() => record('speech failed'));
+    play(open || stop);
   }
   if (state === 'stopped' && !existsSync(result)) {
-    record(existsSync(join(dir, 'preferences.json')) ? 'preferences changed' : 'stopped');
+    if (existsSync(join(dir, 'preferences.json'))) record('preferences changed');
+    else record(launchApp ? verified() : 'stopped');
   }
   report(state);
 };
 
-async function inject(encoded) {
+async function inject(nativeScreen) {
   const canvas = document.createElement('canvas');
   canvas.width = 640;
   canvas.height = 480;
   const ctx = canvas.getContext('2d');
   ctx.fillRect(0, 0, 640, 480);
-  navigator.mediaDevices.getDisplayMedia = async () => {
+  if (!nativeScreen) navigator.mediaDevices.getDisplayMedia = async () => {
     const stream = canvas.captureStream(15);
     setInterval(() => ctx.fillRect(0, 0, 640, 480), 100);
     return stream;
@@ -73,7 +78,7 @@ async function inject(encoded) {
   const dest = source.createMediaStreamDestination();
   navigator.mediaDevices.getUserMedia = async () => dest.stream;
   await source.resume();
-  window.playStop = () => {
+  window.playSpeech = encoded => {
     const pcm = new Int16Array(Uint8Array.from(atob(encoded), v => v.charCodeAt(0)).buffer);
     const data = source.createBuffer(1, pcm.length, 16000);
     data.copyToChannel(Float32Array.from(pcm, v => v / 32768), 0);

@@ -105,7 +105,8 @@ export async function exercisePanel(url, live, fixture) {
       if (process.env.SKYDIVEKIT_LAUNCH_PREVIEW) {
         await pane.locator('.sdk-wrap').screenshot({ path: process.env.SKYDIVEKIT_LAUNCH_PREVIEW });
       }
-      const spokenStop = process.argv.includes('--spoken-stop');
+      const launchApp = process.argv.includes('--one-click-app');
+      const spokenStop = process.argv.includes('--spoken-stop') || launchApp;
       if (spokenStop) {
         await launch.click();
         await pane.getByRole('status').filter({ hasText: '正在等待麦克风授权' }).waitFor();
@@ -126,7 +127,8 @@ export async function exercisePanel(url, live, fixture) {
           console.log('DSH one-click listening confirmed', attempt + 1);
           if (spokenStop) {
             await launch.waitFor({ timeout: 15000 });
-            assert.equal(await readFile(fixture.result, 'utf8'), 'stopped');
+            assert.equal(await readFile(fixture.result, 'utf8'), launchApp ? 'calculator stopped' : 'stopped');
+            if (launchApp) console.log('Real Calculator launched by local Mandarin speech and stayed frontmost through spoken stop.');
             console.log('Spoken Mandarin stop returned the panel to idle without saving preferences.');
           }
         } finally {
