@@ -359,14 +359,19 @@ provider.DeepSeek = class extends DeepSeek {
         assert.equal(url, DeepSeek.endpoint);
         const body = JSON.parse(options.body);
         if (journey && calls > 2) {
-          const carried = body.messages
-            .slice(0, -1)
-            .some(
-              (m) =>
-                m.role === "assistant" &&
-                /苏州|蘇州|Suzhou/iu.test(JSON.stringify(m)),
-            );
-          progress(carried ? "prior-city-in-context" : "prior-city-absent");
+          const carried = body.messages.some(
+            (m) =>
+              m.role === "assistant" &&
+              m.tool_calls?.some((call) => {
+                const { observed } = JSON.parse(call.function.arguments);
+                return (
+                  typeof observed === "string" &&
+                  /苏州|蘇州|Suzhou/iu.test(observed)
+                );
+              }),
+          );
+          assert.ok(carried, "Browser city missing from tool context");
+          progress("prior-city-in-context");
         }
         const images = body.messages.flatMap((m) =>
           Array.isArray(m.content)
@@ -512,13 +517,19 @@ provider.DeepSeek = class extends DeepSeek {
                 ? {
                     finish_reason: "tool_calls",
                     message: {
+                      role: "assistant",
                       tool_calls: [
                         {
                           type: "function",
                           id: "replay-" + calls,
                           function: {
                             name: "desktop",
-                            arguments: JSON.stringify({ steps: [step] }),
+                            arguments: JSON.stringify({
+                              ...(journey && calls === 2
+                                ? { observed: "苏州" }
+                                : {}),
+                              steps: [step],
+                            }),
                           },
                         },
                       ],
@@ -526,6 +537,7 @@ provider.DeepSeek = class extends DeepSeek {
                   }
                 : {
                     message: {
+                      role: "assistant",
                       content: journey
                         ? "苏州，青岛"
                         : changes
