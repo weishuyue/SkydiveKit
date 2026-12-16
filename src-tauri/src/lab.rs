@@ -395,7 +395,31 @@ pub fn mission_stop(lab: State<'_, Lab>) -> Status {
     r.state.clone()
 }
 
-fn worker(run: &Lab, display: u32, parcel: &str) -> Result<String, String> {
+// Bridge the gap before the worker's input hooks exist. No key or cursor data.
+#[cfg(windows)]
+fn last_input_tick() -> Option<u32> {
+    #[repr(C)]
+    struct LastInput {
+        size: u32,
+        time: u32,
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetLastInputInfo(info: *mut LastInput) -> i32;
+    }
+    let mut info = LastInput {
+        size: std::mem::size_of::<LastInput>() as u32,
+        time: 0,
+    };
+    (unsafe { GetLastInputInfo(&mut info) } != 0).then_some(info.time)
+}
+
+#[cfg(not(windows))]
+fn last_input_tick() -> Option<u32> {
+    None
+}
+
+fn worker(run: &Lab, display: u32, parcel: &str, input_tick: u32) -> Result<String, String> {
     let dir = root().ok_or("runtime_missing")?;
     let node = dir.join("runtime/node");
     let win = PathBuf::from(std::env::var_os("SystemRoot").ok_or("runtime_missing")?);
@@ -428,6 +452,7 @@ fn worker(run: &Lab, display: u32, parcel: &str) -> Result<String, String> {
         }
     }
     cmd.env("PATH", path)
+        .env("SKYDIVE_APPROVAL_TICK", input_tick.to_string())
         .env("CHROME_PATH", chrome().ok_or("chrome_missing")?)
         .env("NODE_PATH", node.join("node_modules"))
         .args([
@@ -571,6 +596,7 @@ pub fn mission_start(
     voice_ticket: Option<u64>,
 ) -> Result<Status, String> {
     let approved_at = Instant::now();
+    let input_tick = last_input_tick().ok_or("guard_unresponsive")?;
     let info = ready();
     let initial;
     {
@@ -625,7 +651,7 @@ pub fn mission_start(
     }
     let run = lab.inner().clone();
     thread::spawn(move || {
-        let result = worker(&run, display, &parcel);
+        let result = worker(&run, display, &parcel, input_tick);
         let show = {
             let mut r = run.lock();
             r.check();

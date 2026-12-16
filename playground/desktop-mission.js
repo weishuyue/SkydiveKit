@@ -69,6 +69,7 @@
   let info, checking = false, editing = false, saving = false, warning = '';
   let state = null, generation = 0, timer, disconnected = false;
   let approved = '', initialDisplay = params.get('display');
+  let enterArmed = false;
   let voice = {event:'off', mode:''}, voiceGeneration = 0, voiceTimer;
   const drill = () => voice.event === 'demo' && voice.mode === 'drill';
   const active = () => ['starting', 'running', 'stopping'].includes(state?.phase);
@@ -81,6 +82,7 @@
     !checking && !saving && !editing && !disconnected && (pinned ? state?.phase === 'pending' : !state);
 
   function revoke() {
+    enterArmed = false;
     approved = '';
     consent.checked = false;
   }
@@ -472,7 +474,7 @@
       if (command === 'mission_start' && args?.voiceTicket !== undefined) {
         invoke('mission_voice', {mode:'off'}).catch(() => {});
       }
-      if (command === 'mission_start' && ['approval_required', 'cannot_minimize', 'task_expired','voice_unavailable'].includes(error)) {
+      if (command === 'mission_start' && ['approval_required', 'cannot_minimize', 'task_expired','voice_unavailable','guard_unresponsive'].includes(error)) {
         state = { ...state, phase: 'stopped', reason: error };
       } else disconnected = true;
       revoke();
@@ -550,7 +552,25 @@
     else revoke();
     paint();
   };
-  start.onclick = event => {
+  // Enter normally activates buttons on keydown. Approve on a matching
+  // keyup so releasing Enter cannot trip the new startup interlock.
+  start.onkeydown = event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (!event.repeat) enterArmed = event.isTrusted && !event.isComposing && event.keyCode !== 229;
+    } else enterArmed = false;
+  };
+  start.onblur = () => { enterArmed = false; };
+  window.addEventListener('blur', () => { enterArmed = false; });
+  start.onkeyup = event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    const pressed = enterArmed;
+    enterArmed = false;
+    if (pressed && !event.isComposing && event.keyCode !== 229) approve(event);
+  };
+  start.onclick = approve;
+  function approve(event) {
     if (!event.isTrusted || lab.hidden || !ready() || !consent.checked || approved !== scope()) return;
     ++voiceGeneration;
     clearTimeout(voiceTimer);
@@ -558,7 +578,7 @@
     if (voice.mode) args.voiceTicket = voice.epoch;
     voice = {event:'off', mode:''};
     run('mission_start', args);
-  };
+  }
   stop.onclick = () => {
     if (invoke && !lab.hidden && !stop.disabled && (active() || pending())) run('mission_stop');
   };

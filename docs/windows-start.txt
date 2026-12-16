@@ -1,27 +1,30 @@
-SkydiveKit 0.3.0  |  Windows x64  |  Independent community preview
+SkydiveKit 0.3.1  |  Windows x64  |  Independent community preview
 
 Verify the archive with the SHA256SUMS.txt from the release. Extract the whole
 folder. Keep bin, runtime, docs and scripts next to skydivekit.exe.
 
 Read the notices below. Double-click skydivekit.exe and select Task lab.
-Try Test phrase with local Windows Mandarin speech (zh-CN). No key or mic
-is needed. For Stop drill, close unrelated Notepad windows, choose a clear
-display with at least 1560 x 870 usable pixels, then wait for Drill armed.
-Check the consent box, choose Approve stop drill and release the keyboard
-and mouse. Look for "Spoken stop detected" and a blank Notepad document.
-The drill sends no model requests, clicks or keystrokes.
+Type "Look up RK-374" and press Enter to preview. Choose Try offline · No key.
+The simulated page and editor need no model, mic or desktop input.
 
-Live tasks require separate approval and can make up to eight billable
-DeepSeek calls. Press Esc or move the mouse to stop further actions. Optional
-mic access requires a local click. Physical microphone use is untested.
+For a live lookup, open Services to save a DeepSeek key locally. Test vision
+requires confirmation and sends one potentially billable synthetic image.
+Close unrelated Notepad windows. Select a clear display with at least
+1560 x 870 usable pixels. Review the parcel and allowed windows. Check consent
+and select Approve one run. Release the keyboard and mouse. Up to eight
+billable DeepSeek calls may include test-window crops. Check Notepad readback.
+Press Esc or move the mouse to stop. Inspect the document before retrying.
+Local Mandarin speech is optional. Physical microphone use is unverified.
 
 中文  请核对发行包 SHA-256，完整解压，阅读下方许可说明。双击 skydivekit.exe。
-进入“多步任务”，先点“合成试音”。需要本机普通话组件，无需密钥，不开麦。
-关闭无关记事本，选择可用区域至少 1560 × 870 像素的空闲屏幕，点“打断演练”。
-显示“演练就绪”后勾选同意框，点“批准打断演练”，松开键鼠。预期识别合成的
-“停止”后结束，记事本保持空白。演练不调用模型、不发送键鼠输入。
-在线任务需另行批准，每次最多 8 次可能计费的请求。按 Esc 或移动鼠标可中止。
-仅在本机手动点击才会开启麦克风，暂未实测物理麦克风。
+在“多步任务”输入“查 RK-374”。输入法选字时回车只选字，输入完再按回车预览。
+点“免密钥离线演练”，仅模拟网页和编辑区，不调用模型、不开麦、不操作桌面。
+在线查询先到“服务设置”本地保存 DeepSeek 密钥。可选的“测试看图”经确认后
+发送一张合成图，可能单独计费。关闭无关记事本，选择可用区域至少为
+1560 × 870 像素的空闲屏幕。核对包裹和窗口，勾选同意框，点“批准本次任务”，
+松开键鼠。测试窗口裁剪图会发送至 DeepSeek，最多 8 次可能计费的请求。
+请核对“记事本回读”。按 Esc 或移动鼠标可接管，重试前先检查文档。
+本地普通话识别为可选功能，暂未实测物理麦克风。
 操作指南见 docs/quickstart.zh-CN.md。插件安装说明见 docs/harness.md。
 
 Guides      docs/quickstart.md and docs/quickstart.zh-CN.md

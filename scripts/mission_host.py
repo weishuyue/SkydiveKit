@@ -79,7 +79,6 @@ class Host:
         self.window = self.button = self.font = self.atom = None
         self.requests = 0
         self.step = 0
-        self.begin = time.monotonic()
 
         def pipe():
             # Any byte, pipe error or host exit revokes permission.
@@ -188,9 +187,18 @@ class Host:
         self.publish(progress=True, event=event, requests=self.requests)
 
     def release_delay(self, guard):
-        # The approval click counts as input. Arm the takeover listener first
-        # so another user action during this settling period cancels the run.
-        deadline = self.begin + 3.3
+        # Hooks are now armed. Even a brief press/release during imports
+        # invalidates approval. Never transmit the timestamp to children.
+        import win32api as api
+        approved = os.environ.pop("SKYDIVE_APPROVAL_TICK", "")
+        require(approved.isascii() and approved.isdecimal() and len(approved) <= 10,
+                "guard_unresponsive")
+        guard.check()
+        tick = api.GetLastInputInfo() & 0xffffffff
+        require(tick == int(approved), "input_interlock")
+        # Count time already spent starting up toward the 3 s idle check.
+        idle_ms = (api.GetTickCount() - tick) & 0xffffffff
+        deadline = time.monotonic() + max(0, 3300 - idle_ms) / 1000
         while time.monotonic() < deadline:
             guard.check()
             self.stop.wait(.04)

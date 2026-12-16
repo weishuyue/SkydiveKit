@@ -18,6 +18,31 @@ class StripTests(unittest.TestCase):
         with patch("threading.Thread"):
             return Host(MissionTiming(0, clock=lambda: 0), **options)
 
+    def test_press_released_before_hooks_revokes_approval_even_after_idle(self):
+        api = Mock()
+        api.GetLastInputInfo.return_value = 101
+        api.GetTickCount.return_value = 6700
+        with patch.dict(sys.modules, {"win32api": api}), patch.dict("os.environ", SKYDIVE_APPROVAL_TICK="100"):
+            with self.assertRaisesRegex(mission_loop.Stop, "^input_interlock$"):
+                self.host().release_delay(Mock())
+            api.GetTickCount.assert_not_called()
+
+    def test_missing_input_sample_fails_closed(self):
+        with patch.dict(sys.modules, {"win32api": Mock()}), patch.dict("os.environ", clear=True):
+            with self.assertRaisesRegex(mission_loop.Stop, "^guard_unresponsive$"):
+                self.host().release_delay(Mock())
+
+    def test_idle_includes_startup_and_tick_rollover(self):
+        api, guard = Mock(), Mock()
+        api.GetLastInputInfo.return_value = -1
+        api.GetTickCount.return_value = 3500
+        with patch.dict(sys.modules, {"win32api": api}), patch.dict("os.environ", SKYDIVE_APPROVAL_TICK="4294967295"):
+            host = self.host()
+            with patch.object(host.stop, "wait") as wait:
+                host.release_delay(guard)
+                wait.assert_not_called()
+                self.assertEqual(guard.check.call_count, 2)
+
     def test_source_and_audio_are_distinct_from_upload_state(self):
         desktop = self.host().strip_text("Preparing")
         for label in ("SkydiveKit", "Desktop", "Chrome", "Notepad", "No upload", "Mic off"):

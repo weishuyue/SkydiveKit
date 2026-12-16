@@ -261,7 +261,15 @@ async function main() {
     await page.check('#missionConsent');
     await page.evaluate(() => document.getElementById('missionStart').click());
     assert.equal(await count('mission_start'), 0);
-    await page.click('#missionStart');
+    await page.focus('#missionStart');
+    await page.keyboard.down('Enter');
+    await page.keyboard.press('Escape');
+    await page.keyboard.up('Enter');
+    assert.equal(await count('mission_start'), 0);
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    assert.equal(await count('mission_start'), 0);
+    await page.keyboard.up('Enter');
     await panel('starting');
     assert.deepEqual(await page.evaluate(() => started), [{ display: 6, parcel: 'RK-374', consent: true }]);
     assert.ok(!await page.isChecked('#missionConsent'));

@@ -1,6 +1,6 @@
 # SkydiveKit for DeepSeek Harness
 
-**Windows · local Web profile · 0.3.0**
+**Windows · local Web profile · 0.3.1**
 
 [English](#english) · [中文](#中文)
 
@@ -10,7 +10,9 @@ The human command `/skydive-task` asks the Windows app to look up a sample parce
 
 ### Install in an isolated Web profile
 
-Use DeepSeek Harness Desktop **0.2.2-rc.5**, the complete SkydiveKit **0.3.0** Windows package, WebView2, Chrome and Notepad. Reserve a clear display with a work area of at least 1560 × 870 pixels. Verify the downloaded archives against the release checksums before extracting. Keep the runtime folders next to the executable.
+Use DeepSeek Harness Desktop **0.2.2-rc.5**, the complete SkydiveKit **0.3.1** Windows package, WebView2, Chrome and Notepad. Reserve a clear display with a work area of at least 1560 × 870 pixels. Verify the downloaded archives against the release checksums before extracting. Keep the runtime folders next to the executable.
+
+For the bundled installer, follow the **Optional Harness command** section of `docs/quickstart.md` in the Windows ZIP. For manual setup, use the commands below. Both use a local bundle and isolated Web profile.
 
 In PowerShell, replace the example paths with your installation and download locations. The commands launch the CLI bundled with Desktop and leave the normal Desktop profile untouched.
 
@@ -20,7 +22,7 @@ $dsh = Join-Path $env:DSH_DESKTOP_DIR 'resources\runtime\cli\bin\dsh.cmd'
 $env:DSH_HOME = Join-Path $env:LOCALAPPDATA 'SkydiveKit\HarnessWeb'
 $env:SKYDIVEKIT_EXE = (Resolve-Path 'D:\Apps\SkydiveKit\skydivekit.exe').Path
 $env:SKYDIVEKIT_SHA256 = (Get-FileHash -LiteralPath $env:SKYDIVEKIT_EXE -Algorithm SHA256).Hash
-$bundle = (Resolve-Path '.\dsh-plugin-skydivekit-0.3.0.tgz').Path.Replace('\', '/')
+$bundle = (Resolve-Path '.\dsh-plugin-skydivekit-0.3.1.tgz').Path.Replace('\', '/')
 & $dsh --version
 & $dsh plugin --profile web add "file:$bundle" --offline --ignore-scripts
 & $dsh web --no-open --host 127.0.0.1 --port 0
@@ -39,14 +41,16 @@ Enter one line at a time. Replace `6` with the number of the dedicated Windows d
 /skydive-task readback
 ```
 
-1. In the Windows app, check the sample parcel, selected display and allowed test windows. Save a DeepSeek API key locally in Windows Credential Manager if needed. Never paste a key into Harness.
+1. Check the parcel and display in the Windows app. Harness locks both fields and hides typed preview and offline rehearsal. If either target is wrong, choose **Reject request** and issue a new command. Use **Services → Add key → Save locally** if needed. Never paste a key into Harness.
 2. Close unrelated Notepad windows, leave the test display clear and approve **one run** within 120 seconds. The app sends the goal, prior actions and test-window crops to DeepSeek Flash, up to **eight billable calls**. The command registry itself makes no model call.
-3. Leave the mouse and keyboard idle while the task runs. Use the app's stop control or `/skydive-task stop` to request cancellation. Confirm the final state with `status`. Input or a focus change can interrupt the task.
+3. Leave the mouse and keyboard idle. Use Esc, the app's stop control or `/skydive-task stop` to request cancellation. Switching to Harness during a run can itself trigger takeover. Confirm the final state with `status` and inspect Notepad for partial input before retrying. Restoring focus does not resume a stopped task.
 4. Only `verified` permits `readback` to return a six-character code. Command responses can appear in the Harness session log. The plugin suppresses screenshots, event text, credentials and file paths. Use sample data only.
 
 Allowed parcels are `RK-374`, `RK-962`, `RK-683`, `NP-643`, `NP-279`, `NP-836`, `HX-428`, `HX-739` and `HX-964`. The plugin accepts display numbers 1–99 and allows one active task per plugin instance. Use the original chat for status, stop and readback. Restarting Harness loses that session binding. If disconnected, use the local stop control.
 
 ### Voice and progress
+
+In the standalone app, **Task lab → Services** manages the Windows credential used by the plugin. **Test vision** requires a separate confirmation for one potentially billable synthetic image. It never executes the response. **Delete key → Confirm deletion** removes the local credential. Neither operation is a slash command. Windows Mandarin recognition runs locally. The external Qianwen Codex skill has separate credentials.
 
 Only a local click in the Tauri app can enable the microphone. Harness cannot enable listening, send a transcript or grant approval. A spoken lookup still needs manual approval in the app. To interrupt a run, use the local control, press Esc or send `/skydive-task stop`. Wait for a terminal status before trying again. A stop cannot undo input or requests already sent.
 
@@ -81,18 +85,20 @@ Removing the plugin leaves the app, saved Windows credential and local records i
 
 ### 安装与启动
 
-1. 准备 DeepSeek Harness Desktop **0.2.2-rc.5**、完整的 SkydiveKit **0.3.0** Windows 运行包、WebView2、Chrome 和记事本。先核对发布文件的 SHA256，解压后保持运行时目录与应用的位置关系。专用屏幕可用工作区至少为 1560 × 870 像素。
+1. 准备 DeepSeek Harness Desktop **0.2.2-rc.5**、完整的 SkydiveKit **0.3.1** Windows 运行包、WebView2、Chrome 和记事本。先核对发布文件的 SHA256，解压后保持运行时目录与应用的位置关系。专用屏幕可用工作区至少为 1560 × 870 像素。使用随包脚本安装时，请按包内 `docs/quickstart.zh-CN.md` 的“通过 Harness 发起任务”操作。以下是手动安装步骤。
 2. 按上方 PowerShell 示例修改三个路径，分别指向 Harness 安装目录、应用可执行文件和插件压缩包。直接从源码安装时可将压缩包路径换成 `.\plugins\dsh-plugin-skydivekit`。命令通过 `DSH_HOME` 隔离 Web 配置，保留原有 Desktop 配置。
 3. 在本机打开终端打印的回环地址，勿分享其中的令牌。新建一个会话，逐行输入上方四条命令。把示例 `6` 换成应用列出的专用显示器编号。重新启动时，使用相同的环境变量和此前核对的哈希值，再运行最后一条 Web 启动命令。
 
 ### 审批、接管与回读
 
-- 在本机应用核对包裹、屏幕和允许的两个测试窗口。需要时在应用内保存 DeepSeek 密钥到 Windows 凭据管理器。请勿向聊天窗口粘贴密钥。
+- 在本机应用核对包裹、屏幕和允许的两个测试窗口。Harness 请求会锁定包裹和屏幕，隐藏打字预览和离线演练。目标有误时点**拒绝请求**，重新发起。需要时点**服务设置 → 配置密钥 → 本地保存**。请勿向聊天窗口粘贴密钥。
 - 关闭无关记事本窗口，保持测试屏空闲。120 秒内人工批准一次。应用会把任务、历史操作与测试窗口局部图像交给 DeepSeek Flash，最多 **8 次计费请求**。Harness 命令本身不调用模型。
-- 执行期间松开键鼠。接管或失焦可能中断任务。使用本机停止按钮或 `/skydive-task stop` 请求停止，再用 `/skydive-task status` 核对。仅在 `verified` 时，`/skydive-task readback` 才会返回六位取件码。
+- 执行期间松开键鼠。使用 Esc、本机停止按钮或 `/skydive-task stop` 请求停止。切回 Harness 本身也可能触发接管。恢复焦点不会自动续写，重试前用 `/skydive-task status` 核对最终状态，检查记事本有无部分写入。仅在 `verified` 时，`/skydive-task readback` 才会返回六位取件码。
 - 只允许上方列出的九个包裹和 1–99 的显示器编号。每个插件实例一次运行一个任务。必须在原会话查状态、停止和回读。重启后绑定会失效，失联时在本机停止。Harness 可能在会话日志中保存命令结果，仅使用样例数据。
 
 ### 语音和进度
+
+插件复用 Windows 凭据管理器中的密钥。在独立应用的**多步任务 → 服务设置**中，**测试看图**经单独确认后发送一张可能计费的合成图，不执行返回的动作。**删除密钥 → 确认删除**会移除本地凭据。插件没有这两项命令。Windows 普通话识别在本机运行，千问 Codex 技能和凭据独立管理。
 
 麦克风只能在本机 Tauri 应用内手动点击启用。Harness 不能开启监听、发送转写内容或批准任务。语音提出查询后仍需手动批准。可按 Esc 或通过本机按钮接管。停止无法撤回已发送的输入或请求。
 
