@@ -1977,7 +1977,16 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     return { phase: 'idle', text: '点击启动后，直接说出你想做的事。' };
   }
 
+  const approvals = {
+    all: ['逐步确认', '点击、输入、录屏等操作前逐步询问。'],
+    smart: ['智能确认', '常用导航直接执行，其他点击和文字输入需确认。'],
+    clicks: ['仅点击前询问', '输入、快捷键、录屏和覆盖剪贴板会直接执行。'],
+    never: ['从不询问', '发送、删除和付款也会直接执行。按 Esc 可停止。'],
+  };
+
   function Launcher({ desktop, ...panel }) {
+    const [mode, setMode] = useState(null);
+    const [saving, setSaving] = useState(false);
     const [state, update] = useState(() => desktopState({ kind: 'success' }));
     const [direct, setDirect] = useState(false);
     const sequence = useRef(0);
@@ -1991,6 +2000,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       try {
         const reply = await desktop(action);
         if (sequence.current !== id) return;
+        setMode(Object.hasOwn(approvals, reply.reviewMode) ? reply.reviewMode : null);
         const prefix = 'DeepSeek 官方 API\n';
         if (action === '界面' && reply.text.startsWith(prefix)) {
           setDirect(true);
@@ -2009,6 +2019,27 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       void send('界面');
       return () => { sequence.current++; clearTimeout(timer.current); };
     }, []);
+    async function changeMode(value) {
+      if (!Object.hasOwn(approvals, value) || saving || stop || value === mode) return;
+      const id = ++sequence.current;
+      setSaving(true);
+      try {
+        const reply = await desktop(value);
+        if (sequence.current !== id) return;
+        if (reply.kind !== 'success' || reply.reviewMode !== value) {
+          update({ phase: 'error', text: reply.text || '审批模式未保存。' });
+          return;
+        }
+        setMode(value);
+        update(desktopState(reply));
+      } catch {
+        // A lost acknowledgement does not tell us whether the write happened.
+        if (sequence.current === id) {
+          setMode(null);
+          await send('界面');
+        }
+      } finally { setSaving(false); }
+    }
     if (state.phase === 'lab') return h(Panel, { ...panel, desktop });
     const live = state.phase === 'live';
     const stop = ['live', 'legacy', 'starting', 'stopping', 'unknown'].includes(state.phase);
@@ -2021,7 +2052,15 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         .sdk-wave i{display:block;width:5px;border-radius:6px;background:linear-gradient(#28c3b7,#2367d6)}
         .sdk-launch [role=status],.sdk-launch [role=alert]{font-size:14px;line-height:1.65;overflow-wrap:anywhere}
         .sdk-launch [role=alert]{color:light-dark(#b42318,#ffa39b)}
-        .sdk-launch button{display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;border:0;color:#fff;background:#205fc9;border-radius:24px;min-height:46px;width:min(100%,216px);font:inherit;font-size:16px;font-weight:600;margin:5px 0 2px}
+        .sdk-launch .sdk-approval{position:relative;display:flex;align-items:center;box-sizing:border-box;width:min(100%,238px);padding:0 14px;min-height:42px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:12px;gap:7px;font-size:13px;background:color-mix(in srgb,currentColor 2%,transparent)}
+        .sdk-approval .sdk-mode{margin-left:auto;color:light-dark(#1857b8,#91baff);font-weight:550}
+        .sdk-approval[data-risk=true] .sdk-mode{color:light-dark(#a4440d,#ffb980)}
+        .sdk-approval select{appearance:none;position:absolute;inset:0;height:100%;width:100%;opacity:0;cursor:pointer}
+        .sdk-approval:has(select:enabled):hover{border-color:#6b98df}
+        .sdk-approval:focus-within{outline:3px solid #4c9af44d;border-color:#4c9af4}
+        .sdk-approval select:disabled{cursor:default}
+        .sdk-launch .sdk-hint{font-size:12px;line-height:1.55;max-width:24em;margin-top:-6px;opacity:.78;text-wrap:balance}
+        .sdk-launch button{display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;border:0;color:#fff;background:#205fc9;border-radius:24px;min-height:46px;width:min(100%,238px);font:inherit;font-size:16px;font-weight:600;margin:5px 0 2px}
         .sdk-launch button:hover{filter:brightness(1.08)}
         .sdk-launch button:focus-visible{outline:3px solid #4c9af4;outline-offset:3px}
         .sdk-launch button:disabled{opacity:.65;cursor:wait}
@@ -2038,7 +2077,22 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           [8,16,26,17,33,54,39,24,49,72,51,32,44,30,18,27,15,8].map((height, i) =>
             h('i', { key: i, style: { height, animationDelay: (-137 * i) + 'ms' } }))),
         h('div', { role: state.phase === 'error' ? 'alert' : 'status' }, state.text),
-        h('button', { type: 'button', disabled: state.phase === 'stopping',
+        h('label', { className: 'sdk-approval', 'data-risk': mode === 'never' || mode === 'clicks' },
+          h('svg', { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+            strokeWidth: 1.8, strokeLinejoin: 'round', strokeLinecap: 'round', 'aria-hidden': true },
+            h('path', { d: 'M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5z M8.5 12l2.5 2.5 4.5-5' })),
+          '操作审批',
+          h('span', { className: 'sdk-mode', 'aria-hidden': true }, saving ? '保存中…' : mode ? approvals[mode][0] : '未读取'),
+          !stop && h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', 'aria-hidden': true },
+            h('path', { d: 'm3 6 5 5 5-5', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' })),
+          h('select', { 'aria-label': '操作审批', 'aria-describedby': 'sdk-approval-note',
+            value: mode || '', disabled: !mode || saving || stop,
+            onChange: e => changeMode(e.target.value) },
+            !mode && h('option', { value: '', disabled: true }, '未读取'),
+            Object.entries(approvals).map(([id, [name]]) => h('option', { key: id, value: id }, name)))),
+        h('div', { className: 'sdk-hint', id: 'sdk-approval-note', 'aria-live': 'polite' },
+          stop ? '聆听期间可在浮动栏设置里更改审批模式。' : mode ? approvals[mode][1] : '正在读取审批模式，若未显示请重新打开插件。'),
+        h('button', { type: 'button', disabled: state.phase === 'stopping' || (!stop && (saving || !mode)),
           onClick: () => send(stop ? '停止' : '一键启动') },
           h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'currentColor', 'aria-hidden': true },
             stop ? h('rect', { x: 2, y: 2, width: 12, height: 12, rx: 2 }) : h('path', { d: 'M3 1.6v12.8L14 8z' })),
@@ -2429,7 +2483,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     return h(Launcher, { key: sessionKey, submit, interrupt, web, desktop });
   }
 
-  const voiceMethods = { 界面: 'panel', 状态: 'status', 一键启动: 'start', 停止: 'stop' };
+  const voiceMethods = { 界面: 'panel', 状态: 'status', 一键启动: 'start', 停止: 'stop',
+    all: 'approvalAll', smart: 'approvalSmart', clicks: 'approvalClicks', never: 'approvalNever' };
   async function apply(ctx) {
     const namespace = 'skydiveVoice';
     const unmount = await ctx.remote.$mount({

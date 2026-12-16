@@ -63,10 +63,10 @@ async function changeApproval() {
   await new Promise(resolve => setTimeout(resolve, 1600));
   await bar.executeJavaScript('$("gear").onclick()');
   assert.ok(await bar.executeJavaScript(`!voice && !stream && !display && !context &&
-    !$("settings").hidden && $("reviewMode").value==="all" &&
+    !$("settings").hidden && $("reviewMode").value==="smart" &&
     $("reviewMode").offsetWidth>0 && !$("provider").offsetWidth`));
   await new Promise(resolve => setTimeout(resolve, 2000));
-  await bar.executeJavaScript(`$("reviewMode").value="smart";$("reviewMode").onchange();$("save").click()`);
+  await bar.executeJavaScript(`$("reviewMode").value="all";$("reviewMode").onchange();$("save").click()`);
 }
 // Only fixed protocol states, never transcripts, keys, or images.
 const lastState = join(dir, 'voice-state');
@@ -95,8 +95,8 @@ dsh.voiceState = state => {
   if (state === 'stopped' && !existsSync(result)) {
     if (checkingSettings) {
       const prefs = JSON.parse(readFileSync(preferences, 'utf8'));
-      record(prefs.reviewMode === 'smart' && prefs.autoListen === false && prefs.provider === 'deepseek'
-        ? 'smart resumed stopped' : 'unexpected preference');
+      record(prefs.reviewMode === 'all' && prefs.autoListen === false && prefs.provider === 'deepseek'
+        ? 'all resumed stopped' : 'unexpected preference');
     } else if (existsSync(preferences)) record('preferences changed');
     else if (dialogue) record(session.result());
     else record(launchApp ? verified() : 'stopped');

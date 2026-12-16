@@ -121,7 +121,28 @@ export async function exercisePanel(url, live, fixture) {
       await entry.click();
       await launch.waitFor();
       assert.equal(await pane.getByRole('button').count(), 1);
-      assert.equal(await pane.locator('input,select,textarea').count(), 0);
+      const mode = pane.getByRole('combobox', { name: '操作审批' });
+      const selected = value => pane.locator('select:enabled:has(option[value="' + value + '"]:checked)').waitFor();
+      await mode.waitFor();
+      assert.equal(await pane.locator('input,textarea').count(), 0);
+      const approvalTest = process.argv.includes('--spoken-stop') && !process.argv.includes('--one-click-app');
+      if (approvalTest) {
+        // Only change modes in a disposable runtime with synthetic media.
+        assert.ok(fixture?.result);
+        await selected('all');
+        assert.deepEqual(await mode.locator('option').allTextContents(), ['逐步确认','智能确认','仅点击前询问','从不询问']);
+        for (const value of ['clicks', 'never', 'all', 'smart']) {
+          await mode.selectOption(value);
+          await selected(value);
+          if (value === 'never') await pane.getByText(/发送、删除和付款/).waitFor();
+        }
+        await button('插件').click();
+        await pane.waitFor({ state: 'hidden' });
+        await entry.click();
+        await selected('smart');
+        assert.equal(await pane.getAttribute('data-phase'), 'idle');
+        console.log('Four approval modes saved before launch. Smart persisted across navigation.');
+      }
       if (process.argv.includes('--keychain')) await pane.getByText(/直连 DeepSeek 官方 API/).waitFor();
       if (process.env.SKYDIVEKIT_LAUNCH_PREVIEW) {
         await pane.locator('.sdk-wrap').screenshot({ path: process.env.SKYDIVEKIT_LAUNCH_PREVIEW });
@@ -156,6 +177,8 @@ export async function exercisePanel(url, live, fixture) {
           console.log('DSH one-click listening confirmed', attempt + 1);
           if (spokenStop) {
             if (!dialogue && !launchApp) {
+              assert.ok(await mode.isDisabled());
+              assert.equal(await mode.inputValue(), 'smart');
               await pane.getByText(/麦克风和屏幕共享已暂停/).waitFor();
               await pane.getByText('正在聆听', { exact: true }).waitFor({ timeout: 35000 });
               console.log('Approval settings paused both streams and resumed in the same DSH session.');
@@ -180,7 +203,8 @@ export async function exercisePanel(url, live, fixture) {
               await assertQuiet();
               return;
             }
-            assert.equal(await readFile(fixture.result, 'utf8'), launchApp ? 'calculator stopped' : 'smart resumed stopped');
+            assert.equal(await readFile(fixture.result, 'utf8'), launchApp ? 'calculator stopped' : 'all resumed stopped');
+            if (approvalTest) await selected('all');
             if (launchApp) console.log('Real Calculator launched by local Mandarin speech and stayed frontmost through spoken stop.');
             console.log('Spoken Mandarin stop returned the panel to idle.');
           }
