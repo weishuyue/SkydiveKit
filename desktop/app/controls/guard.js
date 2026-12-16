@@ -267,8 +267,15 @@ class Guard {
       return frame;
     };
     let frame = await next();
-    // Pay for another sample only if the first frame looks unchanged.
-    if (frame === observation.frame) {
+    // A tab strip or focus ring can redraw before its content on macOS.
+    // Use one more frame for DeepSeek after a view change, never repeat input.
+    const switching =
+      this.checkWindow?.() &&
+      (step.action === "open" ||
+        (step.action === "press" &&
+          (windowChord(step.text) ||
+            /^(?:primary\+[1-9a]|ctrl\+(?:shift\+)?tab)$/i.test(step.text))));
+    if (switching || frame === observation.frame) {
       await this.delay(120);
       frame = await next();
     }

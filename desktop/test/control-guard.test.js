@@ -455,3 +455,51 @@ test("a Mac visual arrow rechecks the target even if its window stays focused", 
     assert.deepEqual(events, []);
   }
 });
+
+test("Mac DeepSeek samples past early tab and window updates without repeating input", async () => {
+  for (const step of [
+    { action: "open", text: "textedit" },
+    ...[
+      "primary+2",
+      "primary+grave",
+      "primary+shift+grave",
+      "ctrl+shift+tab",
+      "primary+a",
+    ].map((text) => ({ action: "press", text })),
+  ]) {
+    const { guard, events } = setup({
+      focused: () => true,
+      screen: ["transition", "ready"],
+    });
+    await guard.observe("before");
+    await guard.before(step, noop);
+    assert.match(await guard.after(step, false), /screen changed/);
+    assert.equal(guard.takeFrame(), "ready");
+    assert.deepEqual(events, []);
+  }
+  const step = { action: "press", text: "primary+2" };
+  const { guard } = setup({
+    focused: () => true,
+    screen: ["transition", "before"],
+  });
+  await guard.observe("before");
+  await guard.before(step, noop);
+  assert.match(await guard.after(step, true), /Remaining actions were skipped/);
+  assert.ok(guard.unverified);
+});
+
+test("cancelling a Mac switch discards the in-between frame and other providers keep the fast path", async () => {
+  const step = { action: "press", text: "primary+2" };
+  const { guard } = setup({
+    focused: () => true,
+    screen: ["transition", "ready"],
+  });
+  await guard.observe("before");
+  guard.delay = async () => guard.reset();
+  await assert.rejects(guard.after(step, false), { name: "AbortError" });
+  assert.equal(guard.takeFrame(), null);
+  const plain = setup({ screen: ["first", "second"] }).guard;
+  await plain.observe("before");
+  await plain.after(step, false);
+  assert.equal(plain.takeFrame(), "first");
+});
