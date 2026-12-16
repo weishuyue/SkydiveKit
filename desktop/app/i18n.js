@@ -1,4 +1,6 @@
 const korean = {
+  Paused: "일시 정지",
+  "Resume listening": "듣기 재개",
   "Couldn’t match a control in the active window.":
     "활성 창에서 일치하는 컨트롤을 찾지 못했습니다.",
   "No visible change. Check the result before continuing.":
@@ -304,6 +306,8 @@ const korean = {
 };
 
 const simplifiedChinese = {
+  Paused: "已暂停",
+  "Resume listening": "恢复聆听",
   "Review screen before speech": "回看开口前的画面",
   "While listening, keep up to four samples from the last three seconds in memory. Asking what changed before you spoke sends them to DeepSeek. DSH saves submitted images locally.":
     "聆听时在内存中暂存最近 3 秒的画面，最多 4 张。询问开口前的变化时才会将这些画面发给 DeepSeek。使用 DSH 连接时，提交的画面会保存在本机附件库。",
@@ -706,6 +710,8 @@ const simplifiedChinese = {
 };
 
 const traditionalChinese = {
+  Paused: "已暫停",
+  "Resume listening": "恢復聆聽",
   "Review screen before speech": "回看開口前的畫面",
   "While listening, keep up to four samples from the last three seconds in memory. Asking what changed before you spoke sends them to DeepSeek. DSH saves submitted images locally.":
     "聆聽時在記憶體中暫存最近 3 秒的畫面，最多 4 張。詢問開口前的變化時才會將這些畫面傳給 DeepSeek。使用 DSH 連線時，提交的畫面會儲存在本機附件庫。",

@@ -176,11 +176,11 @@ export function createDesktop(start = launch, ctx, direct = useKeychain(),
         }
         if (run.listening && /^paused (action|network|response)$/.test(line)) {
           const detail = {
-            action: '操作已暂停，请先确认屏幕上的结果。',
+            action: '可以直接说新指令。',
             network: 'DeepSeek 连接中断，请检查网络。',
             response: '未能使用 DeepSeek 的回复，请换种说法。',
           }[line.slice(7)];
-          run.status = '正在聆听。上一条指令未完成。' + detail;
+          run.status = '已暂停。上一条指令未完成。' + detail;
           return;
         }
         if (line === 'stopped') {

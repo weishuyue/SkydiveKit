@@ -41,6 +41,16 @@ const play = (pcm, color) => bar.executeJavaScript('playSpeech(' + JSON.stringif
 const session = dialogue && require('./dsh-one-click-dialogue.cjs')({
   play, stop, run: code => bar.executeJavaScript(code), live: process.argv.includes('--live'),
 });
+// The offline dialogue uses a canvas and disables all desktop actions.
+// A real mouse moving over other applications must not cancel that fixture.
+if (dialogue && !process.argv.includes('--live')) {
+  const input = require('../desktop/app/input-guard');
+  const watch = input.watchMovement;
+  input.watchMovement = mode => {
+    const sample = watch(mode);
+    return () => sample({ x: 10, y: 10 });
+  };
+}
 const verified = launchApp && require('./dsh-one-click-app.cjs')(() => play(stop));
 ipcMain.handle = (name, fn) => {
   if (name !== 'settings') return handle(name, fn);

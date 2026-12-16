@@ -62,7 +62,18 @@ module.exports = function dialogue({ play, stop, run, live }) {
           callbacks.done(text);
           if (stage === 'recovering' && text.includes('未能使用 DeepSeek')) {
             stage = 'first question';
-            setTimeout(() => play(first, '#003cff'), 1800);
+            setTimeout(async () => {
+              assert.ok(await run(`paused && voice && $("state").textContent===tr("Paused") &&
+                !$("identity").classList.contains("listening") &&
+                document.querySelector("#go .resume").getBoundingClientRect().width > 0 &&
+                !document.querySelector("#go .waves").offsetWidth &&
+                document.querySelector("#command img").naturalWidth>0 &&
+                document.querySelector("#command img").src.endsWith("deepseek-color.svg")`));
+              await run('$("go").click()');
+              await new Promise(resolve => setTimeout(resolve,250));
+              assert.ok(await run('!paused && voice && stream.active && display.active && document.querySelector("#go .waves").offsetWidth>0'));
+              play(first, '#003cff');
+            }, 3000);
           } else if (stage === 'first answer' && /蓝|藍/.test(text)) {
             answer = text;
             stage = 'long question';

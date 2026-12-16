@@ -159,7 +159,22 @@ svg {
 .text .arrow {
   display: block;
 }
-.voice:not(.text) .waves {
+.resume {
+  display: none;
+}
+#command #go.paused:not(.text) {
+  background: #b8600a;
+}
+.paused:not(.text) .resume {
+  display: block;
+}
+#identity.paused #dot {
+  background: #e78a21;
+}
+#identity.paused #state {
+  color: light-dark(#a55100, #ffc479);
+}
+.voice:not(.paused):not(.text) .waves {
   display: flex;
   align-items: center;
   gap: 2px;

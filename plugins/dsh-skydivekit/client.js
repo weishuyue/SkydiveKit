@@ -1970,6 +1970,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     }
     if (result?.kind !== 'success') return { phase: 'error', text: text || '无法连接桌面插件。' };
     if (text === '实验室') return { phase: 'lab' };
+    if (text.startsWith('已暂停。')) return { phase: 'paused', text };
     if (text.startsWith('正在聆听')) return { phase: 'live', text };
     if (text.startsWith('正在启动') || text.startsWith('正在等待')) return { phase: 'starting', text };
     if (text.startsWith('正在停止')) return { phase: 'stopping', text };
@@ -2011,7 +2012,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       }
       if (sequence.current !== id) return;
       update(next);
-      if (['starting', 'stopping', 'live', 'legacy', 'unknown'].includes(next.phase)) {
+      if (['starting', 'stopping', 'live', 'paused', 'legacy', 'unknown'].includes(next.phase)) {
         timer.current = setTimeout(() => send('状态'), next.phase === 'unknown' ? 3000 : 1200);
       }
     }
@@ -2042,7 +2043,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     }
     if (state.phase === 'lab') return h(Panel, { ...panel, desktop });
     const live = state.phase === 'live';
-    const stop = ['live', 'legacy', 'starting', 'stopping', 'unknown'].includes(state.phase);
+    const stop = ['live', 'paused', 'legacy', 'starting', 'stopping', 'unknown'].includes(state.phase);
     return h('section', { className: 'sdk-launch', 'aria-label': 'SkydiveKit 桌面语音', 'data-phase': state.phase },
       h('style', null, `
         .sdk-launch{width:100%;height:100%;overflow:auto;display:grid;align-items:safe center;color:inherit;font:inherit;container-type:inline-size}
@@ -2064,7 +2065,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         .sdk-launch button:hover{filter:brightness(1.08)}
         .sdk-launch button:focus-visible{outline:3px solid #4c9af4;outline-offset:3px}
         .sdk-launch button:disabled{opacity:.65;cursor:wait}
-        .sdk-launch[data-phase=live] button{background:#ad3542}
+        .sdk-launch[data-phase=paused] i{background:#d98a29}
+        .sdk-launch[data-phase=paused] button,.sdk-launch[data-phase=live] button{background:#ad3542}
         .sdk-launch small{font-size:12px;line-height:1.75;opacity:.72;max-width:25em;text-wrap:balance}
         @media(prefers-reduced-motion:no-preference){
           .sdk-launch[data-phase=live] i{animation:sdk-wave 800ms ease-in-out infinite alternate}

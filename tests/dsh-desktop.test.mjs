@@ -346,12 +346,12 @@ test('recoverable turn warnings preserve a single active voice session', async (
     const start = desktop.execute('一键启动');
     pipe.push('ready 111 1 ' + (direct ? 'keychain' : 'dsh') + ' listen\nlistening\n');
     const initial = await start;
-    for (const [code, detail] of [['network', /网络/], ['action', /操作已暂停/], ['response', /回复/]]) {
+    for (const [code, detail] of [['network', /网络/], ['action', /直接说新指令/], ['response', /回复/]]) {
       pipe.push('paused ' + code + '\n');
       await new Promise(resolve => setImmediate(resolve));
       const status = await desktop.execute('状态');
       assert.equal(status.kind, 'success');
-      assert.match(status.text, /^正在聆听。上一条指令未完成/);
+      assert.match(status.text, /^已暂停。上一条指令未完成/);
       assert.match(status.text, detail);
       assert.deepEqual(await desktop.execute('一键启动'), status);
       pipe.push('resumed\n');

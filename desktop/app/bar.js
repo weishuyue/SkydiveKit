@@ -14,6 +14,7 @@ function applyLanguage(settings) {
 }
 let voice = false,
   busy = false,
+  paused = false,
   stream,
   context,
   recorder,
@@ -46,21 +47,27 @@ function refresh() {
   const text = !!input.value.trim();
   $("go").classList.toggle("text", text);
   $("go").classList.toggle("voice", voice);
+  $("go").classList.toggle("paused", paused);
   $("go").title = text
     ? tr("Run command")
-    : voice
-      ? tr("End voice")
-      : tr("Start voice");
+    : paused
+      ? tr("Resume listening")
+      : voice
+        ? tr("End voice")
+        : tr("Start voice");
   $("go").setAttribute("aria-label", $("go").title);
   $("stop").hidden = !busy && !voice;
-  $("state").textContent = voice
-    ? prefs?.liveModels?.[prefs.provider] || prefs?.provider === "minicpm"
-      ? tr("Sharing mic + screen")
-      : wording?.listening || tr("Listening")
-    : busy
-      ? wording?.working || tr("Working")
-      : "";
-  $("identity").classList.toggle("listening", voice);
+  $("state").textContent = paused
+    ? tr("Paused")
+    : voice
+      ? prefs?.liveModels?.[prefs.provider] || prefs?.provider === "minicpm"
+        ? tr("Sharing mic + screen")
+        : wording?.listening || tr("Listening")
+      : busy
+        ? wording?.working || tr("Working")
+        : "";
+  $("identity").classList.toggle("listening", voice && !paused);
+  $("identity").classList.toggle("paused", paused);
   syncResponse();
 }
 function status(text) {
@@ -103,7 +110,7 @@ function reset() {
   context = null;
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
-  voice = busy = false;
+  paused = voice = busy = false;
   refresh();
 }
 async function startVoice(automatic) {
@@ -151,7 +158,8 @@ $("command").onsubmit = async (e) => {
     sky.send("command", input.value);
     input.value = "";
     refresh();
-  } else if (voice) sky.send("stop");
+  } else if (paused) sky.send("resume");
+  else if (voice) sky.send("stop");
   else await beginVoice();
 };
 async function beginVoice(automatic = false) {
@@ -280,6 +288,10 @@ sky.on("ui", async (name, data) => {
       break;
     case "status":
       status(data);
+      break;
+    case "paused":
+      paused = voice && data;
+      refresh();
       break;
     case "busy":
       busy = data;

@@ -536,6 +536,19 @@ function cancel() {
   }
 }
 let editingVoiceSettings = false;
+let turnPaused = false;
+function pauseTurn(code = "action") {
+  if (!voice || turnPaused || provider() !== "deepseek") return;
+  turnPaused = true;
+  ui("paused", true);
+  dsh.voiceState("paused " + code);
+}
+function resumeListening() {
+  if (!turnPaused) return;
+  turnPaused = false;
+  ui("paused", false);
+  dsh.voiceState("resumed");
+}
 function stop(message = "", reason, pauseForSettings = false) {
   if (pauseForSettings) {
     editingVoiceSettings = true;
@@ -551,7 +564,7 @@ function stop(message = "", reason, pauseForSettings = false) {
   cancel();
   live?.close();
   live = null;
-  voice = busy = false;
+  turnPaused = voice = busy = false;
   visibility?.restore();
   tray?.setToolTip("Opensky");
   globalShortcut.unregister("Escape");
@@ -564,8 +577,10 @@ function listeningTip() {
     : tr("Opensky · Listening");
 }
 function finish(message) {
-  if (guard.unverified)
+  if (guard.unverified && !turnPaused) {
+    pauseTurn();
     message = tr("No visible change. Check the result before continuing.");
+  }
   guard.reset();
   visibility?.restore();
   tray?.setToolTip(voice ? listeningTip() : "Opensky");
@@ -613,6 +628,7 @@ function arm() {
       if (moved(current) || driver.typing() || bar.isFocused()) {
         if (live) live.interrupt();
         else if (focusRequest) cancel();
+        pauseTurn();
         finish(tr("Paused · You took control"));
       }
     },
@@ -928,7 +944,7 @@ function connect() {
     vercel: Vercel,
     custom: CustomGateway,
   }[mode];
-  let settled, paused;
+  let settled;
   function prepare() {
     if (visibility.park()) {
       tray.setToolTip(voice ? listeningTip() : tr("Opensky · Working"));
@@ -962,14 +978,14 @@ function connect() {
                 error,
               );
               if (!notice) return;
-              paused = true;
-              dsh.voiceState("paused " + notice.code);
+              pauseTurn(notice.code);
               return notice.text;
             },
             onSpeech() {
-              if (paused) dsh.voiceState("resumed");
-              paused = false;
+              if (dsh.oneClick || turnPaused) void release();
             },
+            onTranscript: resumeListening,
+            onPause: () => pauseTurn(),
             showPending: () => visibility?.restore(),
             prepareAction: () => {
               prepare();
@@ -1135,6 +1151,14 @@ ipcMain.on("resize", (event, height, settings) => {
   if (Object.keys(next).some((key) => next[key] !== bounds[key]))
     bar.setBounds(next);
 });
+ipcMain.on("resume", async (event) => {
+  if (event.sender !== bar.webContents || !turnPaused || busy || !voice) return;
+  await release();
+  if (!turnPaused || busy || !voice) return;
+  // A takeover or uncertain result retired the old turn. Never replay it.
+  resumeListening();
+  status(tr("Listening…"));
+});
 ipcMain.on("stop", (event, failure) => {
   if (event.sender !== bar.webContents) return;
   stop("", ["asr", "mic", "screen"].includes(failure) ? failure : undefined);
@@ -1265,6 +1289,7 @@ ipcMain.on("command", async (_, input) => {
   }
   if (live) live.interrupt();
   else cancel();
+  resumeListening();
   watchEscape();
   clearTimeout(idleTimer);
   const token = epoch;

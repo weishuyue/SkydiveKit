@@ -54,6 +54,10 @@ class ChatCompletions {
       else this.recent.tick();
     }
   }
+  pause(message) {
+    this.onPause?.();
+    return this.done(message);
+  }
   async ask(text, audio, pending) {
     if (this.closed) return;
     this.turn?.abort();
@@ -79,6 +83,7 @@ class ChatCompletions {
         if (turn.signal.aborted) return;
         if (this.stopPhrase?.(text) && this.endVoice) return this.endVoice();
         if (!text || this.reviewOnly) return this.done("Listening…");
+        this.onTranscript?.(text);
       }
       const plan =
         this.switchDisplay &&
@@ -97,7 +102,7 @@ class ChatCompletions {
       if (plan) {
         this.arm();
         if (routedTrip && !(await routedTrip.pin(turn.signal, true)))
-          return this.done(routedTrip.stopped);
+          return this.pause(routedTrip.stopped);
         destination = await startPlan(this, plan, turn.signal);
         if (turn.signal.aborted) return;
         if (!destination.check) return this.done(destination.message);
@@ -141,7 +146,7 @@ class ChatCompletions {
               /^(?:primary\+[1-9a]|ctrl\+(?:shift\+)?tab)$/i.test(step.text)))
         ) {
           if (destination && !(await destination.check()))
-            return this.done(destination.stopped);
+            return this.pause(destination.stopped);
           const result = await this.act(
             validate([step], this.constructor.macWindows),
             true,
@@ -214,7 +219,7 @@ class ChatCompletions {
           (pointing ? await this.observe(url, false) : await this.observe(url));
         if (turn.signal.aborted) return;
         if (!i && !routedTrip && trip && !(await trip.pin(turn.signal)))
-          return this.done(trip.stopped);
+          return this.pause(trip.stopped);
         const content = [
           i
             ? {
@@ -239,7 +244,7 @@ class ChatCompletions {
         messages.push({ role: "user", content });
         this.status("Thinking…");
         if (destination && !(await destination.check()))
-          return this.done(destination.stopped);
+          return this.pause(destination.stopped);
         // The capture is complete. Keep Stop and partial answers visible
         // while the model is working, without activating the bar.
         this.showPending?.();
@@ -298,7 +303,7 @@ class ChatCompletions {
         if (!message) throw Error("No response from " + label + ".");
         if (!message.tool_calls?.length) {
           if (pointing) return this.done(pointing.missing);
-          if (trip && !trip.returned) return this.done(trip.stopped);
+          if (trip && !trip.returned) return this.pause(trip.stopped);
           if (typeof message.content !== "string" || !message.content.trim())
             throw Error("No answer from this model.");
           this.history = [
@@ -324,7 +329,7 @@ class ChatCompletions {
           turn.signal.throwIfAborted();
         }
         if (destination && !(await destination.check()))
-          return this.done(destination.stopped);
+          return this.pause(destination.stopped);
         destination = undefined;
         phase = "response";
         const call = message.tool_calls[0];
@@ -375,7 +380,7 @@ class ChatCompletions {
             i > 0 || !!routedTrip,
             turn.signal,
           );
-          if (!destination) return this.done(trip.stopped);
+          if (!destination) return this.pause(trip.stopped);
           result =
             "Returned to the verified original window. Inspect its current tab and contents.";
         } else {
