@@ -38,7 +38,7 @@ const askCities = process.argv.includes("--display-questions");
 const online = process.argv.includes("--live");
 if (online)
   assert.ok(askCities && dsh.managed && !process.argv.includes("--replay"));
-if (askCities) assert.ok(withVoice && withApps);
+if (askCities) assert.ok(withVoice && (withApps || titles));
 let phase = "setup",
   answer;
 function report(name) {
@@ -47,7 +47,11 @@ function report(name) {
   else console.log(phase);
 }
 const questions = askCities
-  ? require("./display-questions").questions(online ? dsh.post : null, report)
+  ? require("./display-questions").questions(
+      online ? dsh.post : null,
+      report,
+      titles,
+    )
   : null;
 let attempts = 0;
 global.fetch = dsh.post = async () => {
@@ -67,7 +71,10 @@ if (withVoice) {
             ? {
                 async frame(background) {
                   if (background) return "";
-                  return questions.frame(apps, await hooks.frame());
+                  return questions.frame(
+                    titles ? browser : apps,
+                    await hooks.frame(),
+                  );
                 },
                 observe: (frame) => hooks.observe(frame, false),
               }
@@ -323,12 +330,22 @@ async function voiceCheck(bar, run, displays) {
     report("duplicate-title");
     assert.match(await select("城市计划"), /多个窗口/);
     await browser.before();
-    report("title-and-select");
-    allowSelection = true;
-    await select("城市计划杭州", "然后全选当前文档内容");
-    assert.equal(allowSelection, false);
-    await browser.checkSelection();
-    await browser.checkCapture(await frame());
+    if (questions) {
+      await questions.ask(0, (text) => ask(text, true));
+      expectedTitle = "城市计划杭州";
+      await questions.ask(1, (text) =>
+        ask("切换到标题包含" + expectedTitle + "的窗口然后" + text, true),
+      );
+      await questions.ask(2, (text) => ask(text, true));
+      questions.finish();
+    } else {
+      report("title-and-select");
+      allowSelection = true;
+      await select("城市计划杭州", "然后全选当前文档内容");
+      assert.equal(allowSelection, false);
+      await browser.checkSelection();
+      await browser.checkCapture(await frame());
+    }
     report("title-return");
     assert.match(await select("城市计划北京"), /已切到指定窗口/);
     await browser.after(true);

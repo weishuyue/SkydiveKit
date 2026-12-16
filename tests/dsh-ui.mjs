@@ -112,7 +112,7 @@ export async function exercisePanel(url, live, fixture) {
         if (live) {
           assert.match(await state.innerText(), /已连接 DSH/);
           let result, progress;
-          const questions = process.argv.includes('--display-questions');
+          const questions = process.argv.includes('--display-questions') || (process.argv.includes('--titles') && process.argv.includes('--live'));
           for (let i = 0; i < (questions ? 530 : 300) && !result; i++) {
             if (questions || process.argv.includes('--titles') || process.argv.includes('--cross-app') || process.argv.includes('--changes') || process.argv.includes('--visual-point')) {
               const step = await readFile(fixture.result.replace(/result$/, 'progress'), 'utf8').catch(() => '');
@@ -122,7 +122,8 @@ export async function exercisePanel(url, live, fixture) {
             if (!result) await page.waitForTimeout(200);
           }
           assert.equal(result, 'pass');
-          console.log(process.argv.includes('--titles') ? 'DSH rejected a duplicate title, selected only the named Chrome window, returned and stopped by voice offline.'
+          console.log(process.argv.includes('--titles') && questions ? 'DeepSeek read isolated pages across a spoken window switch and recalled both cities from a blank frame.'
+            : process.argv.includes('--titles') ? 'DSH rejected a duplicate title, selected only the named Chrome window, returned and stopped by voice offline.'
             : process.argv.includes('--combined') ? (questions
             ? 'One utterance switched the display, activated TextEdit and asked DeepSeek to read the verified document. Both cities were recalled in order.'
             : 'One utterance switched the display, activated TextEdit and selected the verified document locally.')

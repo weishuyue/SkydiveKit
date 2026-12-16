@@ -66,7 +66,9 @@ async function browserFixture(
     await page.setContent(
       "<title>SkydiveKit · " +
         firstTitle +
-        "</title><style>body{margin:0;background:#173857;color:white;font:38px system-ui}section{height:100vh;display:grid;place-items:center}section+section{background:#205840;align-items:start;padding-top:35px;box-sizing:border-box}</style><section>第一页 · 山茶</section><section>第二页 · 海棠</section>",
+        "</title><style>body{margin:0;background:#173857;color:white;font:38px system-ui}section{height:100vh;display:grid;place-items:center}section+section{background:#205840;align-items:start;padding-top:35px;box-sizing:border-box}</style><section>" +
+        (titled ? "城市 · 北京" : "第一页 · 山茶") +
+        "</section><section>第二页 · 海棠</section>",
     );
     let other,
       active = page;

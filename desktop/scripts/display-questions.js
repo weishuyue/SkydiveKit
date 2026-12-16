@@ -6,14 +6,14 @@ const prompts = [
   "请只告诉我当前文档里的城市名。",
   "请按顺序重复刚才读到的两个城市名。",
 ];
-const first = "(?:苏州|蘇州|Suzhou)",
-  second = "(?:青岛|青島|Qingdao)";
-const matches = [
-  new RegExp(first, "iu"),
-  new RegExp(second, "iu"),
-  new RegExp(first + "[\\s\\S]*?" + second, "iu"),
-];
-function questions(post, progress) {
+function questions(post, progress, titles = false) {
+  const first = titles ? "(?:北京|Beijing)" : "(?:苏州|蘇州|Suzhou)",
+    second = titles ? "(?:杭州|Hangzhou)" : "(?:青岛|青島|Qingdao)";
+  const matches = [
+    new RegExp(first, "iu"),
+    new RegExp(second, "iu"),
+    new RegExp(first + "[\\s\\S]*?" + second, "iu"),
+  ];
   const history = [];
   let next = 0,
     active = false,
@@ -27,7 +27,9 @@ function questions(post, progress) {
       requested = false;
       progress("question-" + (round + 1));
       try {
-        const answer = await ask(prompts[round]);
+        const answer = await ask(
+          titles && round === 1 ? prompts[0] : prompts[round],
+        );
         assert.ok(
           requested && matches[round].test(answer),
           "Incorrect city answer",
@@ -45,9 +47,27 @@ function questions(post, progress) {
     },
     async frame(apps, frame) {
       assert.ok(active && !image);
-      if (next === 2) await apps.finish(frame);
-      else await apps.verify(frame);
-      image = await apps.isolatedImage(next);
+      if (titles) {
+        if (next === 1) await apps.after();
+        await apps.before(null, next !== 0);
+        await apps.checkCapture(frame);
+        const { nativeImage } = require("electron");
+        const img =
+          next === 2
+            ? nativeImage.createFromBitmap(Buffer.alloc(128 * 128 * 4, 255), {
+                width: 128,
+                height: 128,
+              })
+            : nativeImage.createFromBuffer(
+                Buffer.from((await apps.frame()).data, "base64"),
+              );
+        assert.ok(!img.isEmpty());
+        image = "data:image/jpeg;base64," + img.toJPEG(84).toString("base64");
+      } else {
+        if (next === 2) await apps.finish(frame);
+        else await apps.verify(frame);
+        image = await apps.isolatedImage(next);
+      }
       return image;
     },
     async request(url, { body, signal }) {
@@ -68,6 +88,7 @@ function questions(post, progress) {
           !matches[0].test(transcript) &&
           !matches[1].test(transcript),
       );
+      if (titles) assert.doesNotMatch(transcript, /标题|切换|窗口|计划/);
       assert.ok(current.content[1].image_url?.url === image);
       // Only known text and a newly constructed fixture attachment cross the pipe.
       data.messages = [
@@ -87,7 +108,9 @@ function questions(post, progress) {
             {
               message: {
                 role: "assistant",
-                content: ["苏州", "青岛", "苏州、青岛"][next],
+                content: (titles
+                  ? ["北京", "杭州", "北京、杭州"]
+                  : ["苏州", "青岛", "苏州、青岛"])[next],
               },
             },
           ],
