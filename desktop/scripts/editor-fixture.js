@@ -11,7 +11,7 @@ const env = {
   env: { HOME: process.env.HOME, PATH: "/usr/bin:/bin", TMPDIR: tmpdir() },
 };
 
-async function openEditor(before, rich = false) {
+async function openEditor(before, rich = false, titled = false) {
   assert.equal(process.platform, "darwin");
   assert.ok(trusted());
   assert.equal(
@@ -20,7 +20,14 @@ async function openEditor(before, rich = false) {
     "Quit TextEdit before running this test.",
   );
   const folder = mkdtempSync(join(tmpdir(), "sky-textedit-"));
-  const doc = join(folder, rich ? "SkydiveKit.rtf" : "SkydiveKit.txt"),
+  const doc = join(
+      folder,
+      titled && rich
+        ? "城市会议记录.rtf"
+        : rich
+          ? "SkydiveKit.rtf"
+          : "SkydiveKit.txt",
+    ),
     check = join(folder, "test");
   let pid = 0,
     opened = false;

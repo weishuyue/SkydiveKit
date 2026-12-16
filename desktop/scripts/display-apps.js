@@ -6,8 +6,8 @@ const { editorScreen } = require("./editor-screen");
 const { browserFixture } = require("./voice-browser");
 const text = "文档城市 · 青岛";
 
-async function displayApps(secondary) {
-  const editor = await openEditor(text, true);
+async function displayApps(secondary, titled = false) {
+  const editor = await openEditor(text, true, titled);
   let view,
     browser,
     index = 0;
@@ -44,7 +44,7 @@ async function displayApps(secondary) {
         return result;
       },
       async focus(name, execute) {
-        assert.equal(name, "文本编辑");
+        assert.equal(name, titled && index === 1 ? "城市会议记录" : "文本编辑");
         if (index === 3) {
           // The negative case requests this same document on the wrong screen.
           await editor.verify(text, "selected");

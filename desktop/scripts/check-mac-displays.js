@@ -12,6 +12,8 @@ const withApps = process.argv.includes("--apps");
 if (titles) assert.ok(withVoice && !withApps);
 if (withApps) assert.ok(withVoice);
 if (combined) assert.ok(withApps);
+const documentTitle = process.argv.includes("--document-title");
+if (documentTitle) assert.ok(combined);
 let browser,
   expectedTitle,
   allowSelection = false;
@@ -80,6 +82,7 @@ if (withVoice) {
               }
             : {}),
           async focusWindow(title) {
+            if (documentTitle) return apps.focus(title, hooks.focusWindow);
             assert.ok(titles && browser);
             assert.equal(title, expectedTitle);
             await browser.before(null, title === "城市计划北京");
@@ -294,7 +297,8 @@ async function voiceCheck(bar, run, displays) {
       false,
       true,
     );
-  if (withApps) apps = await require("./display-apps").displayApps(other);
+  if (withApps)
+    apps = await require("./display-apps").displayApps(other, documentTitle);
   await run("beginVoice()");
   assert.ok(await run("!!voice && !!display && !!stream"));
   await run(
@@ -373,7 +377,9 @@ async function voiceCheck(bar, run, displays) {
     ["切换到第一个屏幕。", primary],
   ]) {
     if (combined && d.id === other.id) {
-      const prefix = "切换到第二个屏幕然后切换到应用文本编辑然后";
+      const prefix = documentTitle
+        ? "切换到第二个屏幕然后切换到标题包含城市会议记录的窗口然后"
+        : "切换到第二个屏幕然后切换到应用文本编辑然后";
       if (questions) await question(1, prefix);
       else await ask(prefix + "全选当前文档内容。");
     } else await play(prompt);
