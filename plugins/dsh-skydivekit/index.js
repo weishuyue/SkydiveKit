@@ -97,7 +97,7 @@ export function apply(ctx) {
   async function dispatch(invocation) {
     const input = invocation.rawInput.trim();
     if (input === '桌面 界面') return process.env.SKYDIVEKIT_LAB === '1'
-      ? { kind: 'success', text: '实验室' } : desktop.execute('状态');
+      ? { kind: 'success', text: '实验室' } : desktop.execute('界面');
     if (input.startsWith('桌面 ')) return desktop.execute(input.slice(3));
     if (/^浏览器 [a-f0-9-]{36} ctrl-/u.test(input)) return harness.execute(ctx.llm, invocation);
     if (input.startsWith('浏览器 ')) return web ? web.execute(ctx.llm, invocation) :

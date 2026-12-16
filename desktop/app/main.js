@@ -283,7 +283,14 @@ function settings() {
     liveModels,
     credentials: {
       ...credentials(config),
-      ...(dsh.managed ? { deepseek: { env: "DSH", saved: false } } : {}),
+      ...(dsh.managed
+        ? {
+            deepseek: {
+              env: dsh.keychain ? "macOS Keychain" : "DSH",
+              saved: false,
+            },
+          }
+        : {}),
     },
     customBaseUrl: config.customBaseUrl || "",
     language: languageCode(config.language),
@@ -970,7 +977,16 @@ function connect() {
         const connection =
           hosted() &&
           /^DSH (DeepSeek request failed|connection unavailable)/.test(message);
-        stop(message, connection ? "provider" : undefined);
+        const official =
+          dsh.keychain &&
+          /^DeepSeek official (HTTP (\d{3})|network failure)/.exec(message);
+        const reason = official
+          ? { 401: "auth", 402: "balance", 429: "limit" }[official[2]] ||
+            "official"
+          : connection
+            ? "provider"
+            : undefined;
+        stop(message, reason);
         if (
           mode === "chatgpt" &&
           /Sign in with ChatGPT|available ChatGPT vision model|Codex CLI/.test(

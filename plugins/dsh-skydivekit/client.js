@@ -1979,6 +1979,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
 
   function Launcher({ desktop, ...panel }) {
     const [state, update] = useState(() => desktopState({ kind: 'success' }));
+    const [direct, setDirect] = useState(false);
     const sequence = useRef(0);
     const timer = useRef(null);
     async function send(action) {
@@ -1988,7 +1989,13 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       if (action === '停止') update({ phase: 'stopping', text: '正在停止…' });
       let next;
       try {
-        next = desktopState(await desktop(action));
+        const reply = await desktop(action);
+        if (sequence.current !== id) return;
+        const prefix = 'DeepSeek 官方 API\n';
+        if (action === '界面' && reply.text.startsWith(prefix)) {
+          setDirect(true);
+          next = desktopState({ ...reply, text: reply.text.slice(prefix.length) });
+        } else next = desktopState(reply);
       } catch {
         next = desktopState(null, action);
       }
@@ -2037,6 +2044,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
             stop ? h('rect', { x: 2, y: 2, width: 12, height: 12, rx: 2 }) : h('path', { d: 'M3 1.6v12.8L14 8z' })),
           stop ? state.phase === 'starting' ? '取消启动' : '停止' : '启动'),
         h('small', null, live ? '试试说“打开计算器”。说“停止”或按 Esc 即可结束。'
+          : direct ? '语音在本机转写。复杂指令的文字和屏幕画面直连 DeepSeek 官方 API，密钥由 macOS 钥匙串保管。'
           : '启动后使用麦克风和屏幕，语音在本机转写。复杂指令会将文字和画面发给 DeepSeek，截图存入本机 DSH 附件库。')));
   }
 

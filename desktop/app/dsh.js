@@ -1,9 +1,14 @@
 // Private parent pipe. Only model input, never credentials, crosses the pipe.
 const { Socket } = require("node:net");
 const { createInterface } = require("node:readline");
-const managed =
+const keychain =
   process.env.SKYDIVEKIT_DSH === "1" &&
-  process.env.SKYDIVEKIT_DSH_MODEL === "1";
+  process.env.SKYDIVEKIT_DSH_LISTEN === "1" &&
+  process.env.SKYDIVEKIT_DSH_MODEL === "keychain";
+const managed =
+  keychain ||
+  (process.env.SKYDIVEKIT_DSH === "1" &&
+    process.env.SKYDIVEKIT_DSH_MODEL === "1");
 const oneClick = managed && process.env.SKYDIVEKIT_DSH_LISTEN === "1";
 const attached = Promise.withResolvers();
 let request, channel;
@@ -89,7 +94,7 @@ async function attach({ quit, show, permissions, configured, requestAccess }) {
   };
   pipe.once("error", close);
   pipe.once("close", close);
-  const adapter = managed && transport(pipe);
+  const adapter = managed && !keychain && transport(pipe);
   if (adapter) request = adapter.post;
   createInterface({ input: pipe })
     .on("line", (line) => {
@@ -98,6 +103,17 @@ async function attach({ quit, show, permissions, configured, requestAccess }) {
       if (adapter) adapter.receive(line);
     })
     .on("error", close);
+  if (keychain) {
+    try {
+      request = await require("./deepseek-keychain").officialConnection(
+        startup.signal,
+      );
+    } catch {
+      if (!startup.signal.aborted && pipe.writable)
+        pipe.write("failed keychain\n");
+      return;
+    }
+  }
   if (oneClick && requestAccess) {
     try {
       await requestAccess((permission) => {
@@ -118,7 +134,13 @@ async function attach({ quit, show, permissions, configured, requestAccess }) {
       ready +
       " " +
       Number(configured || managed) +
-      (oneClick ? " dsh listen\n" : managed ? " dsh\n" : "\n"),
+      (keychain
+        ? " keychain listen\n"
+        : oneClick
+          ? " dsh listen\n"
+          : managed
+            ? " dsh\n"
+            : "\n"),
   );
   channel = pipe;
   attached.resolve(ready === "111");
@@ -126,6 +148,7 @@ async function attach({ quit, show, permissions, configured, requestAccess }) {
 module.exports = {
   attach,
   oneClick,
+  keychain,
   voiceState,
   transport,
   managed,

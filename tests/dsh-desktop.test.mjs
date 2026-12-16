@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { Duplex } from 'node:stream';
 import { createDesktop } from '../plugins/dsh-skydivekit/desktop.js';
 
-function fixture() {
+function fixture(direct = false) {
   const child = new EventEmitter();
   const commands = [];
   const pipe = new Duplex({
@@ -21,7 +21,7 @@ function fixture() {
   });
   child.stdio = [null, null, null, pipe];
   let count = 0;
-  const desktop = createDesktop(() => { count++; return child; }, { attachments });
+  const desktop = createDesktop(() => { count++; return child; }, direct ? undefined : { attachments }, direct);
   return { desktop, child, commands, pipe, count: () => count };
 }
 
@@ -305,6 +305,33 @@ test('a failed live session leaves a useful sidebar error after the child exits'
     assert.deepEqual(await desktop.execute('状态'), state);
     await desktop.execute('停止');
     assert.match((await desktop.execute('状态')).text, /已关闭/);
+    await desktop.dispose();
+  }
+});
+
+test('Keychain mode does not require attachments and refuses a DSH relay handshake', async () => {
+  const { desktop, pipe, commands } = fixture(true);
+  assert.match((await desktop.execute('界面')).text, /^DeepSeek 官方 API/);
+  const start = desktop.execute('一键启动');
+  pipe.push('ready 111 1 dsh listen\nlistening\n');
+  assert.equal((await start).kind, 'error');
+  await desktop.dispose();
+  assert.deepEqual(commands, ['quit\n']);
+});
+
+test('Keychain mode surfaces missing credentials and HTTP failures without switching routes', async () => {
+  for (const [reason, label] of [['keychain', /钥匙串/], ['auth', /拒绝/], ['balance', /余额/], ['limit', /限流/], ['official', /网络/]]) {
+    const { desktop, pipe } = fixture(true);
+    const start = desktop.execute('一键启动');
+    if (reason !== 'keychain') {
+      pipe.push('ready 111 1 keychain listen\nlistening\n');
+      assert.equal((await start).text, '正在聆听');
+    }
+    pipe.push('failed ' + reason + '\n');
+    await new Promise(resolve => setImmediate(resolve));
+    const result = await desktop.execute('状态');
+    assert.equal(result.kind, 'error');
+    assert.match(result.text, label);
     await desktop.dispose();
   }
 });

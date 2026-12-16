@@ -1,6 +1,6 @@
 import { modelPipe } from './desktop-model.js';
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -10,7 +10,12 @@ const error = text => ({ kind: 'error', text });
 const idle = '桌面浮动栏已关闭。';
 const failed = '桌面浮动栏未就绪。请检查桌面运行时是否已安装，或退出单独打开的浮动栏。';
 
-function launch(managed, listen) {
+function useKeychain() {
+  const home = process.env.DSH_HOME || join(homedir(), '.dsh');
+  return existsSync(join(home, 'local-plugins', 'skydivekit-use-keychain'));
+}
+
+function launch(managed, listen, direct) {
   const dir = process.env.SKYDIVEKIT_DESKTOP_DIR || join(homedir(), '.dsh', 'local-plugins', 'skydivekit-desktop');
   if (!isAbsolute(dir) || JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name !== 'skydivekit-desktop') {
     throw Error('Invalid runtime');
@@ -23,14 +28,14 @@ function launch(managed, listen) {
   }
   if (managed) {
     delete env.DEEPSEEK_API_KEY;
-    env.SKYDIVEKIT_DSH_MODEL = '1';
+    env.SKYDIVEKIT_DSH_MODEL = direct ? 'keychain' : '1';
     if (listen) env.SKYDIVEKIT_DSH_LISTEN = '1';
   }
   // No shell, working-directory lookup, network listener or renderer-supplied arguments.
   return spawn(executable, [dir], { cwd: dir, env, stdio: ['ignore', 'ignore', 'ignore', 'pipe'] });
 }
 
-export function createDesktop(start = launch, ctx) {
+export function createDesktop(start = launch, ctx, direct = useKeychain()) {
   let active, lastFailure, disposed = false;
   function stop() {
     const run = active;
@@ -45,6 +50,10 @@ export function createDesktop(start = launch, ctx) {
   }
   async function execute(command) {
     if (disposed) return error('插件已关闭。');
+    if (command === '界面') {
+      const state = await execute('状态');
+      return direct ? { ...state, text: 'DeepSeek 官方 API\n' + state.text } : state;
+    }
     if (command === '停止') {
       lastFailure = null;
       return stop();
@@ -53,7 +62,8 @@ export function createDesktop(start = launch, ctx) {
     if (command === '状态') return ok(active?.stopping ? '正在停止…' : active?.status ?? idle);
     const listen = command === '一键启动';
     const managed = listen || command === '使用DSH并保存截图';
-    if (managed && !ctx?.attachments?.saveImages) return error('DSH 附件服务未就绪。');
+    const keychain = listen && direct;
+    if (managed && !keychain && !ctx?.attachments?.saveImages) return error('DSH 附件服务未就绪。');
     if (!managed && command !== '启动') return error('请使用 /skydive 桌面 启动、状态或停止。');
     if (active) {
       if (active.stopping) return error('正在停止，请稍后再试。');
@@ -64,9 +74,9 @@ export function createDesktop(start = launch, ctx) {
     }
     lastFailure = null;
     let child;
-    try { child = start(managed, listen); } catch { return error(failed); }
+    try { child = start(managed, listen, keychain); } catch { return error(failed); }
     const pipe = child.stdio[3];
-    const run = active = { child, pipe, managed, listen, model: managed ? modelPipe(ctx, pipe) : null, status: '正在启动…', opened: Promise.withResolvers(),
+    const run = active = { child, pipe, managed, listen, model: managed && !keychain ? modelPipe(ctx, pipe) : null, status: '正在启动…', opened: Promise.withResolvers(),
       closed: Promise.withResolvers() };
     const finish = () => {
       clearTimeout(run.timer);
@@ -97,6 +107,7 @@ export function createDesktop(start = launch, ctx) {
     pipe.on('error', disconnect);
     createInterface({ input: pipe }).on('line', line => {
       if (active !== run || run.stopping) return;
+      if (keychain && line === 'failed keychain') return abort('无法读取 macOS 钥匙串中的 DeepSeek 密钥，请解锁钥匙串或更新密钥。');
       if (listen && !run.ready && /^access (mic|input|screen)$/.test(line)) {
         const name = { mic: '麦克风', input: '辅助功能', screen: '屏幕录制' }[line.slice(7)];
         if (name === run.permission) return;
@@ -123,6 +134,10 @@ export function createDesktop(start = launch, ctx) {
           run.opened.resolve(error('已停止。'));
           return void stop();
         }
+        if (line === 'failed auth') return abort('DeepSeek 官方 API 拒绝了密钥，请更新钥匙串中的密钥。');
+        if (line === 'failed balance') return abort('DeepSeek 官方 API 余额不足。');
+        if (line === 'failed limit') return abort('DeepSeek 官方 API 限流，请稍后重试。');
+        if (line === 'failed official') return abort('无法完成 DeepSeek 官方 API 请求，请检查网络后重试。');
         if (line === 'failed provider') return abort('DeepSeek 请求失败，语音已停止。请检查 DSH 的模型连接和网络后重试。');
         if (line === 'failed display') return abort('显示器已变更，语音已停止。请确认显示器连接后重新启动。');
         if (line === 'failed session') return abort('桌面语音运行中断，请检查本机语音服务和屏幕共享后重试。');
@@ -135,9 +150,10 @@ export function createDesktop(start = launch, ctx) {
           : '无法读取屏幕，请检查屏幕录制权限后重试。');
       }
       if (run.ready) return run.model?.receive(line);
-      const state = /^ready ([01])([01])([01]) ([01])( dsh)?( listen)?$/.exec(line);
+      const state = /^ready ([01])([01])([01]) ([01])( dsh| keychain)?( listen)?$/.exec(line);
       if (!state) return;
-      if (!!state[5] !== managed) return void stop();
+      if (!!state[5] !== managed || (state[5] === ' keychain') !== keychain)
+        return abort('浮动栏与插件的模型连接不一致，请更新 SkydiveKit 桌面运行时。');
       const missing = ['辅助功能', '屏幕录制', '麦克风'].filter((_, i) => state[i + 1] === '0');
       if (listen) {
         if (!state[6]) return abort('桌面运行时版本较旧，请更新 SkydiveKit 桌面运行时。');
