@@ -1,5 +1,5 @@
 // AX calls can block on an unresponsive application. Keep them off the UI
-// thread, and retain native references only for the current observation.
+// thread. Closing the worker releases the snapshot and any turn-local window.
 const { parentPort } = require("node:worker_threads");
 const adapter = require("./mac");
 parentPort.on("message", async ({ method, target, aborted }) => {

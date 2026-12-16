@@ -53,8 +53,8 @@ async function workspace(signal, initial = 0, target = 0) {
   return JSON.parse(stdout);
 }
 
-async function raiseByTitle(
-  query,
+async function activateWindow(
+  { query, original = false },
   bounds,
   access,
   signal,
@@ -80,7 +80,13 @@ async function raiseByTitle(
     signal.throwIfAborted();
     if (!pidOK(front) || !Array.isArray(pids) || !pids.every(pidOK))
       return failed;
-    const match = await access.run("findWindow", { query, bounds, pids });
+    const match = await access.run("findWindow", {
+      query,
+      bounds,
+      pids,
+      original,
+      source: front,
+    });
     signal.throwIfAborted();
     if (match?.status === "ambiguous")
       return {
@@ -109,6 +115,7 @@ async function raiseByTitle(
       query,
       bounds,
       pids: current.pids,
+      original,
       window,
     });
     signal.throwIfAborted();
@@ -123,4 +130,10 @@ async function raiseByTitle(
   }
   return failed;
 }
-module.exports = { raiseByTitle };
+function raiseByTitle(query, ...args) {
+  return activateWindow({ query }, ...args);
+}
+function raiseOriginal(...args) {
+  return activateWindow({ original: true }, ...args);
+}
+module.exports = { raiseByTitle, raiseOriginal };

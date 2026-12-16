@@ -435,3 +435,67 @@ test("replacement, duplicate, title change, cancellation, focus loss and an AX t
     assert.equal(ax.performed.length, reason === "timeout" ? 1 : 0);
   }
 });
+function rememberWindow(t) {
+  const { ax, target, args } = windowLookup(t);
+  const initial = ax.snapshot(args);
+  assert.ok(ax.pinWindow({ ...args, window: initial.window }));
+  assert.equal(ax.pinWindow({ ...args, window: initial.window }), false);
+  ax.win.AXTitle = target.AXTitle; // Tab switch makes both titles identical.
+  ax.app.AXFocusedWindow = target;
+  assert.ok(ax.snapshot(args));
+  return {
+    ax,
+    target,
+    lookup: {
+      ...args,
+      source: args.frontPid,
+      original: true,
+      query: undefined,
+    },
+  };
+}
+test("a turn can return once to the exact original window despite a changed or duplicate title", (t) => {
+  const { ax, lookup } = rememberWindow(t);
+  const match = ax.findWindow(lookup);
+  assert.deepEqual(Object.keys(match).sort(), ["pid", "status", "window"]);
+  assert.equal(match.status, "found");
+  const request = { ...lookup, window: match.window };
+  assert.ok(ax.raiseWindow(request));
+  assert.deepEqual(ax.performed, [[ax.win, "AXRaise"]]);
+  ax.app.AXFocusedWindow = ax.win;
+  assert.equal(ax.focused(request), true);
+  assert.equal(ax.raiseWindow(request), false);
+  assert.equal(ax.findWindow(lookup), null);
+});
+test("the original window cannot be replaced, redirected to another screen or reused after a reset", (t) => {
+  for (const reason of [
+    "reset",
+    "replacement",
+    "source",
+    "focus",
+    "minimized",
+    "offscreen",
+    "cancel",
+  ]) {
+    const { ax, lookup } = rememberWindow(t);
+    if (reason === "reset") {
+      ax.dispose();
+      assert.ok(ax.snapshot(lookup));
+    }
+    if (reason === "replacement") ax.app.AXWindows[0] = { ...ax.win };
+    if (reason === "source") lookup.source++;
+    if (reason === "focus") ax.app.AXFocusedWindow = ax.win;
+    if (reason === "minimized") ax.win.AXMinimized = true;
+    if (reason === "offscreen") lookup.bounds.x = 100;
+    if (reason === "cancel") lookup.signal = AbortSignal.abort();
+    assert.notEqual(ax.findWindow(lookup)?.status, "found", reason);
+    assert.deepEqual(ax.performed, []);
+  }
+});
+test("an original window must still be the same object after activation", (t) => {
+  const { ax, lookup } = rememberWindow(t);
+  const { window } = ax.findWindow(lookup);
+  ax.app.AXWindows[0] = { ...ax.win };
+  assert.equal(ax.raiseWindow({ ...lookup, window }), false);
+  assert.deepEqual(ax.performed, []);
+});
