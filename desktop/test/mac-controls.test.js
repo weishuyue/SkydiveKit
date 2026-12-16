@@ -86,6 +86,8 @@ function fixture(t) {
     AXUIElementCopyAttributeValue(el, key, out) {
       state.onFocus?.();
       if (state.focusError) return state.focusError;
+      if (key === "AXFocusedUIElement" && state.fieldError)
+        return state.fieldError;
       return put(out, el[key]);
     },
     AXUIElementCopyMultipleAttributeValues(el, keys, _, out) {
@@ -520,4 +522,82 @@ test("a focused window behind a system transition is not ready for another actio
   ax.app.AXFocusedWindow = { ...ax.win };
   assert.equal(ax.presentWindow(opts), false);
   assert.deepEqual(ax.performed, []);
+});
+function typingFixture(t) {
+  const ax = fixture(t);
+  const field = ax.add({
+    AXRole: "AXTextField",
+    AXSelectedTextRange: { kind: 4, pair: [3n, 2n] },
+    AXValue: "never read",
+    AXSelectedText: "private",
+  });
+  ax.app.AXFocusedUIElement = field;
+  const frontPid = ax.app.pid;
+  const snapshot = () => ax.snapshot({ frontPid, trackInput: true });
+  const request = {
+    frontPid,
+    bounds: { x: -900, y: -30, width: 900, height: 800 },
+    offset: 0,
+  };
+  return { ax, field, snapshot, request };
+}
+test("Mac text targeting tracks the field and selection across chunks without reading or exporting values", (t) => {
+  const { ax, field, snapshot, request } = typingFixture(t);
+  const snap = snapshot();
+  assert.deepEqual(Object.keys(snap).sort(), ["controls", "window"]);
+  request.window = snap.window;
+  assert.equal(ax.typingTarget(request), "range");
+  assert.equal(ax.typingTarget({ ...request, offset: 3 }), "pending");
+  field.AXSelectedTextRange.pair = [6n, 0n];
+  assert.equal(ax.typingTarget({ ...request, offset: "中🌷".length }), "range");
+  assert.equal(ax.typingTarget(request), false);
+  for (const { keys } of ax.reads)
+    assert.ok(!keys.includes("AXValue") && !keys.includes("AXSelectedText"));
+  assert.ok(!JSON.stringify(snap).includes("private"));
+});
+test("a different field, moved caret, secure field or loss of access cannot inherit a reviewed target", (t) => {
+  for (const reason of [
+    "replace",
+    "range",
+    "secure",
+    "protected",
+    "disabled",
+    "owner",
+    "window",
+    "missing",
+    "timeout",
+    "cancel",
+    "offscreen",
+  ]) {
+    const { ax, field, snapshot, request } = typingFixture(t);
+    request.window = snapshot().window;
+    if (reason === "replace") ax.app.AXFocusedUIElement = { ...field };
+    if (reason === "range") field.AXSelectedTextRange.pair = [3n, 0n];
+    if (reason === "secure") field.AXSubrole = "AXSecureTextField";
+    if (reason === "protected") field.AXProtectedContent = true;
+    if (reason === "disabled") field.AXEnabled = false;
+    if (reason === "owner") field.pid++;
+    if (reason === "window") field.AXWindow = { ...ax.win };
+    if (reason === "missing") delete ax.app.AXFocusedUIElement;
+    if (reason === "timeout") ax.fieldError = -25204;
+    if (reason === "cancel") request.signal = AbortSignal.abort();
+    if (reason === "offscreen") request.bounds.x = 0;
+    assert.equal(ax.typingTarget(request), false, reason);
+    assert.deepEqual(ax.performed, []);
+  }
+});
+test("a limited app is distinguished from a timeout and must keep the same verification scope", (t) => {
+  const { ax, field, snapshot, request } = typingFixture(t);
+  delete field.AXSelectedTextRange;
+  request.window = snapshot().window;
+  assert.equal(ax.typingTarget(request), "field");
+  ax.fieldError = -25212;
+  assert.equal(ax.typingTarget(request), false);
+  request.window = snapshot().window;
+  assert.equal(ax.typingTarget(request), "window");
+  ax.fieldError = 0;
+  assert.equal(ax.typingTarget(request), false);
+  ax.fieldError = -25204;
+  request.window = snapshot().window;
+  assert.equal(ax.typingTarget(request), false);
 });

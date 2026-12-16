@@ -119,6 +119,7 @@ function createAdapter(lib) {
   function discardSnapshot() {
     if (!saved) return;
     for (const { el } of saved.items) release(el);
+    if (saved.input?.el) release(saved.input.el);
     release(saved.win);
     saved = undefined;
   }
@@ -137,7 +138,15 @@ function createAdapter(lib) {
       cy = rect.y + rect.height / 2;
     return cx >= b.x && cx < b.x + b.width && cy >= b.y && cy < b.y + b.height;
   }
-  function run(target, press, signal, frontPid, expected, lookup) {
+  function run(
+    target,
+    press,
+    signal,
+    frontPid,
+    expected,
+    lookup,
+    trackInput = false,
+  ) {
     const reading = target === null;
     const fail = reading ? null : false;
     const previousSnapshot = saved;
@@ -226,7 +235,7 @@ function createAdapter(lib) {
         const rect = bounds(pos, size);
         if (!rect || string(role) !== "AXWindow" || flag(minimized))
           return null;
-        return { win, owner, rect };
+        return { win, owner, rect, app };
       }
       if (lookup) {
         const { pids, query, bounds: area, window, original } = lookup;
@@ -371,6 +380,53 @@ function createAdapter(lib) {
         );
       }
 
+      // Compare the focus object and CFRange locally. Never ask for the
+      // field value, selected text, placeholder, label or document URL.
+      function inputFocus() {
+        check();
+        const output = [null];
+        const status = attribute(active.app, key("AXFocusedUIElement"), output);
+        // Some browsers expose only an AXWindow. Never downgrade a field
+        // that was available earlier or treat a timeout as no field.
+        if (status === -25212 || status === -25205) return { windowOnly: true };
+        if (status) return null;
+        const el = own(output[0]);
+        if (pid(el) !== owner || timeout(el, 0.04)) return null;
+        const [parent, role, sub, hidden, enabled, protectedContent] = read(
+          el,
+          "AXWindow",
+          "AXRole",
+          "AXSubrole",
+          "AXHidden",
+          "AXEnabled",
+          "AXProtectedContent",
+        );
+        const kind = string(role);
+        if (
+          !kind ||
+          roles.has(kind) ||
+          pid(parent) !== owner ||
+          !equal(parent, win) ||
+          string(sub) === "AXSecureTextField" ||
+          flag(hidden) ||
+          flag(enabled) === false ||
+          flag(protectedContent)
+        )
+          return null;
+        const [range] = read(el, "AXSelectedTextRange");
+        if (!range || type(range) !== valueType) return { el, kind };
+        // kAXValueCFRangeType is 4. CFIndex is signed and pointer-sized.
+        const pair = new BigInt64Array(2);
+        if (!unbox(range, 4, pair)) return null;
+        const [start, length] = Array.from(pair, Number);
+        if (
+          ![start, length, start + length].every(
+            (n) => Number.isSafeInteger(n) && n >= 0,
+          )
+        )
+          return null;
+        return { el, kind, start, length };
+      }
       function inspect(el, enqueue) {
         if (pid(el) !== owner || timeout(el, 0.04)) return null;
         const [kind, sub, hidden, enabled] = read(
@@ -431,6 +487,39 @@ function createAdapter(lib) {
         if (!press && target.windowOnly) {
           if (!Object.keys(rect).every((key) => rect[key] === saved.rect[key]))
             return false;
+          if (target.typing) {
+            const input = saved.input;
+            const { offset, bounds: area } = target;
+            if (
+              !input ||
+              !Number.isSafeInteger(offset) ||
+              offset < 0 ||
+              offset > 5000 ||
+              frontPid !== owner ||
+              !onDisplay(rect, area)
+            )
+              return false;
+            const now = inputFocus();
+            if (!now || !stillFocused()) return false;
+            if (input.windowOnly || now.windowOnly)
+              return input.windowOnly && now.windowOnly ? "window" : false;
+            if (!equal(input.el, now.el) || input.kind !== now.kind)
+              return false;
+            if (input.start === undefined)
+              return now.start === undefined ? "field" : false;
+            if (now.start === undefined) return false;
+            if (!offset)
+              return now.start === input.start && now.length === input.length
+                ? "range"
+                : false;
+            if (now.start === input.start + offset && now.length === 0)
+              return "range";
+            // An app can publish a caret change just after the key event.
+            // Never post the text a second time while waiting.
+            return now.start >= input.start && now.start < input.start + offset
+              ? "pending"
+              : false;
+          }
           if (target.present) {
             // AppKit can report focus while WindowManager still covers the
             // window during an animation. Check the actual frontmost element.
@@ -483,6 +572,7 @@ function createAdapter(lib) {
         return !press || perform(el, action) === 0;
       }
 
+      const input = trackInput ? inputFocus() : null;
       const queue = [],
         items = [];
       function enqueue(el) {
@@ -514,6 +604,10 @@ function createAdapter(lib) {
       const label = current ? saved.label : undefined;
       discardSnapshot();
       saved = { owner, id, win: retain(win), rect, items, label, raised: true };
+      if (input)
+        saved.input = input.windowOnly
+          ? input
+          : { ...input, el: retain(input.el) };
       for (const item of items) retain(item.el);
       return {
         window: id,
@@ -575,8 +669,15 @@ function createAdapter(lib) {
         window,
         original,
       }),
-    snapshot: ({ signal, frontPid, expected } = {}) =>
-      run(null, false, signal, frontPid, expected),
+    snapshot: ({ signal, frontPid, expected, trackInput } = {}) =>
+      run(null, false, signal, frontPid, expected, null, trackInput),
+    typingTarget: ({ window, signal, frontPid, offset, bounds }) =>
+      run(
+        { window, windowOnly: true, typing: true, offset, bounds },
+        false,
+        signal,
+        frontPid,
+      ),
     focused: ({ window, signal, frontPid, expected }) =>
       run({ window, windowOnly: true }, false, signal, frontPid, expected),
     matches: (target) =>
