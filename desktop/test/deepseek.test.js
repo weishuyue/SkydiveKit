@@ -434,3 +434,61 @@ test("invalid or sensitive observation fields are removed before another tool ro
   }
   client.close();
 });
+
+test("explicit one-step requests constrain the schema and reject a batch before input", async () => {
+  const client = new DeepSeek(
+    "",
+    {
+      model: defaults.deepseek,
+      arm() {},
+      cancel() {},
+      status() {},
+      frame: () => "data:image/jpeg;base64,YWE=",
+      act: () => {
+        throw Error("unexpected dispatch");
+      },
+      error: (message) => {
+        client.failure = message;
+      },
+    },
+    async (_, init) => {
+      const schema = JSON.parse(init.body).tools[0].function.parameters;
+      assert.equal(schema.properties.steps.maxItems, 1);
+      assert.ok(schema.properties.observed);
+      const steps = [
+        { action: "press", text: "primary+2" },
+        { action: "open", text: "textedit" },
+      ];
+      return Response.json({
+        choices: [
+          {
+            message: {
+              role: "assistant",
+              tool_calls: [
+                {
+                  id: "batch",
+                  function: {
+                    name: "desktop",
+                    arguments: JSON.stringify({ steps }),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      });
+    },
+  );
+  for (const text of ["每次只执行一步", "每次执行一步", "one step at a time"]) {
+    assert.equal(
+      client.actionTool(text).parameters.properties.steps.maxItems,
+      1,
+    );
+  }
+  assert.equal(
+    client.actionTool("打开日历").parameters.properties.steps.maxItems,
+    8,
+  );
+  await client.ask("先切换标签页再打开应用，每次只执行一步。");
+  assert.match(client.failure, /Expected a single action/);
+});

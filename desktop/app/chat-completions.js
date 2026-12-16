@@ -111,7 +111,7 @@ class ChatCompletions {
         audio = null;
       }
       const pointing = !audio && !compare && this.pointing?.(text);
-      const available = pointing?.tool ?? this.constructor.desktopTool ?? tool;
+      const available = pointing?.tool ?? this.actionTool?.(text) ?? tool;
       const messages = [
         {
           role: "system",
@@ -249,6 +249,11 @@ class ChatCompletions {
           if (!turn.signal.aborted) this.done("Marked");
           return;
         }
+        if (
+          available.parameters.properties.steps.maxItems === 1 &&
+          parsed?.steps?.length > 1
+        )
+          throw Error("Paused · Expected a single action.");
         this.retainObservation?.(call, parsed);
         const steps = this.normalizeSteps
           ? this.normalizeSteps(parsed?.steps)
