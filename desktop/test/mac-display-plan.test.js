@@ -179,3 +179,74 @@ test("an interrupted display change cannot start the app, a late tool cannot typ
   );
   assert.match(late.seen.at(-1)[1], /暂停/);
 });
+test("window title commands accept explicit instructions with an optional display and task", () => {
+  assert.deepEqual(displayPlan("切换到标题包含城市计划杭州的窗口。"), {
+    title: "城市计划杭州",
+    task: undefined,
+  });
+  assert.deepEqual(
+    displayPlan("切換到副螢幕，切回標題為文件的視窗，然後全選"),
+    { display: "secondary", title: "文件", task: "全選" },
+  );
+  assert.deepEqual(
+    displayPlan("switch to the window titled Lake View then select all"),
+    { title: "Lake View", task: "select all" },
+  );
+  for (const text of [
+    "不要切换到标题包含城市计划的窗口",
+    "切换到下一个窗口",
+    "please explain how to switch to window titled private",
+  ])
+    assert.equal(displayPlan(text), undefined);
+  assert.ok(displayPlan("切换到标题包含的窗口").invalid);
+  assert.ok(displayPlan("切换到标题包含城市计划").invalid);
+});
+test("a spoken window command runs locally and checks the destination immediately before selection", async (t) => {
+  for (const loseFocus of [true, false]) {
+    let checks = 0;
+    const { client, seen } = setup(t, {
+      focusWindow(title) {
+        assert.equal(title, "城市计划杭州");
+        return { verify: () => ++checks === 1 || !loseFocus };
+      },
+    });
+    client.speech.recognize = async () =>
+      "切换到标题包含城市计划杭州的窗口然后全选当前文档内容。";
+    await client.ask(null, "clip");
+    assert.equal(checks, 2);
+    assert.deepEqual(
+      seen.map((v) => v[0]),
+      loseFocus ? ["done"] : ["act", "done"],
+    );
+    if (!loseFocus)
+      assert.deepEqual(seen[0], [
+        "act",
+        [{ action: "press", text: "primary+a" }],
+        true,
+      ]);
+  }
+});
+test("no window search text reaches the model, even when resolution fails", async (t) => {
+  for (const success of [true, false]) {
+    const { client, seen } = setup(t, {
+      focusWindow(title) {
+        assert.equal(title, "文档甲");
+        return success ? { verify: () => true } : { message: "ambiguous" };
+      },
+    });
+    await client.ask(
+      "切换到主屏然后切换到标题包含文档甲的窗口然后告诉我城市名。",
+    );
+    assert.equal(JSON.stringify(seen).includes("文档甲"), false);
+    assert.deepEqual(
+      seen.map((v) => v[0]),
+      success ? ["screen", "frame", "request", "done"] : ["screen", "done"],
+    );
+  }
+  const { client, seen } = setup(t);
+  await client.ask("切换到标题包含的窗口然后全选");
+  assert.deepEqual(
+    seen.map((v) => v[0]),
+    ["done"],
+  );
+});

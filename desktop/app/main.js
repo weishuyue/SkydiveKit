@@ -29,6 +29,7 @@ const {
   whisperLanguage,
 } = require("./languages");
 const { displayPlan } = require("./mac-display-plan");
+const { raiseByTitle } = require("./mac-window-title");
 const { displayTarget, chooseDisplay } = require("./mac-displays");
 const { focusTarget, activateTarget } = require("./mac-activate");
 const { LocalCommands, folders, programs, validate } = require("./commands");
@@ -390,24 +391,30 @@ function watchEscape() {
     });
 }
 let focusRequest;
-async function focusRunning(name, continuing = false) {
+async function focusRunning(name, continuing = false, title) {
   if (reviewing() || !mac || provider() !== "deepseek")
     throw Error("Cancelled");
   const controller = (focusRequest = new AbortController());
   try {
-    const { message, pid } = await activateTarget(
-      name,
-      languageCode(config.language),
-      controller.signal,
-    );
+    const { id, bounds } = targetDisplay();
+    const language = languageCode(config.language);
+    const { message, pid, window } = title
+      ? await raiseByTitle(
+          title,
+          bounds,
+          guard.access,
+          controller.signal,
+          language,
+        )
+      : await activateTarget(name, language, controller.signal);
     if (!continuing) return message;
     if (!pid) return { message };
-    const { id, bounds } = targetDisplay();
+    const expected = { pid, bounds, title };
     // Allow the newly activated app to draw before observing or dispatching.
     await delay(180, undefined, { signal: controller.signal });
-    const snapshot = await guard.access.run("snapshot", {
-      expected: { pid, bounds },
-    });
+    const snapshot = title
+      ? { window }
+      : await guard.access.run("snapshot", { expected });
     controller.signal.throwIfAborted();
     if (!snapshot?.window) return {};
     const token = epoch;
@@ -419,7 +426,7 @@ async function focusRunning(name, continuing = false) {
           return false;
         const focused = await guard.access.run("focused", {
           window: snapshot.window,
-          expected: { pid, bounds },
+          expected,
         });
         return (
           !!focused &&
@@ -854,6 +861,9 @@ function connect() {
             voiceFrames: !driver.hypr,
             recallBeforeSpeech: config.recallBeforeSpeech === true,
             focusRunning: mac ? focusRunning : undefined,
+            focusWindow: mac
+              ? (title) => focusRunning(null, true, title)
+              : undefined,
             switchDisplay: mac ? switchDisplay : undefined,
             frameThumbnail: (url) =>
               nativeImage
