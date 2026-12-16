@@ -289,4 +289,55 @@ async function voiceCheck(bar, run, displays) {
   );
   assert.equal(attempts, 0);
   console.log("Verified spoken stop and no model traffic.");
+  // Typed local selection must not silently start the mic or an idle capture.
+  for (const [target, d] of [
+    ["switch to monitor 2", other],
+    ["切回主屏", primary],
+  ]) {
+    await run('sky.send("command",' + JSON.stringify(target) + ")");
+    await until(
+      async () =>
+        current() === d.id &&
+        (await run("!busy && !voice && !opening && !display")),
+    );
+  }
+  // Begin a separate session with a fresh audio source. Delay the second
+  // display grant using a canvas, so no real screen is held after Stop.
+  await run("(" + syntheticMic.toString() + ")()");
+  await run("beginVoice()");
+  assert.ok(await run("!!voice && display.active && stream.active"));
+  await run(`
+    window.initialVideo=display;
+    window.initialMic=stream;
+    window.delayedGrant=Promise.withResolvers();
+    window.requestedDisplay=false;
+    navigator.mediaDevices.getDisplayMedia=()=>{ window.requestedDisplay=true;return delayedGrant.promise; };
+    true
+  `);
+  const before = completed;
+  await play("切换到第二个屏幕。");
+  await until(() =>
+    run(
+      "requestedDisplay && voice && !initialVideo.active && initialMic.active && !!opening",
+    ),
+  );
+  assert.equal(current(), other.id);
+  assert.ok(bar.isVisible(), "Stop must remain accessible while switching");
+  await play("停止。");
+  await until(() =>
+    run("!voice && !display && !stream && !opening && !initialMic.active"),
+  );
+  await run(`
+    window.late=document.createElement("canvas").captureStream(1);
+    delayedGrant.resolve(late);
+    true
+  `);
+  await until(() =>
+    run("!late.active && !display && !opening && !voice && !video.srcObject"),
+  );
+  await wait(180);
+  assert.equal(completed, before);
+  assert.equal(failed, false);
+  assert.equal(attempts, 0);
+  console.log("Spoken stop rejected a late display grant.");
 }

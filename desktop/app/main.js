@@ -188,6 +188,9 @@ async function switchDisplay(target) {
       barDisplay = screen.getDisplayMatching(bar.getBounds()).id;
       throw Error(tr("Display changed. Ask again."));
     }
+    // Speech preparation may have hidden the bar. Keep Stop reachable
+    // while the new capture is waiting for a video track.
+    visibility?.restore();
     const token = epoch;
     await media("switchDisplay", voice);
     if (token !== epoch || targetDisplay().id !== display.id)
