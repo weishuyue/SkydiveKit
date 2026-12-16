@@ -1959,7 +1959,11 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     return { stop, recognize };
   }
 
-  function desktopState(result) {
+  function desktopState(result, action) {
+    // A lost RPC reply cannot tell us whether capture started or stopped.
+    if (!result && action && action !== '界面') {
+      return { phase: 'unknown', text: '正在重新连接 DSH，语音可能仍在运行。按 Esc 可在浮动栏中断。' };
+    }
     const text = result?.text || '';
     if (/\/skydive (定位|桌面)/.test(text)) {
       return { phase: 'error', text: 'DSH 后台仍是旧版。请保存工作，按 ⌘Q 完全退出 DSH，再重新打开。' };
@@ -1986,12 +1990,12 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       try {
         next = desktopState(await desktop(action));
       } catch {
-        next = { phase: 'error', text: '无法连接 DSH 后台，请重新打开 DSH。' };
+        next = desktopState(null, action);
       }
       if (sequence.current !== id) return;
       update(next);
-      if (['starting', 'stopping', 'live', 'legacy'].includes(next.phase)) {
-        timer.current = setTimeout(() => send('状态'), 1200);
+      if (['starting', 'stopping', 'live', 'legacy', 'unknown'].includes(next.phase)) {
+        timer.current = setTimeout(() => send('状态'), next.phase === 'unknown' ? 3000 : 1200);
       }
     }
     useLayoutEffect(() => {
@@ -2000,7 +2004,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     }, []);
     if (state.phase === 'lab') return h(Panel, { ...panel, desktop });
     const live = state.phase === 'live';
-    const stop = ['live', 'legacy', 'starting', 'stopping'].includes(state.phase);
+    const stop = ['live', 'legacy', 'starting', 'stopping', 'unknown'].includes(state.phase);
     return h('section', { className: 'sdk-launch', 'aria-label': 'SkydiveKit 桌面语音', 'data-phase': state.phase },
       h('style', null, `
         .sdk-launch{height:100%;overflow:auto;color:inherit;font:inherit;container-type:inline-size}

@@ -174,4 +174,9 @@ test('DSH sidebar identifies a stale command host and separates open from listen
   assert.equal(phase('正在等待辅助功能授权。'), 'starting');
   assert.equal(phase('正在聆听'), 'live');
   assert.equal(phase('桌面浮动栏已关闭。'), 'idle');
+  for (const action of ['一键启动', '状态', '停止']) {
+    assert.equal(desktopState(null, action).phase, 'unknown');
+    assert.match(desktopState(null, action).text, /Esc/);
+  }
+  assert.equal(desktopState(null, '界面').phase, 'error');
 });
