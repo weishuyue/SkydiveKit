@@ -19,7 +19,8 @@ let voice = false,
   recorder,
   display,
   opening,
-  version = 0;
+  version = 0,
+  displayVersion = 0;
 const video = document.createElement("video");
 video.muted = true;
 const panel = document.querySelector("main");
@@ -85,6 +86,10 @@ input.oninput = () => {
 $("dismiss").onclick = () => status("");
 function release() {
   version++;
+  releaseDisplay();
+}
+function releaseDisplay() {
+  displayVersion++;
   if (recorder?.state === "recording") recorder.stop();
   display?.getTracks().forEach((t) => t.stop());
   display = null;
@@ -168,13 +173,13 @@ document.onkeydown = (e) => {
 };
 function capture() {
   if (opening) return opening;
-  const v = version;
+  const v = displayVersion;
   opening = (async () => {
     const s = await navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: 24 },
       audio: false,
     });
-    if (v !== version) {
+    if (v !== displayVersion) {
       s.getTracks().forEach((t) => t.stop());
       throw Error("Cancelled");
     }
@@ -184,12 +189,24 @@ function capture() {
     };
     video.srcObject = s;
     await video.play();
+    if (v !== displayVersion || display !== s) throw Error("Cancelled");
   })();
   return opening;
 }
 const frameCanvas = document.createElement("canvas");
 async function media(kind, arg) {
+  if (kind === "switchDisplay") {
+    // Keep the live microphone, audio worklet and speech session intact.
+    releaseDisplay();
+    if (arg) {
+      if (!voice) throw Error("Cancelled");
+      await capture();
+    }
+    return true;
+  }
+  const v = displayVersion;
   await capture();
+  if (v !== displayVersion) throw Error("Cancelled");
   if (kind === "record") {
     const parts = [];
     const blob = await new Promise((resolve, reject) => {

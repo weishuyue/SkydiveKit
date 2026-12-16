@@ -5,18 +5,52 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { tmpdir } = require("node:os");
 const { setTimeout: wait } = require("node:timers/promises");
+const withVoice = process.argv.includes("--voice");
+const dsh = require("../app/dsh");
+const speech = require("./synthetic-speech");
 const dir =
   process.env.SKYDIVEKIT_CHECK_TMP ||
   fs.mkdtempSync(path.join(tmpdir(), "sky-displays-"));
 app.setPath("userData", dir);
 fs.writeFileSync(
   path.join(dir, "preferences.json"),
-  JSON.stringify({ provider: "deepseek", onboarded: true }),
+  JSON.stringify({
+    provider: "deepseek",
+    onboarded: true,
+    language: "zh-Hans",
+    autoListen: false,
+  }),
 );
 delete process.env.DEEPSEEK_API_KEY;
-global.fetch = async () => {
+let attempts = 0;
+global.fetch = dsh.post = async () => {
+  attempts++;
   throw Error("No network expected");
 };
+if (withVoice) {
+  if (!dsh.managed) process.env.DEEPSEEK_API_KEY = "offline-fixture";
+  const provider = require("../app/vercel");
+  provider.DeepSeek = class extends provider.DeepSeek {
+    constructor(key, hooks) {
+      super(
+        key,
+        {
+          ...hooks,
+          act: assert.fail,
+          focusRunning: assert.fail,
+          point: assert.fail,
+        },
+        global.fetch,
+      );
+      const transcribe = this.speech.transcript.bind(this.speech);
+      this.speech.transcript = async (...args) => {
+        const text = await transcribe(...args);
+        console.log("Synthetic speech", text);
+        return text;
+      };
+    }
+  };
+}
 require("../app/main");
 async function until(check) {
   for (let attempt = 0; attempt < 120; attempt++) {
@@ -56,6 +90,10 @@ async function verify() {
     return mark;
   });
   try {
+    if (withVoice) {
+      await voiceCheck(bar, run, displays);
+      return;
+    }
     for (const [i, d] of displays.entries()) {
       const { x, y } = d.workArea;
       bar.setPosition(x + 80, y + 80);
@@ -107,5 +145,105 @@ app
     },
   );
 function finish(code) {
-  app.exit(code);
+  if (dsh.managed)
+    fs.writeFileSync(
+      path.join(dir, "result"),
+      code ? "display check failed" : "pass",
+    );
+  else app.exit(code);
+}
+
+// Replace only getUserMedia. Capture the real display with the regular
+// getDisplayMedia handler. Keep the same microphone and AudioContext.
+function syntheticMic() {
+  const source = new AudioContext({ sampleRate: 16000 });
+  const dest = source.createMediaStreamDestination();
+  navigator.mediaDevices.getUserMedia = async () => dest.stream;
+  window.playSpeech = async (data) => {
+    await source.resume();
+    const pcm = new Int16Array(
+      Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer,
+    );
+    const buffer = source.createBuffer(1, pcm.length, 16000);
+    buffer.copyToChannel(
+      Float32Array.from(pcm, (v) => v / 32768),
+      0,
+    );
+    const track = source.createBufferSource();
+    track.buffer = buffer;
+    track.connect(dest);
+    track.start(source.currentTime + 0.2);
+  };
+}
+async function voiceCheck(bar, run, displays) {
+  const { chooseDisplay } = require("../app/mac-displays");
+  const primary = screen.getPrimaryDisplay();
+  const other = chooseDisplay(displays, primary.id, primary.id, 2).display;
+  const current = () => screen.getDisplayMatching(bar.getBounds()).id;
+  const check = async (d) => {
+    assert.equal(current(), d.id);
+    assert.equal(attempts, 0);
+    assert.ok(
+      await run(
+        "voice && stream===micRef && stream.active && context===contextRef && context.state==='running' && display?.active && video.srcObject===display",
+      ),
+    );
+    await wait(330);
+    assert.ok(
+      await run(
+        "(" +
+          checkMarker.toString() +
+          ")(" +
+          (displays.findIndex((v) => v.id === d.id) % 2) +
+          ")",
+      ),
+      "Wrong display after switch",
+    );
+  };
+  const play = async (prompt) => {
+    const bytes = speech(16000, prompt, "Tingting");
+    await run("playSpeech(" + JSON.stringify(bytes.toString("base64")) + ")");
+  };
+  await until(() => run("!!prefs?.onboarded && !voice"));
+  assert.equal(current(), primary.id);
+  await run("(" + syntheticMic.toString() + ")()");
+  await run("beginVoice()");
+  assert.ok(await run("!!voice && !!display && !!stream"));
+  await run(
+    "window.micRef=stream; window.contextRef=context; window.oldDisplay=display; true",
+  );
+  await check(primary);
+  console.log("Ready on primary display");
+  for (const [prompt, d] of [
+    ["切换到第二个屏幕。", other],
+    ["切换到第一个屏幕。", primary],
+  ]) {
+    await play(prompt);
+    await until(async () => {
+      if (attempts) throw Error("Unexpected model attempt");
+      return (
+        current() === d.id &&
+        (await run("!busy && voice && display?.active && display!==oldDisplay"))
+      );
+    });
+    assert.ok(
+      await run("oldDisplay.getTracks().every(t=>t.readyState==='ended')"),
+    );
+    await check(d);
+    await run("window.oldDisplay=display;true");
+    console.log(
+      "Verified spoken switch with uninterrupted audio",
+      d.bounds.width,
+      d.bounds.height,
+    );
+  }
+  await play("停止。");
+  await until(() => run("!voice && !display && !context && !stream"));
+  assert.ok(
+    await run(
+      "!micRef.active && !oldDisplay.active && contextRef.state==='closed'",
+    ),
+  );
+  assert.equal(attempts, 0);
+  console.log("Verified spoken stop and no model traffic.");
 }

@@ -28,6 +28,7 @@ const {
   languageInstructions,
   whisperLanguage,
 } = require("./languages");
+const { displayTarget, chooseDisplay } = require("./mac-displays");
 const { focusTarget, activate } = require("./mac-activate");
 const { LocalCommands, folders, programs, validate } = require("./commands");
 const Live = require("./realtime");
@@ -141,8 +142,8 @@ let config = {},
 const ui = (name, data) =>
   bar && !bar.isDestroyed() && bar.webContents.send("ui", name, data);
 const status = (text) => ui("status", text);
-// Only change capture targets between sessions. A display change invalidates
-// the old media stream, the approval image and every pending action together.
+// Dragging the bar across displays ends sharing. An explicit local switch
+// replaces only the display stream after the old turn has been interrupted.
 let barDisplay;
 function targetDisplay() {
   if (mac && provider() === "deepseek" && barDisplay !== undefined) {
@@ -156,6 +157,46 @@ const dsh = require("./dsh");
 const hosted = () => dsh.managed && provider() === "deepseek";
 const apiKey = () =>
   hosted() ? null : readKey(provider(), config, safeStorage);
+async function switchDisplay(target) {
+  if (
+    !mac ||
+    provider() !== "deepseek" ||
+    reviewing() ||
+    executing !== undefined
+  )
+    throw Error("Cancelled");
+  const zh = languageCode(config.language)?.startsWith("zh");
+  const choice = chooseDisplay(
+    screen.getAllDisplays(),
+    screen.getPrimaryDisplay().id,
+    targetDisplay().id,
+    target,
+  );
+  if (!choice)
+    return zh
+      ? "找不到唯一的目标屏幕，未切换。"
+      : "No unique display matches. Screen unchanged.";
+  const { display, number, same } = choice;
+  if (!same) {
+    // Speech onset and typed submissions interrupt the previous turn before
+    // this local command. Discard control identities and relative commands too.
+    shortcuts.reset();
+    guard.reset();
+    barDisplay = display.id;
+    position(bar.getBounds().height);
+    if (screen.getDisplayMatching(bar.getBounds()).id !== display.id) {
+      barDisplay = screen.getDisplayMatching(bar.getBounds()).id;
+      throw Error(tr("Display changed. Ask again."));
+    }
+    const token = epoch;
+    await media("switchDisplay", voice);
+    if (token !== epoch || targetDisplay().id !== display.id)
+      throw Error("Cancelled");
+  }
+  return zh
+    ? "浮动栏已在屏幕 " + number + "，前台应用未切换。"
+    : "Bar on display " + number + ". App focus unchanged.";
+}
 const guard = new Guard({
   access: platformAccess(),
   checkWindow: () => mac && provider() === "deepseek",
@@ -777,6 +818,7 @@ function connect() {
             voiceFrames: !driver.hypr,
             recallBeforeSpeech: config.recallBeforeSpeech === true,
             focusRunning: mac ? focusRunning : undefined,
+            switchDisplay: mac ? switchDisplay : undefined,
             frameThumbnail: (url) =>
               nativeImage
                 .createFromDataURL(url)
@@ -990,13 +1032,18 @@ ipcMain.on("command", async (_, input) => {
     config.language,
     mac && provider() === "deepseek",
   );
+  const display =
+    !step &&
+    mac &&
+    provider() === "deepseek" &&
+    displayTarget(input, languageCode(config.language));
   const focus =
     !step &&
     mac &&
     provider() === "deepseek" &&
     focusTarget(input, languageCode(config.language));
   const target = !step && pointTarget(input, config.language);
-  if (!step && !focus && !configured() && !target) {
+  if (!step && !focus && !display && !configured() && !target) {
     ui("setup", input);
     return;
   }
@@ -1011,6 +1058,11 @@ ipcMain.on("command", async (_, input) => {
     await release();
     if (token !== epoch) return;
 
+    if (display) {
+      const result = await switchDisplay(display);
+      if (token === epoch) finish(result);
+      return;
+    }
     if (focus) {
       arm();
       const result = await focusRunning(focus);
@@ -1125,7 +1177,11 @@ else
             return callback({});
           const video =
             sources.find((s) => s.display_id === String(selected)) ||
-            (sources.length === 1 ? sources[0] : null);
+            (sources.length === 1 &&
+            (!(mac && provider() === "deepseek") ||
+              screen.getAllDisplays().length === 1)
+              ? sources[0]
+              : null);
           callback(video ? { video } : {});
         } catch {
           callback({});

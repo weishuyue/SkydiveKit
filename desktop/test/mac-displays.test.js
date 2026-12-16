@@ -62,3 +62,53 @@ test("primary is first, other monitors follow position, unavailable and ambiguou
   assert.equal(chooseDisplay([a, a], 6, 6, 1), undefined);
   assert.deepEqual(displays, [b, a, c]);
 });
+
+test("spoken display selection is local, respects review and ignores completion after interruption", async (t) => {
+  const { DeepSeek } = require("../app/vercel");
+  const { setImmediate: tick } = require("node:timers/promises");
+  let reviewing = false,
+    pending;
+  const answers = [],
+    targets = [];
+  const client = new DeepSeek(
+    "",
+    {
+      language: "zh-Hans",
+      status() {},
+      arm() {},
+      cancel() {},
+      reviewing: () => reviewing,
+      frame: assert.fail,
+      act: assert.fail,
+      point: assert.fail,
+      error: assert.fail,
+      switchDisplay(target) {
+        targets.push(target);
+        return pending?.promise ?? "switched";
+      },
+      done(value) {
+        answers.push(value);
+      },
+    },
+    assert.fail,
+  );
+  t.after(() => client.close());
+  client.speech.recognize = async () => "切换到第二个屏幕";
+  const speak = async () => {
+    for (let i = 0; i < 32; i++)
+      client.audio(Buffer.alloc(640, i < 10 ? 10 : 0));
+    await tick();
+  };
+  await speak();
+  reviewing = true;
+  await speak();
+  reviewing = false;
+  pending = Promise.withResolvers();
+  await speak();
+  client.interrupt();
+  pending.resolve("late");
+  await tick();
+  assert.deepEqual(targets, [2, 2]);
+  assert.deepEqual(answers, ["switched", "Listening…"]);
+  assert.deepEqual(client.history, []);
+});

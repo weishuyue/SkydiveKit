@@ -1,3 +1,4 @@
+const { displayTarget } = require("./mac-displays");
 const { focusTarget } = require("./mac-activate");
 const { VoiceFrames, RecentFrames, earlierFrames } = require("./voice-frames");
 const { Speech } = require("./speech");
@@ -69,6 +70,13 @@ class ChatCompletions {
         if (turn.signal.aborted) return;
         if (this.stopPhrase?.(text) && this.endVoice) return this.endVoice();
         if (!text || this.reviewOnly) return this.done("Listening…");
+        const display =
+          this.switchDisplay && displayTarget(text, this.language);
+        if (display) {
+          const result = await this.switchDisplay(display);
+          if (!turn.signal.aborted) this.done(result);
+          return;
+        }
         if (this.asksBeforeSpeech?.(text)) {
           before = preview?.before;
           if (!before || before.length < 2)
