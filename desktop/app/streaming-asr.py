@@ -35,7 +35,8 @@ for line in sys.stdin:
         op = message["op"]
         if op == "begin":
             active = key
-            stream = recognizer.create_stream()
+            # Bias explicit dictation prefixes alongside the existing commands.
+            stream = recognizer.create_stream(hotwords="▁原 ▁样 ▁输 ▁入/▁听 ▁写/▁输 ▁入 ▁以 ▁下 ▁文 ▁字")
             size = 0
         elif key != active or stream is None:
             continue
