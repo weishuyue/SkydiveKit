@@ -281,8 +281,11 @@ const korean = {
 };
 
 const simplifiedChinese = {
-  "Speech stays local. DeepSeek receives text and screenshots as needed. Asking what changed can send up to four frames from that utterance. On Mac, move the bar to the display you want to share before starting.":
-    "语音在本机转写。DeepSeek 按需接收文本和截图。询问画面变化时最多发送这句话期间的四张截图。请先将浮动栏拖到要共享的 Mac 屏幕。",
+  "Review screen before speech": "回看开口前的画面",
+  "While listening, keep up to four samples from the last three seconds in memory. Asking what changed before you spoke sends them to DeepSeek. DSH saves submitted images locally.":
+    "聆听时在内存中暂存最近 3 秒的画面，最多 4 张。询问开口前的变化时才会将这些画面发给 DeepSeek。使用 DSH 连接时，提交的画面会保存在本机附件库。",
+  "Speech stays local. DeepSeek receives text and screenshots as needed. Change questions can send up to four frames, normally from that utterance. On Mac, move the bar to the display you want to share before starting.":
+    "语音在本机转写。DeepSeek 按需接收文本和截图。询问画面变化时最多发送四张截图，默认取自说话期间。请先将浮动栏拖到要共享的 Mac 屏幕。",
   "X-ASR installed": "已安装 X-ASR",
   "X-ASR transcribes Mandarin on this Mac.":
     "X-ASR 在这台 Mac 上流式识别普通话。",
@@ -658,8 +661,11 @@ const simplifiedChinese = {
 };
 
 const traditionalChinese = {
-  "Speech stays local. DeepSeek receives text and screenshots as needed. Asking what changed can send up to four frames from that utterance. On Mac, move the bar to the display you want to share before starting.":
-    "語音在本機轉寫。DeepSeek 按需接收文字和截圖。詢問畫面變化時最多傳送這句話期間的四張截圖。請先將浮動列拖到要分享的 Mac 螢幕。",
+  "Review screen before speech": "回看開口前的畫面",
+  "While listening, keep up to four samples from the last three seconds in memory. Asking what changed before you spoke sends them to DeepSeek. DSH saves submitted images locally.":
+    "聆聽時在記憶體中暫存最近 3 秒的畫面，最多 4 張。詢問開口前的變化時才會將這些畫面傳給 DeepSeek。使用 DSH 連線時，提交的畫面會儲存在本機附件庫。",
+  "Speech stays local. DeepSeek receives text and screenshots as needed. Change questions can send up to four frames, normally from that utterance. On Mac, move the bar to the display you want to share before starting.":
+    "語音在本機轉寫。DeepSeek 按需接收文字和截圖。詢問畫面變化時最多傳送四張截圖，預設取自說話期間。請先將浮動列拖到要分享的 Mac 螢幕。",
   "X-ASR installed": "已安裝 X-ASR",
   "X-ASR transcribes Mandarin on this Mac.":
     "X-ASR 在這台 Mac 上串流辨識普通話。",

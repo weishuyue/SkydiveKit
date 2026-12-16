@@ -280,6 +280,19 @@
               type="checkbox"
               id="automaticUpdates"
           /></label>
+          <div id="recallOptions" hidden>
+            <label class="row" for="recallBeforeSpeech"
+              >Review screen before speech<input
+                type="checkbox"
+                id="recallBeforeSpeech"
+                aria-describedby="recallHint"
+            /></label>
+            <p id="recallHint">
+              While listening, keep up to four samples from the last three
+              seconds in memory. Asking what changed before you spoke sends them
+              to DeepSeek. DSH saves submitted images locally.
+            </p>
+          </div>
           <div id="controlOptions">
             <label class="row" for="shareControls"
               >Share control names with the model<input

@@ -13,7 +13,7 @@ const names = {
 };
 const descriptions = {
   deepseek:
-    "Speech stays local. DeepSeek receives text and screenshots as needed. Asking what changed can send up to four frames from that utterance. On Mac, move the bar to the display you want to share before starting.",
+    "Speech stays local. DeepSeek receives text and screenshots as needed. Change questions can send up to four frames, normally from that utterance. On Mac, move the bar to the display you want to share before starting.",
   chatgpt:
     "Uses your Codex sign-in and ChatGPT plan limits. Selected screen images and voice clips go to ChatGPT.",
   api: "OpenAI bills Realtime separately from ChatGPT. While listening, audio streams to OpenAI along with selected screen images.",
@@ -357,6 +357,12 @@ async function loadProvider(login = false, detect = false, refresh = false) {
       prefs.provider === id &&
       prefs.autoListen &&
       (id !== "chatgpt" || chatWhisper() === !!prefs.localVoice);
+  $("recallOptions").hidden = id !== "deepseek" || !!prefs.hypr;
+  if (!refresh)
+    $("recallBeforeSpeech").checked =
+      !$("recallOptions").hidden &&
+      prefs.provider === id &&
+      prefs.recallBeforeSpeech === true;
   $("controlOptions").hidden = id === "minicpm" || prefs.hypr;
   if (!refresh)
     $("shareControls").checked = prefs.provider === id && !!prefs.shareControls;
@@ -766,6 +772,8 @@ async function save(listen) {
       remove,
       preferences: $("preferences").value,
       slow: $("slow").checked,
+      recallBeforeSpeech:
+        !$("recallOptions").hidden && $("recallBeforeSpeech").checked,
       shareControls: !$("controlOptions").hidden && $("shareControls").checked,
       autoListen: canSpeak() && $("autoListen").checked && (!first || start),
     });

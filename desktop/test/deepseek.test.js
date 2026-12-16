@@ -330,3 +330,22 @@ test("DeepSeek cannot change a point into input or declare an unrendered mark", 
   assert.deepEqual(missing.actions, []);
   assert.match(missing.text, /未能定位/);
 });
+
+test("recent screen sampling requires an explicit DeepSeek-only preference", () => {
+  const save = (provider, recallBeforeSpeech) =>
+    saveConfig(
+      { recallBeforeSpeech: true },
+      {
+        provider,
+        model: defaults[provider],
+        preferences: "",
+        recallBeforeSpeech,
+      },
+      {},
+      { DEEPSEEK_API_KEY: "fixture", GEMINI_API_KEY: "fixture" },
+    );
+  for (const v of [false, undefined, "true", 1])
+    assert.equal(save("deepseek", v).recallBeforeSpeech, false);
+  assert.equal(save("deepseek", true).recallBeforeSpeech, true);
+  assert.equal(save("gemini", true).recallBeforeSpeech, false);
+});

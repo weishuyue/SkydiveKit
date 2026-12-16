@@ -227,6 +227,7 @@ function settings() {
     preferences: config.preferences || "",
     slow: !!config.slow,
     shareControls: config.shareControls === true,
+    recallBeforeSpeech: config.recallBeforeSpeech === true,
     pointerMode: pointerMode(config.pointerMode),
     speed: config.speed || "",
     shortcut,
@@ -774,6 +775,7 @@ function connect() {
             reviewing,
             endVoice: () => stop(),
             voiceFrames: !driver.hypr,
+            recallBeforeSpeech: config.recallBeforeSpeech === true,
             focusRunning: mac ? focusRunning : undefined,
             frameThumbnail: (url) =>
               nativeImage
