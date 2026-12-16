@@ -130,6 +130,10 @@ export function createDesktop(start = launch, ctx, direct = useKeychain()) {
           run.opened.resolve(ok(run.status));
           return;
         }
+        if (run.listening && line === 'paused settings') {
+          run.status = '正在等待浮动栏设置。麦克风和屏幕共享已暂停。';
+          return;
+        }
         if (run.listening && line === 'resumed') {
           run.status = '正在聆听';
           return;

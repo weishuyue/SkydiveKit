@@ -132,6 +132,19 @@ function displayModel(provider, id) {
     tr(names[provider]) + " · " + (id || tr("Automatic model"));
   $("identity").hidden = !$("settings").hidden;
 }
+const reviewHints = {
+  all: "Ask before clicks, typing, sensitive shortcuts, recording and clipboard replacement.",
+  smart:
+    "Skip prompts for recognized navigation such as Back and Home. Ask for other clicks and text input. Labels can be misleading.",
+  clicks:
+    "Only clicks require approval. Typing, shortcuts, recording and clipboard replacement run automatically.",
+  never:
+    "All actions run without approval, including sending, deleting and making payments. Press Esc to stop.",
+};
+function reviewHint() {
+  $("reviewHint").textContent = tr(reviewHints[$("reviewMode").value]);
+}
+$("reviewMode").onchange = reviewHint;
 function buttons() {
   const next = first && page !== "Permissions";
   $("save").textContent = next
@@ -673,7 +686,8 @@ window.addEventListener("focus", () => {
     refreshPermissions();
   }
 });
-function closeSettings() {
+function closeSettings(resume = false) {
+  if (prefs?.oneClick && !resume) sky.send("stop");
   generation++;
   $("settings").hidden = true;
   $("command").hidden = false;
@@ -683,8 +697,9 @@ function closeSettings() {
   input.focus();
 }
 async function openSettings(saved, reconnect = false) {
-  sky.send("stop");
-  prefs = saved || (await sky.invoke("settings"));
+  prefs = saved || (await sky.invoke("settings", true));
+  $("reviewMode").value = prefs.reviewMode;
+  reviewHint();
   tested.clear();
   first = !prefs.onboarded;
   $("title").textContent = first
@@ -695,6 +710,24 @@ async function openSettings(saved, reconnect = false) {
     : tr("Manage your connection and desktop access.");
   $("command").hidden = $("identity").hidden = true;
   $("settings").hidden = false;
+  if (prefs.oneClick) {
+    $("settings").classList.add("managed");
+    $("title").textContent = tr("Preferences");
+    $("subtitle").textContent = tr("Microphone and screen sharing paused.");
+    $("settingsTabs").hidden = true;
+    $("connectionPage").hidden =
+      $("permissionPage").hidden =
+      $("guidePage").hidden =
+        true;
+    $("optionsPage").hidden = $("settingsActions").hidden = false;
+    $("save").disabled = $("secondary").disabled = false;
+    $("save").textContent = tr("Save and resume listening");
+    $("secondary").textContent = tr("Stop");
+    warning();
+    resizeBar();
+    $("reviewMode").focus();
+    return;
+  }
   $("shortcut").textContent = prefs.shortcut;
   $("pointerMode").value = prefs.pointerMode;
   $("appVersion").textContent = "Opensky " + prefs.version;
@@ -710,10 +743,24 @@ async function openSettings(saved, reconnect = false) {
   resizeBar();
   await loadProvider(false, first || reconnect);
 }
-$("back").onclick = closeSettings;
-$("gear").onclick = () => openSettings();
+$("back").onclick = () => closeSettings();
+$("gear").onclick = () => openSettings().catch(fail);
 async function save(listen) {
   if (page === "Guide" || checking || $("save").disabled) return;
+  if (prefs.oneClick) {
+    $("save").disabled = true;
+    try {
+      prefs = await sky.invoke("save", { reviewMode: $("reviewMode").value });
+      if ($("settings").hidden) return;
+      closeSettings(true);
+      await beginVoice();
+    } catch (e) {
+      warning(tr(message(e)));
+    } finally {
+      $("save").disabled = false;
+    }
+    return;
+  }
   const id = selected();
   const cred = prefs.credentials[id];
   if (
@@ -772,6 +819,7 @@ async function save(listen) {
       remove,
       preferences: $("preferences").value,
       slow: $("slow").checked,
+      reviewMode: $("reviewMode").value,
       recallBeforeSpeech:
         !$("recallOptions").hidden && $("recallBeforeSpeech").checked,
       shareControls: !$("controlOptions").hidden && $("shareControls").checked,

@@ -155,6 +155,11 @@ export async function exercisePanel(url, live, fixture) {
           assert.equal(await pane.getByRole('button').count(), 1);
           console.log('DSH one-click listening confirmed', attempt + 1);
           if (spokenStop) {
+            if (!dialogue && !launchApp) {
+              await pane.getByText(/麦克风和屏幕共享已暂停/).waitFor();
+              await pane.getByText('正在聆听', { exact: true }).waitFor({ timeout: 35000 });
+              console.log('Approval settings paused both streams and resumed in the same DSH session.');
+            }
             if (dialogue && !live) {
               await pane.getByRole('status').filter({ hasText: '上一条指令未完成' }).waitFor({ timeout: 20000 });
               assert.equal(await pane.getAttribute('data-phase'), 'live');
@@ -175,9 +180,9 @@ export async function exercisePanel(url, live, fixture) {
               await assertQuiet();
               return;
             }
-            assert.equal(await readFile(fixture.result, 'utf8'), launchApp ? 'calculator stopped' : 'stopped');
+            assert.equal(await readFile(fixture.result, 'utf8'), launchApp ? 'calculator stopped' : 'smart resumed stopped');
             if (launchApp) console.log('Real Calculator launched by local Mandarin speech and stayed frontmost through spoken stop.');
-            console.log('Spoken Mandarin stop returned the panel to idle without saving preferences.');
+            console.log('Spoken Mandarin stop returned the panel to idle.');
           }
         } finally {
           const stop = pane.getByRole('button', { name: /停止|取消启动/ });

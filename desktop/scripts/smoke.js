@@ -121,6 +121,8 @@ app
     // People using local commands can skip onboarding entirely. This
     // preference must work without a saved connection or an API key.
     await run('$("tabOptions").click()');
+    assert.equal(await run('$("reviewMode").value'), "all");
+    assert.equal(await run('$("reviewMode").options.length'), 4);
     assert.equal(await run('$("shareControls").checked'), false);
     assert.equal(
       await run('sky.invoke("settings").then(p=>p.shareControls)'),
@@ -412,6 +414,7 @@ app
           "Live audio + video",
         );
     }
+    await run('$("reviewMode").value="smart";reviewHint()');
     await run('$("settings").requestSubmit();$("settings").requestSubmit()');
     await check('$("settings").hidden');
     assert.equal(
@@ -445,6 +448,7 @@ app
     await check('innerHeight <= 66 && $("response").hidden');
     await run('$("gear").click()');
     await check('innerWidth === 480 && !$("settings").hidden');
+    assert.equal(await run('$("reviewMode").value'), "smart");
     await run('$("back").click()');
     await check(
       "innerWidth === 360 && innerHeight <= 66 && document.activeElement === input",
@@ -498,7 +502,12 @@ app
       ),
     );
     assert.equal(await run('$("baseUrl").value'), "http://127.0.0.1:8081/v1");
-    await run('$("back").click()');
+    // Allow this synthetic clipboard write in the disposable profile.
+    await run('$("reviewMode").value="clicks";save(false)');
+    assert.equal(
+      await run('sky.invoke("settings").then(p=>p.reviewMode)'),
+      "clicks",
+    );
     console.log(
       "Custom gateway validation, credential isolation and keyless save passed",
     );

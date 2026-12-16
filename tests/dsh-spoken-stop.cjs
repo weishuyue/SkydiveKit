@@ -2,7 +2,7 @@
 // Use a synthetic microphone. --one-click-app keeps real display capture local.
 const { app, ipcMain } = require('electron');
 const assert = require('node:assert/strict');
-const { writeFileSync, existsSync } = require('node:fs');
+const { writeFileSync, existsSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const speech = require('../desktop/scripts/synthetic-speech');
 const dsh = require('../desktop/app/dsh');
@@ -57,6 +57,17 @@ ipcMain.handle = (name, fn) => {
 require('../desktop/app/main');
 ipcMain.handle = handle;
 const report = dsh.voiceState;
+const preferences = join(dir, 'preferences.json');
+let checkingSettings = false;
+async function changeApproval() {
+  await new Promise(resolve => setTimeout(resolve, 1600));
+  await bar.executeJavaScript('$("gear").onclick()');
+  assert.ok(await bar.executeJavaScript(`!voice && !stream && !display && !context &&
+    !$("settings").hidden && $("reviewMode").value==="all" &&
+    $("reviewMode").offsetWidth>0 && !$("provider").offsetWidth`));
+  await new Promise(resolve => setTimeout(resolve, 2000));
+  await bar.executeJavaScript(`$("reviewMode").value="smart";$("reviewMode").onchange();$("save").click()`);
+}
 // Only fixed protocol states, never transcripts, keys, or images.
 const lastState = join(dir, 'voice-state');
 dsh.voiceState = state => {
@@ -71,10 +82,22 @@ dsh.voiceState = state => {
         track.stop();
         track.dispatchEvent(new Event('ended'));
       }, 1600)`);
-    } else play(open || stop);
+    } else if (!launchApp && !checkingSettings) {
+      checkingSettings = true;
+      changeApproval().catch(() => { record('settings failed'); report('failed session'); });
+    } else {
+      if (checkingSettings) {
+        bar.executeJavaScript('voice && stream.active && display.active && context.state==="running"')
+          .then(ready => ready ? play(stop) : record('invalid media'));
+      } else play(open || stop);
+    }
   }
   if (state === 'stopped' && !existsSync(result)) {
-    if (existsSync(join(dir, 'preferences.json'))) record('preferences changed');
+    if (checkingSettings) {
+      const prefs = JSON.parse(readFileSync(preferences, 'utf8'));
+      record(prefs.reviewMode === 'smart' && prefs.autoListen === false && prefs.provider === 'deepseek'
+        ? 'smart resumed stopped' : 'unexpected preference');
+    } else if (existsSync(preferences)) record('preferences changed');
     else if (dialogue) record(session.result());
     else record(launchApp ? verified() : 'stopped');
   }
@@ -92,10 +115,14 @@ async function inject(nativeScreen) {
     setInterval(() => ctx.fillRect(0, 0, 1, 1), 100);
     return stream;
   };
-  const source = new AudioContext({ sampleRate: 16000 });
-  const dest = source.createMediaStreamDestination();
-  navigator.mediaDevices.getUserMedia = async () => dest.stream;
-  await source.resume();
+  let source, dest;
+  navigator.mediaDevices.getUserMedia = async () => {
+    if (source) await source.close();
+    source = new AudioContext({ sampleRate: 16000 });
+    dest = source.createMediaStreamDestination();
+    await source.resume();
+    return dest.stream;
+  };
   window.playSpeech = (encoded, color) => {
     if (color) {
       ctx.fillStyle = 'white';

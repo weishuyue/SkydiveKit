@@ -79,6 +79,23 @@ const korean = {
   "Updates from GitHub": "GitHub 업데이트",
   "Check GitHub daily for updates": "매일 GitHub에서 업데이트 확인",
   Language: "언어",
+  "Action approval": "작업 승인",
+  "Ask for every action": "매번 묻기",
+  "Smart approval": "스마트 승인",
+  "Ask for clicks only": "클릭할 때만 묻기",
+  "Never ask": "묻지 않음",
+  "Ask before clicks, typing, sensitive shortcuts, recording and clipboard replacement.":
+    "클릭, 입력, 민감한 단축키, 화면 녹화 및 클립보드 덮어쓰기 전에 묻습니다.",
+  "Skip prompts for recognized navigation such as Back and Home. Ask for other clicks and text input. Labels can be misleading.":
+    "뒤로, 홈 등 인식된 탐색 버튼은 바로 클릭합니다. 그 외 클릭과 텍스트 입력은 묻습니다. 이름이 실제 동작과 다를 수 있습니다.",
+  "Only clicks require approval. Typing, shortcuts, recording and clipboard replacement run automatically.":
+    "클릭할 때만 묻습니다. 입력, 단축키, 녹화, 클립보드 덮어쓰기는 자동으로 실행합니다.",
+  "All actions run without approval, including sending, deleting and making payments. Press Esc to stop.":
+    "전송, 삭제, 결제도 승인 없이 실행합니다. Esc를 눌러 중지하세요.",
+  "Microphone and screen sharing paused.":
+    "마이크와 화면 공유가 일시 중지되었습니다.",
+  "Save and resume listening": "저장하고 듣기 재개",
+  "Wait until listening starts.": "듣기가 시작되면 설정을 여세요。",
   "Pointer tolerance": "포인터 이동 허용 범위",
   "Sensitive · 5 px": "민감 · 5 px",
   "Standard · 10 px": "표준 · 10 px",
@@ -374,6 +391,22 @@ const simplifiedChinese = {
   "Updates from GitHub": "从 GitHub 获取更新",
   "Check GitHub daily for updates": "每天在 GitHub 上检查更新",
   Language: "语言",
+  "Action approval": "操作审批",
+  "Ask for every action": "逐步确认",
+  "Smart approval": "智能确认",
+  "Ask for clicks only": "仅点击前询问",
+  "Never ask": "从不询问",
+  "Ask before clicks, typing, sensitive shortcuts, recording and clipboard replacement.":
+    "点击、输入文字、使用敏感快捷键、录屏和覆盖剪贴板前询问。",
+  "Skip prompts for recognized navigation such as Back and Home. Ask for other clicks and text input. Labels can be misleading.":
+    "识别到“返回”“首页”等常用导航时直接点击。其他点击和文字输入仍会询问。控件名称可能与实际功能不符。",
+  "Only clicks require approval. Typing, shortcuts, recording and clipboard replacement run automatically.":
+    "仅点击前询问。文字输入、快捷键、录屏和覆盖剪贴板会直接执行。",
+  "All actions run without approval, including sending, deleting and making payments. Press Esc to stop.":
+    "发送、删除和付款等操作也会直接执行。按 Esc 可停止，已执行的操作不会自动撤销。",
+  "Microphone and screen sharing paused.": "麦克风和屏幕共享已暂停。",
+  "Save and resume listening": "保存并继续聆听",
+  "Wait until listening starts.": "请等到开始聆听后再打开设置。",
   "Pointer tolerance": "指针移动容差",
   "Sensitive · 5 px": "灵敏 · 5 像素",
   "Standard · 10 px": "标准 · 10 像素",
@@ -760,6 +793,22 @@ const traditionalChinese = {
   "Updates from GitHub": "從 GitHub 取得更新",
   "Check GitHub daily for updates": "每天在 GitHub 上檢查更新",
   Language: "語言",
+  "Action approval": "操作審批",
+  "Ask for every action": "逐步確認",
+  "Smart approval": "智慧確認",
+  "Ask for clicks only": "僅點擊前詢問",
+  "Never ask": "從不詢問",
+  "Ask before clicks, typing, sensitive shortcuts, recording and clipboard replacement.":
+    "點擊、輸入文字、使用敏感快捷鍵、錄製螢幕和覆蓋剪貼簿前詢問。",
+  "Skip prompts for recognized navigation such as Back and Home. Ask for other clicks and text input. Labels can be misleading.":
+    "辨識到「返回」「首頁」等常用導覽時直接點擊。其他點擊和文字輸入仍會詢問。控制項名稱可能與實際功能不符。",
+  "Only clicks require approval. Typing, shortcuts, recording and clipboard replacement run automatically.":
+    "僅點擊前詢問。文字輸入、快捷鍵、錄製螢幕和覆蓋剪貼簿會直接執行。",
+  "All actions run without approval, including sending, deleting and making payments. Press Esc to stop.":
+    "傳送、刪除和付款等操作也會直接執行。按 Esc 可停止，已執行的操作不會自動復原。",
+  "Microphone and screen sharing paused.": "麥克風和螢幕共享已暫停。",
+  "Save and resume listening": "儲存並繼續聆聽",
+  "Wait until listening starts.": "請等到開始聆聽後再打開設定。",
   "Pointer tolerance": "指標移動容許值",
   "Sensitive · 5 px": "靈敏 · 5 像素",
   "Standard · 10 px": "標準 · 10 像素",

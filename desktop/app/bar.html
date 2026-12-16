@@ -253,6 +253,16 @@
           </div>
         </section>
         <section id="optionsPage" hidden>
+          <label class="row" for="reviewMode">
+            Action approval
+            <select id="reviewMode" aria-describedby="reviewHint">
+              <option value="all">Ask for every action</option>
+              <option value="smart">Smart approval</option>
+              <option value="clicks">Ask for clicks only</option>
+              <option value="never">Never ask</option>
+            </select>
+          </label>
+          <p id="reviewHint" role="status"></p>
           <div class="row">
             <label>Show Opensky</label><kbd id="shortcut"></kbd>
           </div>

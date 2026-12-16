@@ -307,7 +307,8 @@ function settings() {
     shortcut,
     autoListen: !!config.autoListen,
     localVoice: !!config.localVoice,
-    onboarded: !!config.onboarded,
+    onboarded: dsh.oneClick || !!config.onboarded,
+    oneClick: dsh.oneClick,
     platform: process.platform,
     hypr: !!driver.hypr,
     permissions: permissionState(),
@@ -534,9 +535,16 @@ function cancel() {
     overlay.webContents.send("clear");
   }
 }
-function stop(message = "", reason) {
-  if (reason) dsh.voiceState("failed " + reason);
-  else if (voice) dsh.voiceState(message ? "failed session" : "stopped");
+let editingVoiceSettings = false;
+function stop(message = "", reason, pauseForSettings = false) {
+  if (pauseForSettings) {
+    editingVoiceSettings = true;
+    reportedListening = false;
+    dsh.voiceState("paused settings");
+  } else if (reason) dsh.voiceState("failed " + reason);
+  else if (voice || editingVoiceSettings)
+    dsh.voiceState(message ? "failed session" : "stopped");
+  if (!pauseForSettings) editingVoiceSettings = false;
   shortcuts.reset();
   clearTimeout(idleTimer);
   clearTimeout(escapeTimer);
@@ -1043,7 +1051,15 @@ function connect() {
 }
 // A DSH click grants a single start for this launch, never a saved preference.
 let pendingStart = dsh.oneClick;
-ipcMain.handle("settings", async (event) => {
+ipcMain.handle("settings", async (event, edit = false) => {
+  if (edit && event.sender === bar.webContents) {
+    // The parent quits on "stopped". Release capture while keeping its pipe
+    // available until the user explicitly resumes or ends the session.
+    if (dsh.oneClick && (!voice || !reportedListening))
+      throw Error("Wait until listening starts.");
+    stop("", undefined, dsh.oneClick);
+    return settings();
+  }
   if (!pendingStart || event.sender !== bar.webContents) return settings();
   pendingStart = false;
   if (!(await dsh.ready)) return settings();
@@ -1070,7 +1086,16 @@ ipcMain.handle("getKey", (_, id) => {
   if (id === "api")
     return shell.openExternal("https://platform.openai.com/api-keys");
 });
-ipcMain.handle("save", (_, prefs) => {
+ipcMain.handle("save", (event, prefs) => {
+  if (event.sender !== bar.webContents) throw Error("Unknown settings window.");
+  if (dsh.oneClick) {
+    if (!editingVoiceSettings) throw Error("Open settings first.");
+    // Keep the managed connection and credentials outside this form.
+    const next = { ...config, reviewMode: reviewMode(prefs.reviewMode) };
+    fs.writeFileSync(configPath, JSON.stringify(next), { mode: 0o600 });
+    config = next;
+    return settings();
+  }
   if (
     dsh.managed &&
     prefs.provider === "deepseek" &&
@@ -1178,6 +1203,7 @@ ipcMain.handle("voice", async (_, automatic = false) => {
   if (requested !== epoch) return;
   await release();
   if (requested !== epoch) return;
+  editingVoiceSettings = false;
   voice = true;
   ui("busy", false);
   tray.setToolTip(listeningTip());

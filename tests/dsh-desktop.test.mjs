@@ -361,3 +361,21 @@ test('recoverable turn warnings preserve a single active voice session', async (
     assert.deepEqual(commands, ['quit\n']);
   }
 });
+
+test('settings pause keeps one-click session open until resumed or stopped', async () => {
+  const { desktop, pipe, count, commands } = fixture(true);
+  const started = desktop.execute('一键启动');
+  pipe.push('ready 111 1 keychain listen\nlistening\n');
+  assert.equal((await started).text, '正在聆听');
+  pipe.push('paused settings\n');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match((await desktop.execute('状态')).text, /麦克风和屏幕共享已暂停/);
+  assert.deepEqual(commands, []);
+  pipe.push('listening\n');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal((await desktop.execute('状态')).text, '正在聆听');
+  assert.equal(count(), 1);
+  pipe.push('paused settings\nstopped\n');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(commands, ['quit\n']);
+});

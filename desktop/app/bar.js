@@ -128,7 +128,7 @@ async function startVoice(automatic) {
   if (v !== version) return;
   const processor = new AudioWorkletNode(context, "pcm");
   // For a DSH start the first packet acknowledges a complete voice session.
-  let ready = !prefs?.startVoiceOnce;
+  let ready = !prefs?.oneClick;
   processor.port.onmessage = (e) => {
     if (ready && voice && v === version) sky.send("audio", e.data);
   };
@@ -138,7 +138,7 @@ async function startVoice(automatic) {
     .connect(context.destination);
   await context.resume();
   if (v === version && session.capture) await capture();
-  if (v === version && prefs?.startVoiceOnce) {
+  if (v === version && prefs?.oneClick) {
     if (!mic.active || context.state !== "running" || !display?.active)
       throw Error("Voice capture unavailable");
     ready = true;
