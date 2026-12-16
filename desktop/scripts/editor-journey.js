@@ -20,7 +20,24 @@ async function editorJourney() {
       "请先用快捷键切换到浏览器的第二个标签页记住城市名，再打开文本编辑应用，用快捷键全选文档内容，最后依次告诉我两个城市名。每次只执行一步。",
     async act(actions, local, execute, browser, paintBrowser, run) {
       assert.ok(!local && index < steps.length);
-      assert.deepEqual(actions, [steps[index]]);
+      // Compare the operation the Mac driver will receive, without
+      // rejecting irrelevant optional JSON keys or case variations.
+      assert.equal(actions.length, 1, "Unexpected editor batch");
+      const [action] = actions;
+      assert.equal(
+        action.action,
+        steps[index].action,
+        "Unexpected editor action",
+      );
+      assert.ok(
+        action.x == null && action.y == null,
+        "Unexpected editor coordinates",
+      );
+      assert.equal(
+        action.text.toLowerCase().trim(),
+        steps[index].text,
+        "Unexpected editor shortcut",
+      );
       if (index < 2) await browser.before(null, index === 1);
       else await editor.verify(documentText, "unselected");
       // The isolated video stream is only refreshed from a verified source.

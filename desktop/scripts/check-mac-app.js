@@ -132,6 +132,10 @@ function failureClass(message) {
     "Wrong city order",
     "Task ended before",
     "Editor file changed",
+    "Unexpected editor batch",
+    "Unexpected editor action",
+    "Unexpected editor coordinates",
+    "Unexpected editor shortcut",
     "TextEdit verification failed",
     "Blank TextEdit capture",
     "Paused",
@@ -358,6 +362,12 @@ provider.DeepSeek = class extends DeepSeek {
         progress("request-" + calls);
         assert.equal(url, DeepSeek.endpoint);
         const body = JSON.parse(options.body);
+        if (journey)
+          assert.equal(
+            body.tools[0].function.parameters.properties.steps.maxItems,
+            1,
+            "Missing single step limit",
+          );
         if (journey && calls > 2) {
           const carried = body.messages.some(
             (m) =>
