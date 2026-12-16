@@ -1,6 +1,6 @@
 # Mac 桌面语音验收记录
 
-2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.35.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
+2026-12-16 · macOS arm64 · DSH 0.2.2-rc.5 · 插件 0.36.0 · DeepSeek Flash · 本地 X-ASR 与 faster-whisper tiny
 
 本轮以 [OpenSky 桌面版](https://github.com/saadkamal/opensky/tree/a838a07d1c24d1f1a445f79e7a1f7fa44fb6ddb8) 和 [Skydive 公开介绍](https://openai.com/index/meet-skydive/) 为对照。运行步骤见[桌面说明](../desktop/README.md)。实际控制操作限定在本次创建的窗口和系统计算器。语音来自 macOS 合成的普通话音频。
 
@@ -20,6 +20,8 @@
 | 同一应用切换窗口 | 通过 | 合成语音要求切换到当前应用的下一个窗口并读城市名。真实 DeepSeek 通过打包的 DSH 插件发送 macOS 快捷键。用两个不同的 Chrome 窗口 ID 和系统前台标题核验，模型从新画面读出“杭州”，随后启动计算器、追问并撤回操作 |
 | 本地切换窗口 | 通过插件回放 | 切到第二个窗口后再说“上一个窗口”“下一个窗口”。macOS 辅助功能验证两次真实焦点变更，这两句没有触发模型调用 |
 | 原生屏幕采集与窗口切换 | 通过插件回放 | 保留真实的显示器采集和桌面执行，只替换麦克风和模型。检查切换前后交给模型替身的两张实际桌面截图，每次在临时窗口内检测 12 个背景采样点，至少 8 个符合目标颜色。另核对系统窗口标题及停止后流的释放。未上传桌面 |
+| 按标题切换窗口和全选 | 0.36 独立桌面与 DSH 打包插件通过 | 合成普通话先说两个临时 Chrome 窗口的共同标题“城市计划”，确认原窗口仍在前台。随后在同一句中指定“城市计划杭州”并全选。独立检查两个窗口的选区、前台窗口和真实屏幕采样，切回“城市计划北京”并停止。模型调用为零。 |
+| 切到指定窗口后读屏与追问 | 0.36 DSH 真实 DeepSeek 通过 | 先从独立网页读出北京，再用一句语音按标题切到另一个窗口并读出杭州。第三次仅提供空白图，模型按顺序复述北京、杭州。系统采集的显示器图仅供本机比对，发给模型的两张网页图仅来自临时页面，提问文本不含标题和答案。 |
 | 按应用名切换 | 通过插件回放 | 真实桌面上从临时 Chrome 发出不存在的应用名，Chrome 仍保持前台。合成语音“切换到应用计算器”使先前启动的同一计算器进程回到前台，模型请求数保持不变。最初在系统状态刷新前曾误报未能确认，改为处理窗口事件后核对进程 ID，通过复测 |
 | 本地语音指向 | 独立桌面和 DSH 0.29 插件回放通过 | 临时 Chrome 开启网页辅助功能，向第二个窗口添加“静音”按钮。合成语音“请指出静音按钮”经本机转写，直接在系统浮层标记，未触发模型请求、点击或焦点变更。用网页按钮中心和实际浮层内容坐标独立比对，修复前偏右约 222 点、偏下约 38 点，修复后两轴误差均小于 1 点 |
 | 默认 Chrome 网页控件 | DeepSeek 看图定位通过 | 临时 Chrome 未指定 `--force-renderer-accessibility`，辅助功能树没有提供网页按钮。合成语音“请指出静音按钮”经本地识别，DSH 发送一次请求，交给真实 DeepSeek 的只有临时网页视口和空白背景。模型从四个按钮中选中静音，系统浮层箭头落在按钮内，焦点未变，网页点击数为零。说“停止”后采集结束。不能据此保证默认 Chrome 离线指向 |
@@ -27,6 +29,7 @@
 | 两台显示器 | 通过 | 1512 × 982 和 2560 × 1440。实测采集色块、旧流停止和浮层内容区域与整个显示器边界一致，一次共享一块屏幕 |
 | 跨显示器连续语音 | 独立桌面与 DSH 0.34 打包插件通过 | 合成普通话在主屏切到 Chrome 第二个标签页，换到副屏，按应用名唤起“文本编辑”并全选临时文档，再切回主屏、停止。每次比对显示器色块、同一个音频流和音频上下文、旧视频轨道已结束。另核验标签页、选区、文档文字及文件内容。六句本地指令均未请求模型 |
 | 跨屏读图与追问 | 真实 DeepSeek 通过 | DSH 0.34 打包插件的同一段语音会话中，第一次从主屏测试网页读出“苏州”，第二次从副屏测试文档读出“青岛”。第三次只附空白图，依靠本轮文字问答按原顺序复述两个城市。三次请求，未发送整屏图 |
+| 按文档标题跨应用换屏 | 0.36 独立桌面与 DSH 打包插件通过 | 主屏 Chrome 切到第二个标签页后，合成语音一句话换到副屏、按标题找“城市会议记录”并全选。检查临时文档路径、选区和屏幕高亮。切回主屏后，指定主屏的文本编辑全选被阻止。测试不调用模型。 |
 | 单句换屏、切到指定应用并继续操作 | 0.35 桌面回放和 DSH 打包通过 | 主屏上的 Chrome 切到第二个标签页。一句普通话指定第二块屏幕、切换到已运行的“文本编辑”并全选临时文档。另一次将最后一段改为询问文档里的城市名，真实 DeepSeek 读出“青岛”，随后只附空白图，按顺序复述“苏州、青岛”。真实整屏只在本机检查 |
 | 换屏中途停止 | 通过 | 新会话换屏期间延迟返回模拟视频流，检查浮动栏可见，播放“停止”，再交付迟到的轨道。迟到轨道已结束，未重新共享或报告成功。另测待机时仅输入文字换屏，没有启动麦克风或视频 |
 | 语音识别 | 合成语音部分通过 | 300 毫秒的句中停顿不再切开指令。X-ASR 在本机实时解码，未测真人口音、远场和环境噪声 |
@@ -78,6 +81,9 @@ node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --tabs
 node tests/dsh-smoke.mjs --packed --ui --desktop --displays
 node tests/dsh-smoke.mjs --packed --ui --desktop --display-questions --live
 node tests/dsh-smoke.mjs --packed --ui --desktop --displays --combined
+node tests/dsh-smoke.mjs --packed --ui --desktop --titles
+node tests/dsh-smoke.mjs --packed --ui --desktop --titles --live
+node tests/dsh-smoke.mjs --packed --ui --desktop --displays --combined --document-title
 node tests/dsh-smoke.mjs --packed --ui --desktop --display-questions --live --combined
 node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --tabs --editor
 node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --tabs --editor --native-screen
@@ -91,6 +97,8 @@ node tests/dsh-smoke.mjs --packed --ui --desktop --replay --cross-app --windows 
 `--visual-point` 打开一个独立的 Chrome 窗口，移动鼠标并播放合成语音。在线用例仅提交测试页，以按钮边界核验箭头落点。加 `--moved-point` 仅用于回放，测试回答前移动按钮。`--native-screen --before-speech` 单独验证开口前的窗口变化，不启动计算器。除 `--editor` 外，其余带有 `--cross-app` 或 `--calculator` 的用例需要先退出计算器。`--replay` 使用固定模型回复。`--changes` 只用合成画布，`--cross-app` 会操作真实测试窗口。跨应用检查还会移动鼠标，打开临时 Chrome，并将测试页视口放在空白背景上供模型选择滚动位置和读取新内容。使用 `--cross-app` 时最多发起五次请求。加 `--tabs` 后在同一临时窗口创建两个标签页，第一步改为让模型按 ⌘2，随后读出第二页的城市名。测试先核对两个页面的浏览器窗口 ID，再通过 macOS 辅助功能核对临时进程当前窗口的标题。改用 `--windows` 时先确认测试页面在两个不同窗口，再通过系统标题验证切换结果。只检查该进程，标题不发给模型。`--native-screen` 只允许在 `--replay` 配合 `--windows` 或 `--tabs --editor` 时使用。`--windows` 不带 `--before-speech` 时会在临时 Chrome 启用网页辅助功能并测量语音指向误差。会采集真实屏幕，在测试入口内禁用模型管道和直接 API 请求。其余测试向独立 Electron 测试入口注入合成麦克风和隔离的测试画面，使用正式 DSH 插件、模型管道、音频处理、动作执行器和确认框。仅允许启动一次计算器，不允许派发文字。
 
 ## 跨应用验收范围
+
+单屏可运行 `--titles`，需要 Chrome、屏幕录制、辅助功能权限和本地语音识别。加 `--live` 会将两张临时网页图片和一张空白图片经 DSH 发送给 DeepSeek。测试前请不要移动鼠标或切走测试窗口。`--displays --combined --document-title` 在双屏环境中验证按标题切换到副屏的临时文档。
 
 `--displays` 独立测试双屏，仅在线下运行，拒绝同时指定 `--live`。需要两块扩展显示器、Chrome 和已退出的“文本编辑”。系统权限与普通话识别器需就绪。测试把临时文档放在第二块屏幕，在同一次语音会话中分句换屏和激活应用，使用真实系统截图做本地比对，结束时恢复测试文档位置。未测试让模型自行切换显示器，也未把两块屏幕一起发给模型。
 
