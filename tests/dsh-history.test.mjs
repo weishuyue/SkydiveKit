@@ -1,0 +1,45 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createHistory } from '../plugins/dsh-skydivekit/history.js';
+
+function fixture(t) {
+  const dir=mkdtempSync(join(tmpdir(),'history-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  return {dir,file:join(dir,'voice-history.json')};
+}
+
+test('history is memory-only until opted in and limits saved fields and size', t=>{
+  const {dir,file}=fixture(t);
+  const log=createHistory(dir);
+  for (let i=0;i<101;i++) log.record({question:String(i),answer:'test',image:'excluded'});
+  assert.equal(existsSync(file),false);
+  assert.equal(createHistory(dir).snapshot().turns.length,0);
+  assert.equal(log.change('save').saved,true);
+  log.record({question:'new',answer:'blue'});
+  const next=createHistory(dir);
+  const rows=next.snapshot().turns;
+  assert.equal(rows.length,100);
+  assert.equal(rows[0].question,'new');
+  assert.equal(rows.at(-1).question,'2');
+  assert.doesNotMatch(readFileSync(file,'utf8'),/excluded/);
+  if(process.platform!=='win32') assert.equal(statSync(file).mode & 0o777,0o600);
+  next.change('clear');
+  assert.equal(createHistory(dir).snapshot().turns.length,0);
+  next.record({question:'session',answer:'reply'});
+  assert.equal(next.change('forget').turns.length,1);
+  assert.equal(existsSync(file),false);
+  assert.equal(createHistory(dir).snapshot().saved,false);
+});
+test('invalid history is not overwritten without an explicit clear', t=>{
+  const {dir,file}=fixture(t);
+  writeFileSync(file,'bad');
+  const log=createHistory(dir);
+  log.record({question:'one',answer:'two'});
+  assert.equal(log.change('save').unreadable,true);
+  assert.equal(readFileSync(file,'utf8'),'bad');
+  assert.equal(log.change('clear').error,'');
+  assert.equal(existsSync(file),false);
+});

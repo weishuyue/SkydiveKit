@@ -1,3 +1,4 @@
+import { createHistory } from './history.js';
 import { modelPipe } from './desktop-model.js';
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -95,12 +96,8 @@ function preferences(dir) {
 export function createDesktop(start = launch, ctx, direct = useKeychain(),
   userData = process.env.SKYDIVEKIT_DESKTOP_USER_DATA || join(homedir(), 'Library', 'Application Support', 'SkydiveKit Desktop')) {
   const prefs = preferences(userData);
-  // Memory only. Separate from the chat log, model pipe and status polling.
-  const turns = [];
-  function history(clear=false) {
-    if (clear) turns.length=0;
-    return { ...ok('历史对话'), turns: turns.slice().reverse() };
-  }
+  const log = createHistory(userData);
+  const history = (clear=false) => clear ? log.change('clear') : log.snapshot();
   async function setIcon(name) {
     if (active || disposed) return error('请先关闭浮动栏。');
     try {
@@ -199,12 +196,8 @@ export function createDesktop(start = launch, ctx, direct = useKeychain(),
       if (run.ready && listen) {
         if (run.listening && line.startsWith('dialogue ')) {
           try {
-            const { question, answer } = JSON.parse(line.slice(9));
-            if (typeof question === 'string' && question.trim() && typeof answer === 'string') {
-              turns.push({ question:question.slice(0,1000), answer:answer.slice(0,3000), time:Date.now() });
-              if (turns.length>30) turns.shift();
-            }
-          } catch {}
+            log.record(JSON.parse(line.slice(9)));
+          } catch { /* Ignore malformed dialogue without stopping voice input. */ }
           return;
         }
         if (run.listening && line === 'paused manual') {
@@ -294,5 +287,5 @@ export function createDesktop(start = launch, ctx, direct = useKeychain(),
     const result = await execute(command);
     return { ...result, reviewMode: prefs.mode(), ...(command === '界面' ? {dockIcon:prefs.icon()} : {}) };
   }
-  return { execute, panel, setApproval, setIcon, history, dispose() { disposed = true; return stop(); } };
+  return { execute, panel, setApproval, setIcon, history, saveHistory: () => log.change("save"), forgetHistory: () => log.change("forget"), dispose() { disposed = true; return stop(); } };
 }

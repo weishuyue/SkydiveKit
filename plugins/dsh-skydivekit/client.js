@@ -2043,20 +2043,103 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     .sdk-logotypes button{padding:0;width:46px;height:46px;border-radius:13px;border:1px solid var(--line)}
     .sdk-logotypes button[aria-checked=true]{border-color:var(--accent);box-shadow:0 0 0 2px #3485ff21}
     .sdk-bottom{display:flex;align-items:baseline;gap:7px;margin:19px 3px 0}
-    .sdk-list{overflow:auto;max-height:230px;overflow-wrap:anywhere}
-    .sdk-list article{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
-    .sdk-list article div{color:var(--dim);white-space:pre-wrap;margin-top:6px}
-    .sdk-list time{color:var(--dim);font-size:11px;display:block}
-    .sdk-options .sdk-clear{color:var(--accent);font-size:12px;margin-left:auto;padding:3px}
+    .sdk-history{font-size:13px;line-height:1.55;user-select:text}
+    .sdk-history input{display:block;width:100%;background:var(--soft);border:1px solid var(--line);padding:8px 10px;font:inherit;color:inherit;border-radius:10px}
+    .sdk-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--dim);margin:6px 0}
+    .sdk-tools>:first-child{margin-right:auto}
+    .sdk-history button{color:var(--accent);font-size:12px;padding:3px 4px}
+    .sdk-list{overflow:auto;max-height:260px;overflow-wrap:anywhere;overscroll-behavior:contain}
+    .sdk-list article{border-top:1px solid var(--line);padding-bottom:9px}
+    .sdk-list p,.sdk-list strong{white-space:pre-wrap;user-select:text}
+    .sdk-list p{margin:6px 0 0;padding:8px 11px;background:var(--soft);border-radius:10px}
+    .sdk-list summary{cursor:pointer;color:var(--accent);margin-top:4px}
+    .sdk-confirm{padding:10px;border-radius:10px;background:var(--soft);margin-bottom:8px}
+    .sdk-history [role=alert]{color:light-dark(#a44b0a,#ffbb78)}
     @media(prefers-reduced-motion:no-preference){.sdk-launch[data-phase=live] .sdk-orbit:before{animation:sdk-breathe 1.8s ease-in-out infinite alternate}@keyframes sdk-breathe{to{transform:scale(1.2);opacity:.3}}}
     @container(max-width:680px){.sdk-grid{grid-template-columns:1fr}.sdk-wrap{max-width:460px}.sdk-options,.sdk-hero{padding:18px}.sdk-orbit{width:100px;height:100px}.sdk-orbit>span{width:70px;height:70px}.sdk-top small{display:none}.sdk-top{margin-bottom:15px}}
   `;
+  function HistoryPanel({desktop, running}) {
+    const [data,setData] = useState(null);
+    const [query,setQuery] = useState('');
+    const [confirm,setConfirm] = useState('');
+    const [busy,setBusy] = useState(false);
+    const [notice,setNotice] = useState('');
+    const [offline,setOffline] = useState(false);
+    const request = useRef(0);
+    async function refresh(action='history') {
+      const id = ++request.current;
+      try {
+        const result = await desktop(action);
+        if (id !== request.current) return;
+        if (!Array.isArray(result.turns)) throw Error();
+        setData(result);
+        setOffline(false);
+        if (action==='clearHistory' && !result.error) setQuery('');
+      } catch {
+        if (id===request.current) setOffline(true);
+      }
+    }
+    useLayoutEffect(()=>{
+      if (busy) return;
+      void refresh();
+      const timer = running && !confirm ? setInterval(()=>void refresh(),3000) : null;
+      return ()=>{clearInterval(timer);request.current++;};
+    },[running,busy,confirm]);
+    async function applyChange() {
+      setBusy(true);
+      setNotice('');
+      await refresh(confirm);
+      setConfirm('');
+      setBusy(false);
+    }
+    async function copy(turn) {
+      try {
+        await navigator.clipboard.writeText(turn.question + '\n\n' + turn.answer);
+        setNotice('已复制这轮对话');
+      } catch { setNotice('复制失败，请选中文字手动复制。'); }
+    }
+    const terms = query.trim().toLowerCase();
+    const all = data?.turns || [];
+    const rows = all.filter(t => !terms || [t.question,t.answer].some(v=>v.toLowerCase().includes(terms)));
+    const prompts = {
+      clearHistory:'清空全部历史？包括未显示的记录，清空后无法恢复。',
+      saveHistory:'将已有和后续对话以明文保存在这台 Mac 上，最多 100 轮。仅保存文字和时间。',
+      forgetHistory:'删除本机历史文件？当前记录仍保留在内存中，退出 DSH 后清除。',
+    };
+    return h('div',{className:'sdk-history'},
+      h('input',{type:'search',placeholder:'搜索指令或回答','aria-label':'搜索历史对话',value:query,onChange:e=>{setQuery(e.target.value);setNotice('');}}),
+      h('div',{className:'sdk-tools'},
+        h('span',null,terms ? '找到 '+rows.length+' 轮' : '最近 '+all.length+' 轮'),
+        h('button',{disabled:busy||!data,onClick:()=>{setNotice('');void refresh();}},'刷新'),
+        h('button',{disabled:busy||(!all.length&&!data?.unreadable),onClick:()=>setConfirm('clearHistory')},'清空历史')),
+      offline && h('div',{role:'alert'},'暂时无法读取对话。',h('button',{onClick:()=>void refresh()},'重试')),
+      data?.error && h('div',{role:'alert'},data.error),
+      confirm && h('div',{className:'sdk-confirm'},
+        h('div',null,prompts[confirm]),
+        h('button',{disabled:busy,onClick:()=>setConfirm('')},'取消'),
+        h('button',{disabled:busy,onClick:applyChange},confirm==='clearHistory'?'确认清空':confirm==='saveHistory'?'确认保存':'确认关闭')),
+      h('div',{className:'sdk-list'},
+        !data ? (offline?'':'正在读取…') : !all.length?'还没有对话。说出第一条指令后，结果会显示在这里。':
+          !rows.length?'没有匹配的对话。':rows.map(({time,question,answer},i)=>{
+            const date=new Date(time);
+            return h('article',{key:time+'-'+(rows.length-i)},
+              h('div',{className:'sdk-tools'},h('time',{dateTime:date.toISOString()},date.toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})),
+                h('button',{onClick:()=>copy({question,answer})},'复制对话')),
+              h('strong',null,question),
+              answer.length>120 || answer.split('\n').length>4 ?
+                h('details',null,h('summary',null,'查看完整回答'),h('p',null,answer)) : h('p',null,answer));
+          })),
+      h('div',{'aria-live':'polite'},notice),
+      data && h('div',{className:'sdk-tools'},
+        h('span',null,data.saved?'本机保存 · 最近 100 轮':'仅本次运行 · 退出 DSH 后清除'),
+        typeof data.saved==='boolean' && h('button',{disabled:busy||data.unreadable,onClick:()=>setConfirm(data.saved?'forgetHistory':'saveHistory')},data.saved?'关闭保存':'保存到本机')));
+  }
+
   function Launcher({ desktop, ...panel }) {
     const [icon,setIcon]=useState(null);
     const [iconError,setIconError]=useState('');
     const reloadHint = 'DSH 后台版本较旧。请保存工作，按 ⌘Q 完全退出 DSH 后重新打开。';
     const [history,setHistory]=useState(false);
-    const [turns,setTurns]=useState([]);
     const [mode, setMode] = useState(null);
     const [saving, setSaving] = useState(false);
     const [state, update] = useState(() => desktopState({ kind: 'success' }));
@@ -2136,18 +2219,6 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         setIconError('无法连接图标设置。请保存工作，按 ⌘Q 退出 DSH 后重开。');
       } finally { setSaving(false); }
     }
-    async function readHistory(clear=false) {
-      try { const result = await desktop(clear ? 'clearHistory':'history'); setTurns(result.turns || []); }
-      catch { setTurns(null); }
-    }
-    useLayoutEffect(()=>{
-      if (!history) return;
-      void readHistory();
-      if (stop) {
-        const id = setInterval(()=>void readHistory(),3000);
-        return ()=>clearInterval(id);
-      }
-    },[history,stop]);
     if (state.phase === 'lab') return h(Panel, { ...panel, desktop });
     const locked = stop || saving || !mode;
     const action = stop ? state.phase === 'starting' ? '取消启动' : '停止' : '启动';
@@ -2166,11 +2237,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
                 h('path',{d:stop?'M4 4h12v12H4z':'M5 2L18 10L5 18Z'})),action)),
           h('div',{className:'sdk-options'},
             h('div',{className:'sdk-tabs'}, ...['偏好设置','历史对话'].map((name,i)=>h('button',{key:name,'aria-pressed':history===!!i,onClick:()=>setHistory(!!i)},name))),
-            history ? h('div',null,
-              h('div',{className:'sdk-label'},'最近对话',h('button',{className:'sdk-clear',disabled:!turns?.length,onClick:()=>readHistory(true)},'清空历史')),
-              h('div',{className:'sdk-list'},turns===null?'暂时无法读取对话':!turns.length?'还没有对话。说出第一条指令后，结果会显示在这里。':
-                turns.map(({question,answer,time},i)=>h('article',{key:time+'-'+i},h('time',null,new Date(time).toLocaleTimeString('zh-CN')),h('strong',null,question),h('div',null,answer)))),
-              h('div',{className:'sdk-note'},'只保留最近 30 轮文字，退出 DSH 后清除。'))
+            history ? h(HistoryPanel,{desktop,running:stop})
             : h('div',null,
               h('div',{className:'sdk-label'},'操作确认'),
               h('div',{className:'sdk-modes',role:'radiogroup','aria-label':'操作确认'},Object.entries(approvals).map(([key,[name]])=>h('button',{key,role:'radio','aria-checked':mode===key,disabled:locked,onClick:()=>changeMode(key)},name))),
@@ -2565,7 +2632,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
 
   const voiceMethods = { 界面: 'panel', 状态: 'status', 一键启动: 'start', 停止: 'stop',
     all: 'approvalAll', never: 'approvalNever', whale: 'iconWhale', pointer: 'iconPointer', wave: 'iconWave',
-    custom: 'iconCustom', history: 'history', clearHistory: 'clearHistory' };
+    custom: 'iconCustom', history: 'history', clearHistory: 'clearHistory',
+    saveHistory:'saveHistory', forgetHistory:'forgetHistory' };
   async function apply(ctx) {
     const namespace = 'skydiveVoice';
     const unmount = await ctx.remote.$mount({

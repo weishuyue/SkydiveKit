@@ -1,6 +1,6 @@
 {
   "name": "dsh-skydivekit",
-  "version": "0.48.1",
+  "version": "0.49.0",
   "description": "在 DeepSeek Harness 侧栏启动 Mac 桌面语音。普通话本机转写，使用 DeepSeek 读屏和操作窗口。需配套桌面运行时。",
   "homepage": "https://github.com/weishuyue/SkydiveKit/tree/main/scripts/dsh-preview",
   "type": "module",
@@ -8,6 +8,7 @@
   "files": [
     "index.js",
     "desktop.js",
+    "history.js",
     "desktop-model.js",
     "grounding.js",
     "library.js",

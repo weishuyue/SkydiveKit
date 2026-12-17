@@ -101,6 +101,8 @@ function registerVoice(ctx, desktop) {
     iconCustom: () => desktop.setIcon('custom'),
     history: () => desktop.history(),
     clearHistory: () => desktop.history(true),
+    saveHistory: () => desktop.saveHistory(),
+    forgetHistory: () => desktop.forgetHistory(),
   };
   const invocations = Object.keys(service).map(method => ({
     id: 'dsh-skydivekit#' + namespace + '/' + method, service: namespace, namespace, method,

@@ -205,7 +205,23 @@ export async function exercisePanel(url, live, fixture) {
               await pane.getByRole('button',{name:'历史对话'}).click();
               await pane.locator('.sdk-list article').first().waitFor();
               assert.match(await pane.locator('.sdk-list').innerText(),/蓝|藍/);
-              await pane.getByRole('button',{name:'清空历史'}).click();
+              const search = pane.getByRole('searchbox',{name:'搜索历史对话'});
+              await search.fill('no-such-turn-476');
+              await pane.getByText('没有匹配的对话。').waitFor();
+              await search.fill('');
+              const clickHistory = name => pane.getByRole('button',{name,exact:true}).click();
+              if (process.env.SKYDIVEKIT_HISTORY_PREVIEW)
+                await pane.locator('.sdk-wrap').screenshot({path:process.env.SKYDIVEKIT_HISTORY_PREVIEW});
+              await clickHistory('保存到本机');
+              await clickHistory('确认保存');
+              await clickHistory('关闭保存');
+              await clickHistory('确认关闭');
+              await pane.getByRole('button',{name:'保存到本机'}).waitFor();
+              await clickHistory('清空历史');
+              await clickHistory('取消');
+              await pane.locator('.sdk-list article').first().waitFor();
+              await clickHistory('清空历史');
+              await clickHistory('确认清空');
               await pane.getByText(/还没有对话/).waitFor();
               await assertQuiet();
               return;
