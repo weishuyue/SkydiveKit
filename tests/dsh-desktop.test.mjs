@@ -7,7 +7,7 @@ import { EventEmitter } from 'node:events';
 import { Duplex } from 'node:stream';
 import { createDesktop } from '../plugins/dsh-skydivekit/desktop.js';
 
-function fixture(direct = false, userData) {
+function fixture(direct = false, userData, setup) {
   const child = new EventEmitter();
   const commands = [];
   const pipe = new Duplex({
@@ -24,7 +24,7 @@ function fixture(direct = false, userData) {
   });
   child.stdio = [null, null, null, pipe];
   let count = 0;
-  const desktop = createDesktop(() => { count++; return child; }, direct ? undefined : { attachments }, direct, userData);
+  const desktop = createDesktop(() => { count++; return child; }, direct ? undefined : { attachments }, direct, userData, setup);
   return { desktop, child, commands, pipe, count: () => count };
 }
 
@@ -436,4 +436,40 @@ test('home always reports the persisted dock preset, including with the direct A
     assert.equal(view.reviewMode, 'never');
     assert.equal(JSON.parse(readFileSync(file)).other, 42);
   }
+});
+
+test('first launch reports progress, shares setup and never starts after cancellation', async () => {
+  const tasks = [];
+  let needed = true;
+  const {desktop,count} = fixture(true, undefined, {
+    needsSetup: () => needed,
+    prepareRuntime(signal, progress) {
+      const task = Promise.withResolvers();
+      tasks.push({...task, signal});
+      progress('准备本机语音模型');
+      return task.promise;
+    }
+  });
+  assert.equal((await desktop.panel('界面')).needsSetup, true);
+  assert.equal(tasks.length, 0);
+  await desktop.panel('一键启动');
+  await desktop.panel('一键启动');
+  assert.equal(tasks.length, 1);
+  assert.match((await desktop.panel('状态')).text, /^正在启动.*语音模型/);
+  assert.equal(desktop.setApproval('never').kind, 'error');
+  await desktop.panel('停止');
+  assert.ok(tasks[0].signal.aborted);
+  tasks[0].resolve();
+  await new Promise(setImmediate);
+  assert.equal(count(), 0);
+  await desktop.panel('一键启动');
+  tasks[1].reject(Error('准备失败'));
+  await new Promise(setImmediate);
+  assert.equal((await desktop.panel('状态')).kind, 'error');
+  await desktop.panel('一键启动');
+  needed = false;
+  tasks[2].resolve();
+  await new Promise(setImmediate);
+  assert.equal(count(), 1);
+  await desktop.dispose();
 });

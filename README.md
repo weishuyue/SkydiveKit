@@ -6,6 +6,8 @@
 
 SkydiveKit is an open-source desktop assistant. [OpenAI Skydive](https://openai.com/index/meet-skydive/) inspired its voice interaction and mid-task handoff. We adapted the Mac runtime from [Saad Kamal’s OpenSky](https://github.com/saadkamal/opensky) under its [MIT license](desktop/LICENSE). SkydiveKit integrates it with DeepSeek Harness (DSH) and adds local Mandarin recognition, cross-window controls and goal tracking.
 
+On an Apple silicon Mac, search for **SkydiveKit** in the DSH plugin market. The first launch downloads Electron, Python and local speech components (about 300 MB). Configure the official DeepSeek connection in DSH and grant macOS permissions when prompted.
+
 ## Try a voice command
 
 In the **DSH left sidebar**, select **SkydiveKit → 启动** (Start). The voice dock stays on top of your apps. This example uses a simulated counter to show how the dock tracks one goal.

@@ -2143,6 +2143,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     const [mode, setMode] = useState(null);
     const [saving, setSaving] = useState(false);
     const [state, update] = useState(() => desktopState({ kind: 'success' }));
+    const [firstRun,setFirstRun] = useState(false);
     const [direct, setDirect] = useState(false);
     const sequence = useRef(0);
     const timer = useRef(null);
@@ -2157,6 +2158,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         if (sequence.current !== id) return;
         if (action === '界面' && reply.kind === 'success') {
           // Older hosts expose approval settings but have no icon RPCs.
+          setFirstRun(!!reply.needsSetup);
           setIcon(reply.dockIcon || null);
           setIconError(reply.dockIcon ? '' : reloadHint);
         }
@@ -2170,6 +2172,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         next = desktopState(null, action);
       }
       if (sequence.current !== id) return;
+      if (next.phase === 'live') setFirstRun(false);
       update(next);
       if (['starting', 'stopping', 'live', 'paused', 'legacy', 'unknown'].includes(next.phase)) {
         timer.current = setTimeout(() => send('状态'), next.phase === 'unknown' ? 3000 : 1200);
@@ -2246,7 +2249,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
               h('div',{className:'sdk-logotypes',role:'radiogroup','aria-label':'浮动栏图标'},Object.entries(logos).map(([key,name])=>h('button',{key,title:name,'aria-label':name,role:'radio','aria-checked':key===(icon?.startsWith('data:')?'custom':icon),disabled:locked||!icon,onClick:()=>selectIcon(key)},dockLogo(key==='custom'&&icon?.startsWith('data:')?icon:key,26)))),
               h('div',{className:'sdk-icon-help',role:iconError?'alert':undefined,'aria-live':'polite'},
                 iconError || (stop ? '关闭浮动栏后可修改设置。' : icon ? '当前图标 · ' + (logos[icon] || '本机图片') + '　支持 PNG / JPEG，最大 256 KB。' : '正在读取图标…'))))),
-        h('div',{className:'sdk-bottom'}, direct?'语音在本机转写。复杂指令的文字和画面直连 DeepSeek 官方 API，密钥保存在 macOS 钥匙串。':'语音在本机转写。复杂指令的文字和画面会发给 DeepSeek，截图存入本机 DSH 附件库。')));
+        h('div',{className:'sdk-bottom'}, firstRun && h('div',null,'首次启动将联网下载 Electron 和本机语音组件。准备期间可取消。'), direct?'语音在本机转写。复杂指令的文字和画面直连 DeepSeek 官方 API，密钥保存在 macOS 钥匙串。':'语音在本机转写。复杂指令的文字和画面会发给 DeepSeek，截图存入本机 DSH 附件库。')));
   }
 
   function Desktop({ desktop }) {

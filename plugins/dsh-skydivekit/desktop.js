@@ -1,3 +1,4 @@
+import { runtimeDir, needsSetup, prepareRuntime } from './bootstrap.js';
 import { createHistory } from './history.js';
 import { modelPipe } from './desktop-model.js';
 import { execFile, spawn } from 'node:child_process';
@@ -18,7 +19,7 @@ function useKeychain() {
 }
 
 function launch(managed, listen, direct) {
-  const dir = process.env.SKYDIVEKIT_DESKTOP_DIR || join(homedir(), '.dsh', 'local-plugins', 'skydivekit-desktop');
+  const dir = runtimeDir;
   if (!isAbsolute(dir) || JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name !== 'skydivekit-desktop') {
     throw Error('Invalid runtime');
   }
@@ -94,22 +95,25 @@ function preferences(dir) {
 }
 
 export function createDesktop(start = launch, ctx, direct = useKeychain(),
-  userData = process.env.SKYDIVEKIT_DESKTOP_USER_DATA || join(homedir(), 'Library', 'Application Support', 'SkydiveKit Desktop')) {
+  userData = process.env.SKYDIVEKIT_DESKTOP_USER_DATA || join(homedir(), 'Library', 'Application Support', 'SkydiveKit Desktop'),
+  setup = start === launch ? { needsSetup, prepareRuntime } : null) {
   const prefs = preferences(userData);
   const log = createHistory(userData);
   const history = (clear=false) => clear ? log.change('clear') : log.snapshot();
   async function setIcon(name) {
-    if (active || disposed) return error('请先关闭浮动栏。');
+    if (active || preparing || disposed) return error('请先关闭浮动栏。');
     try {
       const dockIcon = name === 'custom' ? await chooseIcon() : name;
       if (!dockIcon) return {...ok('已取消'), dockIcon:prefs.icon()};
-      if (active || disposed || iconValue(dockIcon)!==dockIcon) return error('无法更换图标。');
+      if (active || preparing || disposed || iconValue(dockIcon)!==dockIcon) return error('无法更换图标。');
       prefs.save({ dockIcon });
       return {...ok('已保存'), dockIcon};
     } catch { return error('请选择 256 KB 以内的 PNG 或 JPEG 图片。'); }
   }
-  let active, lastFailure, disposed = false;
+  let active, preparing, lastFailure, disposed = false;
   function stop() {
+    preparing?.abort();
+    preparing = null;
     const run = active;
     if (!run) return Promise.resolve(ok(idle));
     if (!run.stopping) {
@@ -130,6 +134,7 @@ export function createDesktop(start = launch, ctx, direct = useKeychain(),
       lastFailure = null;
       return stop();
     }
+    if (preparing && ['状态','一键启动'].includes(command)) return ok(preparing.status);
     if (command === '状态' && lastFailure) return lastFailure;
     if (command === '状态') return ok(active?.stopping ? '正在停止…' : active?.status ?? idle);
     const listen = command === '一键启动';
@@ -145,8 +150,27 @@ export function createDesktop(start = launch, ctx, direct = useKeychain(),
       return active.opened.promise;
     }
     lastFailure = null;
+    if (preparing) return error('正在准备桌面语音。');
+    if (setup?.needsSetup()) {
+      if (!listen) return error('请先在 SkydiveKit 主页点启动，自动准备桌面语音。');
+      const ticket = preparing = new AbortController();
+      ticket.status = '正在启动…解包桌面程序';
+      setup.prepareRuntime(ticket.signal, stage => {
+        ticket.status = '正在启动…' + stage;
+      }).then(() => {
+        if (preparing !== ticket) return;
+        preparing = null;
+        if (setup.needsSetup()) throw Error('桌面程序未就绪，请重试。');
+        return execute(command);
+      }).catch(err => {
+        if (ticket.signal.aborted || disposed || active) return;
+        preparing = null;
+        lastFailure = error(err.message);
+      });
+      return ok(ticket.status);
+    }
     let child;
-    try { child = start(managed, listen, keychain); } catch { return error(failed); }
+    try { child = start(managed, listen, keychain); } catch { return lastFailure = error(failed); }
     const pipe = child.stdio[3];
     const run = active = { child, pipe, managed, listen, model: managed && !keychain ? modelPipe(ctx, pipe) : null, status: '正在启动…', opened: Promise.withResolvers(),
       closed: Promise.withResolvers() };
@@ -276,7 +300,7 @@ export function createDesktop(start = launch, ctx, direct = useKeychain(),
   }
   // Only the launcher's two fixed RPCs can change approval, never chat input.
   function setApproval(mode) {
-    if (disposed || active) return error('请先关闭浮动栏再切换。');
+    if (disposed || active || preparing) return error('请先关闭浮动栏再切换。');
     if (!modes.has(mode)) return error('未知审批模式。');
     try {
       prefs.save({ reviewMode: mode });
@@ -285,7 +309,7 @@ export function createDesktop(start = launch, ctx, direct = useKeychain(),
   }
   async function panel(command) {
     const result = await execute(command);
-    return { ...result, reviewMode: prefs.mode(), ...(command === '界面' ? {dockIcon:prefs.icon()} : {}) };
+    return { ...result, reviewMode: prefs.mode(), ...(command === '界面' ? {dockIcon:prefs.icon(), ...(setup?.needsSetup() ? {needsSetup:true} : {})} : {}) };
   }
   return { execute, panel, setApproval, setIcon, history, saveHistory: () => log.change("save"), forgetHistory: () => log.change("forget"), dispose() { disposed = true; return stop(); } };
 }

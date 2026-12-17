@@ -6,6 +6,8 @@
 
 SkydiveKit 是一个开源桌面助手。我们参考了 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 的语音交互和执行中接管体验，基于 [Saad Kamal 的 OpenSky](https://github.com/saadkamal/opensky) 改造了 Mac 桌面运行时，保留其 [MIT 许可与署名](desktop/LICENSE)。我们把它接入 DeepSeek Harness（DSH），加入了本机普通话识别、跨窗口操作和持续目标跟踪。
 
+在 Apple 芯片 Mac 上打开 DSH 插件市场，搜索 **SkydiveKit** 并安装。首次启动会自动下载 Electron、Python 和本机语音组件（约 300 MB）。请在 DSH 配置 DeepSeek 官方连接，并按 macOS 提示授权。
+
 ## 在 Mac 上试一句话
 
 在 **DSH 左侧栏 → SkydiveKit → 启动** 后，语音浮动栏会停留在应用上方。下面用模拟计数器演示同一个目标从聆听到暂停的过程。
