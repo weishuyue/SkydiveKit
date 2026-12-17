@@ -421,3 +421,19 @@ test('home approval persists across opens without starting capture or exposing o
   assert.equal(desktop.setApproval('never').kind, 'error');
   assert.equal(readFileSync(file, 'utf8'), '{');
 });
+
+test('home always reports the persisted dock preset, including with the direct API', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'skydive-icon-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'preferences.json');
+  writeFileSync(file, JSON.stringify({ reviewMode: 'never', other: 42 }));
+  const { desktop } = fixture(true, dir);
+  assert.equal((await desktop.panel('界面')).dockIcon, 'whale');
+  for (const icon of ['pointer', 'wave', 'whale']) {
+    assert.equal((await desktop.setIcon(icon)).dockIcon, icon);
+    const view = await fixture(true, dir).desktop.panel('界面');
+    assert.equal(view.dockIcon, icon);
+    assert.equal(view.reviewMode, 'never');
+    assert.equal(JSON.parse(readFileSync(file)).other, 42);
+  }
+});

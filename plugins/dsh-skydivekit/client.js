@@ -3,7 +3,14 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
   const { createElement: h, useLayoutEffect, useRef, useState } = require('react');
   const id = 'dsh-skydivekit';
 
+  // Match the host's monochrome sidebar. Keep the pointer preset independent.
   function Icon({ size = 24 }) {
+    return h('svg', { width:size, height:size, viewBox:'0 0 24 24', fill:'none', 'aria-hidden':true },
+      h('path', { d:'M2 10v4m4-8v12m4-15v18m4-14v3m4-2v2', stroke:'currentColor', strokeWidth:2, strokeLinecap:'round' }),
+      h('path', { d:'M13 12l10 3.8-4 1.3 3.2 3.3-1.9 1.9-3.2-3.4-1.5 4z', fill:'currentColor' }));
+  }
+
+  function PointerIcon({ size }) {
     return h('svg', { viewBox: '0 0 32 32', width: size, height: size, 'aria-hidden': true },
       h('rect', { width: 32, height: 32, rx: 8, fill: '#102951' }),
       h('path', { stroke: '#8ee9da', strokeWidth: 2, fill: 'none', strokeLinecap: 'round',
@@ -1984,7 +1991,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
   };
   const logos = { whale:'DeepSeek', pointer:'SkydiveKit', wave:'声波', custom:'本机图片' };
   function dockLogo(icon, size) {
-    if (icon === 'pointer') return h(Icon, { size });
+    if (icon === 'pointer') return h(PointerIcon, { size });
     if (icon === 'wave') return h('svg', { width:size,height:size,viewBox:'0 0 32 32' },
       h('rect',{width:32,height:32,rx:10,fill:'#2063dd'}),
       [6,13,21,10,6].map((v,i)=>h('rect',{key:i,x:6+i*4.4,y:16-v/2,width:2.6,height:v,rx:1.3,fill:'white'})));
@@ -2003,7 +2010,14 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     .sdk-wrap button:disabled{cursor:default;opacity:.58}
     .sdk-brand,.sdk-label,.sdk-logotypes,.sdk-top,.sdk-tabs{display:flex;align-items:center;gap:9px}
     .sdk-top{justify-content:space-between;margin-bottom:22px}
-    .sdk-brand{font-size:21px;font-weight:650;letter-spacing:-.65px}
+    .sdk-brand{font-size:25px;font-weight:720;letter-spacing:-1px;line-height:1.25;gap:8px}
+    .sdk-brand svg,.sdk-brand b{color:var(--accent)}
+    .sdk-brand b{font-weight:inherit}
+    .sdk-logotypes button{position:relative}
+    .sdk-logotypes button>*{pointer-events:none}
+    .sdk-logotypes button[aria-checked=true]::after{content:'✓';position:absolute;bottom:-5px;right:-5px;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#205ed3;color:white;font:700 11px/1 system-ui}
+    .sdk-icon-help{font-size:12px;margin-top:12px;color:var(--dim)}
+    .sdk-icon-help[role=alert]{color:light-dark(#b42318,#ffa39b)}
     .sdk-top small{font-size:12px;color:var(--dim)}
     .sdk-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
     .sdk-hero,.sdk-options{border-radius:22px;border:1px solid var(--line);padding:24px;min-width:0}
@@ -2038,7 +2052,9 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     @container(max-width:680px){.sdk-grid{grid-template-columns:1fr}.sdk-wrap{max-width:460px}.sdk-options,.sdk-hero{padding:18px}.sdk-orbit{width:100px;height:100px}.sdk-orbit>span{width:70px;height:70px}.sdk-top small{display:none}.sdk-top{margin-bottom:15px}}
   `;
   function Launcher({ desktop, ...panel }) {
-    const [icon,setIcon]=useState('whale');
+    const [icon,setIcon]=useState(null);
+    const [iconError,setIconError]=useState('');
+    const reloadHint = 'DSH 后台版本较旧。请保存工作，按 ⌘Q 完全退出 DSH 后重新打开。';
     const [history,setHistory]=useState(false);
     const [turns,setTurns]=useState([]);
     const [mode, setMode] = useState(null);
@@ -2056,7 +2072,11 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       try {
         const reply = await desktop(action);
         if (sequence.current !== id) return;
-        if(reply.dockIcon) setIcon(reply.dockIcon);
+        if (action === '界面' && reply.kind === 'success') {
+          // Older hosts expose approval settings but have no icon RPCs.
+          setIcon(reply.dockIcon || null);
+          setIconError(reply.dockIcon ? '' : reloadHint);
+        }
         setMode(Object.hasOwn(approvals, reply.reviewMode) ? reply.reviewMode : null);
         const prefix = 'DeepSeek 官方 API\n';
         if (action === '界面' && reply.text.startsWith(prefix)) {
@@ -2100,14 +2120,21 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     const live = state.phase === 'live';
     const stop = ['live', 'paused', 'legacy', 'starting', 'stopping', 'unknown'].includes(state.phase);
     async function selectIcon(name) {
-      if (stop || saving) return;
+      if (stop || saving || !icon || (icon === name && name !== 'custom')) return;
       setSaving(true);
+      setIconError('');
       try {
         const reply = await desktop(name);
-        if (reply.kind==='success') { setIcon(reply.dockIcon); update(desktopState({kind:'success'})); }
-        else update(desktopState(reply));
-      } catch { update({phase:'error', text:'图标未能保存。'}); }
-      finally { setSaving(false); }
+        if (reply.kind !== 'success') {
+          setIconError(reply.text || '图标未能保存，请重试。');
+        } else if (reply.dockIcon && (name === 'custom' || reply.dockIcon === name)) {
+          setIcon(reply.dockIcon);
+        } else {
+          setIconError('未收到图标保存结果，请重新打开插件。');
+        }
+      } catch {
+        setIconError('无法连接图标设置。请保存工作，按 ⌘Q 退出 DSH 后重开。');
+      } finally { setSaving(false); }
     }
     async function readHistory(clear=false) {
       try { const result = await desktop(clear ? 'clearHistory':'history'); setTurns(result.turns || []); }
@@ -2127,11 +2154,11 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     return h('section', { className:'sdk-launch', 'aria-label':'SkydiveKit 桌面语音', 'data-phase':state.phase },
       h('style',null,launchStyle),
       h('div',{className:'sdk-wrap'},
-        h('div',{className:'sdk-top'}, h('div',{className:'sdk-brand'},h(Icon,{size:29}),'SkydiveKit'),
+        h('div',{className:'sdk-top'}, h('div',{className:'sdk-brand'},h(Icon,{size:28}),h('span',null,'Skydive',h('b',null,'Kit'))),
           h('small',null,direct?'DeepSeek 官方 API':'DeepSeek · DSH')),
         h('div',{className:'sdk-grid'},
           h('div',{className:'sdk-hero'},
-            h('div',{className:'sdk-orbit','aria-hidden':true},h('span',null,dockLogo(icon,48))),
+            h('div',{className:'sdk-orbit','aria-hidden':true},h('span',null,dockLogo(icon || 'whale',48))),
             h('h2',null,state.phase==='paused'?'任务已暂停':live?'正在聆听你的指令':'桌面语音助手'),
             h('div',{role:state.phase==='error'?'alert':'status'},state.text),
             h('button',{className:'sdk-start','data-stop':stop,disabled:state.phase==='stopping'||(!stop&&locked),onClick:()=>send(stop?'停止':'一键启动')},
@@ -2149,8 +2176,9 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
               h('div',{className:'sdk-modes',role:'radiogroup','aria-label':'操作确认'},Object.entries(approvals).map(([key,[name]])=>h('button',{key,role:'radio','aria-checked':mode===key,disabled:locked,onClick:()=>changeMode(key)},name))),
               h('div',{className:'sdk-note','data-warn':mode==='never'},mode?approvals[mode][1]:'正在读取设置…'),
               h('div',{className:'sdk-label',style:{marginTop:24}},'浮动栏图标'),
-              h('div',{className:'sdk-logotypes',role:'radiogroup','aria-label':'浮动栏图标'},Object.entries(logos).map(([key,name])=>h('button',{key,title:name,'aria-label':name,role:'radio','aria-checked':key===(icon.startsWith('data:')?'custom':icon),disabled:locked,onClick:()=>selectIcon(key)},dockLogo(key==='custom'&&icon.startsWith('data:')?icon:key,26)))),
-              h('div',{className:'sdk-note'},stop?'关闭浮动栏后可修改设置。':'可选本机 PNG 或 JPEG，最大 256 KB。')))),
+              h('div',{className:'sdk-logotypes',role:'radiogroup','aria-label':'浮动栏图标'},Object.entries(logos).map(([key,name])=>h('button',{key,title:name,'aria-label':name,role:'radio','aria-checked':key===(icon?.startsWith('data:')?'custom':icon),disabled:locked||!icon,onClick:()=>selectIcon(key)},dockLogo(key==='custom'&&icon?.startsWith('data:')?icon:key,26)))),
+              h('div',{className:'sdk-icon-help',role:iconError?'alert':undefined,'aria-live':'polite'},
+                iconError || (stop ? '关闭浮动栏后可修改设置。' : icon ? '当前图标 · ' + (logos[icon] || '本机图片') + '　支持 PNG / JPEG，最大 256 KB。' : '正在读取图标…'))))),
         h('div',{className:'sdk-bottom'}, direct?'语音在本机转写。复杂指令的文字和画面直连 DeepSeek 官方 API，密钥保存在 macOS 钥匙串。':'语音在本机转写。复杂指令的文字和画面会发给 DeepSeek，截图存入本机 DSH 附件库。')));
   }
 
