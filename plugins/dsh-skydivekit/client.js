@@ -2107,6 +2107,24 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     const since = period==='today' ? startOfDay.getTime() : period==='week' ? Date.now()-7*86400000 : 0;
     const rows = all.filter(t => t.time>=since && words.every(word =>
       [t.question,t.answer].some(v=>v.toLowerCase().includes(word))));
+    function exportHistory() {
+      let url;
+      try {
+        const ordered = rows.slice().reverse();
+        const content = '# SkydiveKit 历史对话\n\n' + ordered.map(turn =>
+          '## ' + new Date(turn.time).toLocaleString('zh-CN') + '\n\n' +
+          '用户\n\n' + turn.question + '\n\n助手\n\n' + turn.answer).join('\n\n---\n\n');
+        url = URL.createObjectURL(new Blob([content],{type:'text/plain;charset=utf-8'}));
+        const link=document.createElement('a');
+        link.href=url;
+        link.download='SkydiveKit-history-'+new Date().toISOString().slice(0,10)+'.txt';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setNotice('已导出当前筛选的 '+ordered.length+' 轮对话。');
+      } catch { setNotice('导出失败，请重试或复制对话。'); }
+      finally { if(url) setTimeout(()=>URL.revokeObjectURL(url),1000); }
+    }
     const prompts = {
       clearHistory:'清空全部历史？包括未显示的记录，清空后无法恢复。',
       saveHistory:'将已有和后续对话以明文保存在这台 Mac 上，最多 100 轮。仅保存文字和时间。',
@@ -2121,6 +2139,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       h('div',{className:'sdk-tools'},
         h('span',null,terms || period!=='all' ? '找到 '+rows.length+' 轮' : '最近 '+all.length+' 轮'),
         h('button',{disabled:busy||!data,onClick:()=>{setNotice('');void refresh();}},'刷新'),
+        h('button',{disabled:busy||offline||!rows.length,onClick:exportHistory},'导出结果'),
         h('button',{disabled:busy||(!all.length&&!data?.unreadable),onClick:()=>setConfirm('clearHistory')},'清空历史')),
       offline && h('div',{role:'alert'},'暂时无法读取对话。',h('button',{onClick:()=>void refresh()},'重试')),
       data?.error && h('div',{role:'alert'},data.error),
