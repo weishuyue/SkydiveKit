@@ -153,7 +153,7 @@ export async function exercisePanel(url, live, fixture) {
       const spokenStop = process.argv.includes('--spoken-stop') || launchApp || dialogue;
       if (spokenStop) {
         await launch.click();
-        await pane.getByRole('status').filter({ hasText: '正在等待麦克风授权' }).waitFor();
+        await pane.getByRole('status').filter({ hasText: '正在等待麦克风授权' }).waitFor({timeout:20000}).catch(async err=>{throw Error(await pane.innerText(),{cause:err});});
         assert.equal(await pane.locator('.sdk-start').count(), 1);
         await pane.getByRole('button', { name: '取消启动' }).click();
         await launch.waitFor();
@@ -212,6 +212,32 @@ export async function exercisePanel(url, live, fixture) {
               const clickHistory = name => pane.getByRole('button',{name,exact:true}).click();
               if (process.env.SKYDIVEKIT_HISTORY_PREVIEW)
                 await pane.locator('.sdk-wrap').screenshot({path:process.env.SKYDIVEKIT_HISTORY_PREVIEW});
+              const beforeFilter = await pane.locator('.sdk-list article').count();
+              await clickHistory('今天');
+              assert.equal(await pane.locator('.sdk-list article').count(),beforeFilter);
+              await clickHistory('最近七天');
+              assert.equal(await pane.locator('.sdk-list article').count(),beforeFilter);
+              await clickHistory('重置筛选');
+              const firstRow=pane.locator('.sdk-list article').first();
+              const question=await firstRow.locator('strong').innerText();
+              const answer=await firstRow.locator('p').innerText();
+              await search.fill(question.slice(0,2)+' '+answer.slice(0,2));
+              assert.ok(await pane.locator('.sdk-list article').count()>0);
+              const downloadPromise=page.waitForEvent('download');
+              await clickHistory('导出结果');
+              const download=await downloadPromise;
+              const chunks=[];
+              for await(const chunk of await download.createReadStream()) chunks.push(chunk);
+              const contents=Buffer.concat(chunks).toString('utf8');
+              assert.ok(contents.includes(question));
+              assert.ok(contents.includes(answer));
+              await clickHistory('重置筛选');
+              await clickHistory('运行检查');
+              await pane.getByText('本机语音',{exact:true}).waitFor();
+              await clickHistory('重新检查');
+              await clickHistory('历史对话');
+              await pane.locator('.sdk-list article').first().waitFor();
+              console.log('History date filters, multi-term search, text export and diagnostics passed.');
               await clickHistory('保存到本机');
               await clickHistory('确认保存');
               await clickHistory('关闭保存');
