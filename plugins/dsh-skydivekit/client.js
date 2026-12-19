@@ -2065,6 +2065,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     const [data,setData] = useState(null);
     const [query,setQuery] = useState('');
     const [period,setPeriod] = useState('all');
+    const [visible,setVisible] = useState(20);
+    useLayoutEffect(()=>setVisible(20),[query,period]);
     const [confirm,setConfirm] = useState('');
     const [busy,setBusy] = useState(false);
     const [notice,setNotice] = useState('');
@@ -2151,15 +2153,16 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         h('button',{disabled:busy,onClick:applyChange},confirm==='clearHistory'?'确认清空':confirm==='saveHistory'?'确认保存':'确认关闭')),
       h('div',{className:'sdk-list'},
         !data ? (offline?'':'正在读取…') : !all.length?'还没有对话。说出第一条指令后，结果会显示在这里。':
-          !rows.length?'没有匹配的对话。':rows.map(({time,question,answer},i)=>{
+          !rows.length?'没有匹配的对话。':rows.slice(0,visible).map(({id,time,question,answer},i)=>{
             const date=new Date(time);
-            return h('article',{key:time+'-'+(rows.length-i)},
+            return h('article',{key:id || time+'-'+(rows.length-i)},
               h('div',{className:'sdk-tools'},h('time',{dateTime:date.toISOString()},date.toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})),
                 h('button',{onClick:()=>copy({question,answer})},'复制对话')),
               h('strong',null,question),
               answer.length>120 || answer.split('\n').length>4 ?
                 h('details',null,h('summary',null,'查看完整回答'),h('p',null,answer)) : h('p',null,answer));
           })),
+      rows.length>visible && h('button',{onClick:()=>setVisible(n=>n+20)},'显示更多（还有 '+(rows.length-visible)+' 轮）'),
       h('div',{'aria-live':'polite'},notice),
       data && h('div',{className:'sdk-tools'},
         h('span',null,data.saved?'本机保存 · 最近 100 轮':'仅本次运行 · 退出 DSH 后清除'),

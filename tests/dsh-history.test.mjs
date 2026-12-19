@@ -43,3 +43,15 @@ test('invalid history is not overwritten without an explicit clear', t=>{
   assert.equal(log.change('clear').error,'');
   assert.equal(existsSync(file),false);
 });
+
+test('history rows retain identity through polling, append and saved reload', t=>{
+  const {dir,file}=fixture(t);
+  writeFileSync(file,JSON.stringify([{question:'legacy',answer:'reply',time:1}]));
+  const log=createHistory(dir);
+  const id=log.snapshot().turns[0].id;
+  assert.equal(log.snapshot().turns[0].id,id);
+  log.record({question:'new',answer:'reply'});
+  assert.equal(log.snapshot().turns[1].id,id);
+  assert.equal(createHistory(dir).snapshot().turns[1].id,id);
+  assert.notEqual(log.snapshot().turns[0].id,id);
+});

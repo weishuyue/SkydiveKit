@@ -3,10 +3,10 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 
 const limit = 100;
-function entry({question, answer, time}) {
+function entry({question, answer, time, id}) {
   if (typeof question !== 'string' || !question.trim() || typeof answer !== 'string' ||
       !Number.isSafeInteger(time) || time < 0 || time > 8640000000000000) throw Error('Invalid turn');
-  return { question: question.slice(0,1000), answer: answer.slice(0,3000), time };
+  return { id: typeof id==="string" && /^[a-f0-9-]{36}$/.test(id) ? id : randomUUID(), question: question.slice(0,1000), answer: answer.slice(0,3000), time };
 }
 
 // A separate, owner-only file exists only after explicit opt-in. Never copy
