@@ -2047,6 +2047,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     .sdk-history input{display:block;width:100%;background:var(--soft);border:1px solid var(--line);padding:8px 10px;font:inherit;color:inherit;border-radius:10px}
     .sdk-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--dim);margin:6px 0}
     .sdk-tools>:first-child{margin-right:auto}
+    .sdk-history button[aria-pressed=true]{background:var(--soft);font-weight:600}
     .sdk-history button{color:var(--accent);font-size:12px;padding:3px 4px}
     .sdk-list{overflow:auto;max-height:260px;overflow-wrap:anywhere;overscroll-behavior:contain}
     .sdk-list article{border-top:1px solid var(--line);padding-bottom:9px}
@@ -2061,6 +2062,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
   function HistoryPanel({desktop, running}) {
     const [data,setData] = useState(null);
     const [query,setQuery] = useState('');
+    const [period,setPeriod] = useState('all');
     const [confirm,setConfirm] = useState('');
     const [busy,setBusy] = useState(false);
     const [notice,setNotice] = useState('');
@@ -2100,7 +2102,11 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     }
     const terms = query.trim().toLowerCase();
     const all = data?.turns || [];
-    const rows = all.filter(t => !terms || [t.question,t.answer].some(v=>v.toLowerCase().includes(terms)));
+    const words = terms.split(/\s+/).filter(Boolean);
+    const startOfDay = new Date(); startOfDay.setHours(0,0,0,0);
+    const since = period==='today' ? startOfDay.getTime() : period==='week' ? Date.now()-7*86400000 : 0;
+    const rows = all.filter(t => t.time>=since && words.every(word =>
+      [t.question,t.answer].some(v=>v.toLowerCase().includes(word))));
     const prompts = {
       clearHistory:'清空全部历史？包括未显示的记录，清空后无法恢复。',
       saveHistory:'将已有和后续对话以明文保存在这台 Mac 上，最多 100 轮。仅保存文字和时间。',
@@ -2108,8 +2114,12 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     };
     return h('div',{className:'sdk-history'},
       h('input',{type:'search',placeholder:'搜索指令或回答','aria-label':'搜索历史对话',value:query,onChange:e=>{setQuery(e.target.value);setNotice('');}}),
+      h('div',{className:'sdk-tools',role:'group','aria-label':'历史时间范围'},
+        ...[['all','全部'],['today','今天'],['week','最近七天']].map(([value,label])=>
+          h('button',{key:value,'aria-pressed':period===value,onClick:()=>setPeriod(value)},label)),
+        (terms || period!=='all') && h('button',{onClick:()=>{setQuery('');setPeriod('all');}},'重置筛选')),
       h('div',{className:'sdk-tools'},
-        h('span',null,terms ? '找到 '+rows.length+' 轮' : '最近 '+all.length+' 轮'),
+        h('span',null,terms || period!=='all' ? '找到 '+rows.length+' 轮' : '最近 '+all.length+' 轮'),
         h('button',{disabled:busy||!data,onClick:()=>{setNotice('');void refresh();}},'刷新'),
         h('button',{disabled:busy||(!all.length&&!data?.unreadable),onClick:()=>setConfirm('clearHistory')},'清空历史')),
       offline && h('div',{role:'alert'},'暂时无法读取对话。',h('button',{onClick:()=>void refresh()},'重试')),
