@@ -16,6 +16,7 @@ export const needsSetup = () => packed && !process.env.SKYDIVEKIT_DESKTOP_DIR &&
   !existsSync(join(runtimeDir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'));
 
 const stages = {
+  waiting:'等待上次安装退出',
   electron:'下载并校验 Electron',
   speech:'准备本机语音模型',
   python:'下载 Python 并安装识别组件',
@@ -49,26 +50,51 @@ export function prepareRuntime(signal, progress) {
     return Promise.reject(Error('桌面语音需要 Apple 芯片 Mac。'));
   const python = '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/python/bin/python3';
   if (!existsSync(python)) return Promise.reject(Error('请将 DeepSeek Harness 安装到“应用程序”并更新到带 Python 的版本。'));
+  signal.throwIfAborted();
+  const child=spawn(python,['-I','-B',fileURLToPath(new URL('bootstrap.py', import.meta.url)),name],{
+    detached:true, stdio:['ignore','pipe','ignore'],
+    env:{HOME:homedir(),PATH:'/usr/bin:/bin',LANG:'en_US.UTF-8',PIP_DISABLE_PIP_VERSION_CHECK:'1',PIP_CONFIG_FILE:'/dev/null'},
+  });
+  return watchSetup(child,signal,progress,()=>!needsSetup(), (sig)=>{
+    if(child.pid) try { process.kill(-child.pid,sig); } catch {}
+  });
+}
+
+export function watchSetup(child, signal, progress, ready, kill, timeout=45*60*1000, grace=3500) {
   return new Promise((resolve,reject)=>{
-    let stage='解包桌面程序', failure;
-    const child=spawn(python,['-I','-B',fileURLToPath(new URL('bootstrap.py', import.meta.url)),name],{
-      detached:true, stdio:['ignore','pipe','ignore'],
-      env:{HOME:homedir(),PATH:'/usr/bin:/bin',LANG:'en_US.UTF-8',PIP_DISABLE_PIP_VERSION_CHECK:'1',PIP_CONFIG_FILE:'/dev/null'},
-    });
-    const cancel=()=>{ if(child.pid) try { process.kill(-child.pid,'SIGTERM'); } catch {} };
-    const timer=setTimeout(cancel,45*60*1000);
+    let stage='解包桌面程序', failure, escalation, timedOut=false, cancelled=false;
+    const cancel=()=>{
+      if (cancelled) return;
+      cancelled=true;
+      kill('SIGTERM');
+      escalation=setTimeout(()=>kill('SIGKILL'),grace);
+    };
+    const timer=setTimeout(()=>{ timedOut=true; cancel(); },timeout);
     signal.addEventListener('abort',cancel,{once:true});
-    createInterface({input:child.stdout}).on('line',line=>{
+    if(signal.aborted) cancel();
+    const lines=createInterface({input:child.stdout});
+    lines.on('line',line=>{
+      if(cancelled) return;
       const event=setupEvent(line,stage);
       if (event?.stage) stage=event.stage;
       if (event?.error) failure=event.error;
       if (event?.text) progress(event.text);
     });
-    child.on('error',()=>reject(Error('无法启动 DSH 内置 Python。')));
-    child.once('close',code=>{
+    function cleanup(){
       clearTimeout(timer);
+      clearTimeout(escalation);
       signal.removeEventListener('abort',cancel);
-      if(code===0 && !needsSetup()) resolve();
+      lines.close();
+    }
+    child.once('error',()=>{
+      cleanup();
+      reject(Error('无法启动 DSH 内置 Python。'));
+    });
+    child.once('close',code=>{
+      cleanup();
+      if (signal.aborted) reject(signal.reason);
+      else if (timedOut) reject(Error('准备超时，请检查网络后重试。已下载并校验的文件会保留。'));
+      else if(code===0 && ready()) resolve();
       else reject(Error(failure || stage+'失败，请检查网络和磁盘空间后重试。'));
     });
   });

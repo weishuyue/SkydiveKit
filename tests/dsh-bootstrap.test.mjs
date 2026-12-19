@@ -12,3 +12,35 @@ test('setup ignores raw output and only exposes known errors', () => {
     assert.equal(setupEvent(line,'下载'), null);
   assert.match(setupEvent('{"error":"disk"}','下载').error,/磁盘空间不足/);
 });
+
+import {watchSetup} from '../plugins/dsh-skydivekit/bootstrap.js';
+import {EventEmitter} from 'node:events';
+import {PassThrough} from 'node:stream';
+
+test('cancellation escalates and cannot accept a late success', async () => {
+  const child=new EventEmitter();
+  child.stdout=new PassThrough();
+  const controller=new AbortController(), signals=[];
+  const done=watchSetup(child,controller.signal,()=>assert.fail('late progress'),
+    ()=>true,sig=>{
+      signals.push(sig);
+      if(sig==='SIGKILL') queueMicrotask(()=>child.emit('close',0));
+    },1000,5);
+  controller.abort();
+  child.stdout.write('electron\n');
+  await assert.rejects(done,{name:'AbortError'});
+  assert.deepEqual(signals,['SIGTERM','SIGKILL']);
+});
+test('timeout is distinguished from cancellation and spawn failure', async () => {
+  const child=new EventEmitter();
+  child.stdout=new PassThrough();
+  await assert.rejects(watchSetup(child,new AbortController().signal,()=>{},()=>true,
+    ()=>queueMicrotask(()=>child.emit('close',0)),5,5),/准备超时/);
+  const broken=new EventEmitter();
+  broken.stdout=new PassThrough();
+  const done=watchSetup(broken,new AbortController().signal,()=>{},()=>true,
+    ()=>assert.fail('timer leaked'),5,5);
+  broken.emit('error',Error('private subprocess detail'));
+  await assert.rejects(done,/无法启动 DSH/);
+  await new Promise(resolve=>setTimeout(resolve,15));
+});

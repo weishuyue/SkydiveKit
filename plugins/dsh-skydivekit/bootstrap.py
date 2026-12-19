@@ -1,4 +1,5 @@
 """Prepare the npm desktop payload on an explicit launch. Runs under DSH Python."""
+import fcntl
 import hashlib
 import json
 import time
@@ -93,7 +94,15 @@ def install(dest):
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     try:
-        install(BASE / sys.argv[1])
+        BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Serialize separate DSH hosts, including a restart after cancellation.
+        # Closing the process releases the lock even after SIGKILL.
+        with (BASE / ".skydivekit-install.lock").open("a") as lock:
+            print("waiting", flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            dest = BASE / sys.argv[1]
+            if not dest.exists():
+                install(dest)
     except Exception as exc:
         if isinstance(exc, urllib.error.HTTPError):
             reason = "http"
