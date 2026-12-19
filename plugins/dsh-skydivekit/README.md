@@ -1,8 +1,12 @@
 # SkydiveKit · DeepSeek Harness 插件
 
-## 桌面语音 · v0.50
+## 桌面语音 · v0.50.2
 
 在 Apple 芯片 Mac 上使用带内置 Python 的 DeepSeek Harness（安装到“应用程序”）。在 DSH 插件市场搜索 **SkydiveKit**，安装后从左侧打开插件，点 **启动**。首次启动会从 GitHub 和 PyPI 下载 Electron、Python、本地语音模型和识别组件（约 300 MB），可取消后重试。无需另装桌面运行时。
+
+下载时会显示已接收的 MB 和百分比（服务器未提供总大小时只显示 MB）。可随时点“取消启动”，再点“启动”重试。已完整下载并通过校验的组件会复用，未下载完的文件会重新下载。取消后的安装退出前，新任务会显示“等待上次安装退出”。
+
+网络中断、服务器不可用、磁盘空间不足和文件校验失败会显示对应原因。准备超过 45 分钟会自动停止，可排除问题后重试。
 
 请在 DSH 中配置 DeepSeek 官方连接，按 macOS 提示允许麦克风、屏幕录制和辅助功能。看到“正在聆听”后直接说“向下滚动”。同一个按钮变为 **停止**。语音在本机转写，复杂指令使用 DSH 的 DeepSeek Flash，文字和画面会交给模型，提交的截图会保留在本机 DSH 附件库。也可按[桌面说明](https://github.com/weishuyue/SkydiveKit/blob/main/desktop/README.md#直连-deepseek-官方-api)在 macOS 钥匙串配置官方密钥。此时桌面语音不经过 DSH 的模型连接和附件库，普通聊天配置不变。
 
