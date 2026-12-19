@@ -1,5 +1,8 @@
 """Prepare the npm desktop payload on an explicit launch. Runs under DSH Python."""
 import hashlib
+import json
+import time
+import errno
 import importlib.util
 from pathlib import Path
 import shutil
@@ -8,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+import urllib.error
 
 ELECTRON = "electron-v45.7.0-darwin-arm64.zip"
 URL = "https://github.com/electron/electron/releases/download/v45.7.0/" + ELECTRON
@@ -30,7 +34,16 @@ def download(name, url, digest):
     with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
         source = Path(tmp) / name
         with urllib.request.urlopen(url, timeout=90) as response, source.open("xb") as f:
-            shutil.copyfileobj(response, f)
+            total = int(response.headers.get("Content-Length") or 0)
+            received, reported = 0, 0
+            while chunk := response.read(256 * 1024):
+                f.write(chunk)
+                received += len(chunk)
+                now = time.monotonic()
+                if now - reported >= 1:
+                    print(json.dumps({"download": received, "total": total}), flush=True)
+                    reported = now
+            print(json.dumps({"download": received, "total": total}), flush=True)
         if not valid(source):
             raise ValueError("Checksum mismatch")
         source.replace(target)
@@ -79,4 +92,18 @@ def install(dest):
 
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
-    install(BASE / sys.argv[1])
+    try:
+        install(BASE / sys.argv[1])
+    except Exception as exc:
+        if isinstance(exc, urllib.error.HTTPError):
+            reason = "http"
+        elif isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError)):
+            reason = "network"
+        elif isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
+            reason = "disk"
+        elif isinstance(exc, ValueError) and str(exc) == "Checksum mismatch":
+            reason = "checksum"
+        else:
+            reason = "setup"
+        print(json.dumps({"error": reason}), flush=True)
+        sys.exit(1)
