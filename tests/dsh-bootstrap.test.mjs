@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {setupEvent} from '../plugins/dsh-skydivekit/bootstrap.js';
+import {setupEvent,runtimeName} from '../plugins/dsh-skydivekit/bootstrap.js';
 
 test('setup reports bytes with and without a download length', () => {
   assert.match(setupEvent('{"download":1048576,"total":2097152}','下载').text,/1.0 \/ 2.0 MB · 50%/);
@@ -43,4 +43,11 @@ test('timeout is distinguished from cancellation and spawn failure', async () =>
   broken.emit('error',Error('private subprocess detail'));
   await assert.rejects(done,/无法启动 DSH/);
   await new Promise(resolve=>setTimeout(resolve,15));
+});
+
+test('runtime installation follows desktop content rather than plugin version', () => {
+  const a=runtimeName(Buffer.from('desktop one'));
+  assert.equal(a,runtimeName(Buffer.from('desktop one')));
+  assert.notEqual(a,runtimeName(Buffer.from('desktop two')));
+  assert.match(a,/^skydivekit-runtime-[a-f0-9]{24}$/);
 });

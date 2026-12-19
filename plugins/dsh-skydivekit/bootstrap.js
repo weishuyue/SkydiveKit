@@ -1,5 +1,6 @@
 import {spawn} from 'node:child_process';
-import {existsSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {existsSync,readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -7,9 +8,14 @@ import {createInterface} from 'node:readline';
 import {createRequire} from 'node:module';
 
 const version = createRequire(import.meta.url)('./package.json').version;
-const name = 'skydivekit-npm-' + version;
+export function runtimeName(payload) {
+  return 'skydivekit-runtime-' + createHash('sha256').update(payload).digest('hex').slice(0,24);
+}
 const base = join(homedir(), '.dsh', 'local-plugins');
-const packed = existsSync(new URL('desktop.tar.gz', import.meta.url));
+const payload = new URL('desktop.tar.gz', import.meta.url);
+const packed = existsSync(payload);
+// A UI-only plugin update reuses the same tested desktop payload.
+const name = packed ? runtimeName(readFileSync(payload)) : 'skydivekit-desktop';
 export const runtimeDir = process.env.SKYDIVEKIT_DESKTOP_DIR ||
   join(base, packed ? name : 'skydivekit-desktop');
 export const needsSetup = () => packed && !process.env.SKYDIVEKIT_DESKTOP_DIR &&
