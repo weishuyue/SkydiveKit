@@ -99,6 +99,7 @@ function registerVoice(ctx, desktop) {
     iconPointer: () => desktop.setIcon('pointer'),
     iconWave: () => desktop.setIcon('wave'),
     iconCustom: () => desktop.setIcon('custom'),
+    diagnostics: () => desktop.diagnostics(),
     history: () => desktop.history(),
     clearHistory: () => desktop.history(true),
     saveHistory: () => desktop.saveHistory(),

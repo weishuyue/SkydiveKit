@@ -99,3 +99,18 @@ export function watchSetup(child, signal, progress, ready, kill, timeout=45*60*1
     });
   });
 }
+
+export function installationStatus() {
+  const asr = join(base,'skydivekit-asr-v1');
+  const supported = process.platform==='darwin' && process.arch==='arm64';
+  const checks = [
+    {label:'系统',ready:supported,detail:supported?'Apple 芯片 Mac':'需要 Apple 芯片 Mac'},
+    {label:'DSH 安装',ready:existsSync('/Applications/DeepSeek Harness.app/Contents/Resources/runtime/primary-runtime/dependencies/python/bin/python3'),
+      detail:'自动准备组件需要 DSH 安装到“应用程序”'},
+    {label:'桌面程序',ready:existsSync(join(runtimeDir,'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron')),
+      detail:'首次启动时自动准备'},
+    {label:'本机语音',ready:['env/bin/python','encoder.int8.onnx','decoder.onnx','joiner.int8.onnx','tokens.txt','commands.txt'].every(file=>existsSync(join(asr,file))),
+      detail:'首次启动时自动准备'},
+  ];
+  return {kind:'success',text:'运行检查',version,checks};
+}

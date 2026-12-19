@@ -2031,7 +2031,9 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
     .sdk-wrap .sdk-start{border:none;color:white;background:#245fda;border-radius:30px;height:46px;width:min(100%,216px);font-weight:600;font-size:16px;margin:22px 0 6px;box-shadow:0 4px 12px #2767dd28}
     .sdk-wrap .sdk-start:hover{background:#174fc5}
     .sdk-wrap .sdk-start[data-stop=true]{background:#b33843}
-    .sdk-tabs{border-bottom:1px solid var(--line);gap:22px;margin-bottom:20px}
+    .sdk-check{display:grid;grid-template-columns:1fr auto;gap:4px;padding:12px 0;border-bottom:1px solid var(--line)}
+    .sdk-check .sdk-note{grid-column:1 / -1}
+    .sdk-tabs{border-bottom:1px solid var(--line);gap:16px;margin-bottom:20px}
     .sdk-tabs button{padding:0 0 12px;border-radius:0;color:var(--dim)}
     .sdk-tabs button[aria-pressed=true]{color:var(--accent);border-bottom:2px solid;font-weight:600}
     .sdk-label{font-weight:600;margin:4px 0 10px}
@@ -2164,11 +2166,38 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         typeof data.saved==='boolean' && h('button',{disabled:busy||data.unreadable,onClick:()=>setConfirm(data.saved?'forgetHistory':'saveHistory')},data.saved?'关闭保存':'保存到本机')));
   }
 
+  function DiagnosticsPanel({desktop}) {
+    const [data,setData]=useState(null);
+    const [busy,setBusy]=useState(false);
+    const [error,setError]=useState('');
+    const request=useRef(0);
+    async function check() {
+      const id=++request.current;
+      setBusy(true);setError('');
+      try {
+        const result=await desktop('diagnostics');
+        if(!Array.isArray(result.checks)) throw Error();
+        if(id===request.current) setData(result);
+      } catch { if(id===request.current) setError('无法读取运行状态，请重开 DSH 后重试。'); }
+      finally { if(id===request.current) setBusy(false); }
+    }
+    useLayoutEffect(()=>{void check();return()=>{request.current++;};},[]);
+    return h('div',{className:'sdk-history'},
+      h('div',{className:'sdk-tools'},h('span',null,data?'插件 v'+data.version:'正在检查…'),
+        h('button',{disabled:busy,onClick:check},'重新检查')),
+      error && h('div',{role:'alert'},error),
+      data?.checks.map(item=>h('div',{key:item.label,className:'sdk-check'},
+        h('strong',null,item.label),h('span',null,item.ready?'已就绪':'待准备'),
+        !item.ready && h('div',{className:'sdk-note'},item.detail))),
+      h('p',{className:'sdk-note'},'此页检查本机组件是否存在，不会录音、截屏或请求模型。麦克风、屏幕录制和辅助功能权限会在启动时检查。'),
+      h('p',{className:'sdk-note'},'模型连接需要在 DSH 配置 DeepSeek 官方服务。已配置钥匙串直连的用户沿用原连接。'));
+  }
+
   function Launcher({ desktop, ...panel }) {
     const [icon,setIcon]=useState(null);
     const [iconError,setIconError]=useState('');
     const reloadHint = 'DSH 后台版本较旧。请保存工作，按 ⌘Q 完全退出 DSH 后重新打开。';
-    const [history,setHistory]=useState(false);
+    const [settingsTab,setSettingsTab]=useState(0);
     const [mode, setMode] = useState(null);
     const [saving, setSaving] = useState(false);
     const [state, update] = useState(() => desktopState({ kind: 'success' }));
@@ -2268,8 +2297,8 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
               h('svg',{width:17,height:17,viewBox:'0 0 20 20',fill:'currentColor','aria-hidden':true},
                 h('path',{d:stop?'M4 4h12v12H4z':'M5 2L18 10L5 18Z'})),action)),
           h('div',{className:'sdk-options'},
-            h('div',{className:'sdk-tabs'}, ...['偏好设置','历史对话'].map((name,i)=>h('button',{key:name,'aria-pressed':history===!!i,onClick:()=>setHistory(!!i)},name))),
-            history ? h(HistoryPanel,{desktop,running:stop})
+            h('div',{className:'sdk-tabs'}, ...['偏好设置','历史对话','运行检查'].map((name,i)=>h('button',{key:name,'aria-pressed':settingsTab===i,onClick:()=>setSettingsTab(i)},name))),
+            settingsTab===2 ? h(DiagnosticsPanel,{desktop}) : settingsTab===1 ? h(HistoryPanel,{desktop,running:stop})
             : h('div',null,
               h('div',{className:'sdk-label'},'操作确认'),
               h('div',{className:'sdk-modes',role:'radiogroup','aria-label':'操作确认'},Object.entries(approvals).map(([key,[name]])=>h('button',{key,role:'radio','aria-checked':mode===key,disabled:locked,onClick:()=>changeMode(key)},name))),
@@ -2665,7 +2694,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
   const voiceMethods = { 界面: 'panel', 状态: 'status', 一键启动: 'start', 停止: 'stop',
     all: 'approvalAll', never: 'approvalNever', whale: 'iconWhale', pointer: 'iconPointer', wave: 'iconWave',
     custom: 'iconCustom', history: 'history', clearHistory: 'clearHistory',
-    saveHistory:'saveHistory', forgetHistory:'forgetHistory' };
+    saveHistory:'saveHistory', forgetHistory:'forgetHistory', diagnostics:'diagnostics' };
   async function apply(ctx) {
     const namespace = 'skydiveVoice';
     const unmount = await ctx.remote.$mount({

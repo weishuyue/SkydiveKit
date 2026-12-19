@@ -1,4 +1,4 @@
-import { runtimeDir, needsSetup, prepareRuntime } from './bootstrap.js';
+import { runtimeDir, needsSetup, prepareRuntime, installationStatus } from './bootstrap.js';
 import { createHistory } from './history.js';
 import { modelPipe } from './desktop-model.js';
 import { execFile, spawn } from 'node:child_process';
@@ -311,5 +311,5 @@ export function createDesktop(start = launch, ctx, direct = useKeychain(),
     const result = await execute(command);
     return { ...result, reviewMode: prefs.mode(), ...(command === '界面' ? {dockIcon:prefs.icon(), ...(setup?.needsSetup() ? {needsSetup:true} : {})} : {}) };
   }
-  return { execute, panel, setApproval, setIcon, history, saveHistory: () => log.change("save"), forgetHistory: () => log.change("forget"), dispose() { disposed = true; return stop(); } };
+  return { diagnostics:installationStatus, execute, panel, setApproval, setIcon, history, saveHistory: () => log.change("save"), forgetHistory: () => log.change("forget"), dispose() { disposed = true; return stop(); } };
 }
