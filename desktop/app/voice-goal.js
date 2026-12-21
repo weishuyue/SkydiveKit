@@ -71,6 +71,8 @@ function goalFor(text) {
     threshold,
     label: summary(text),
     stalled: 0,
+    measured: null,
+    latestProgress: "",
     previous: "",
     unchanged: 0,
     rounds: 0,
@@ -119,7 +121,13 @@ function evaluate(goal, raw) {
     (!goal.threshold || (measured && Number(measured) >= goal.threshold))
   )
     return { done: body || "目标已完成。" };
-  if (++goal.stalled >= 3)
+  const numeric = measured === undefined ? null : Number(measured);
+  if (numeric !== null && (goal.measured === null || numeric > goal.measured)) {
+    goal.measured = numeric;
+    goal.stalled = 0;
+  } else goal.stalled++;
+  goal.latestProgress = body.slice(0, 400);
+  if (goal.stalled >= 3)
     return { pause: "连续三次没有可执行的下一步，目标已保留。" };
   return { next: measured ? "当前 " + measured : "继续执行" };
 }

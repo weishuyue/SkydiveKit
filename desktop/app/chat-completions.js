@@ -255,7 +255,13 @@ class ChatCompletions {
                 text: skipped
                   ? "Fresh screen. Previous click was not sent."
                   : goal
-                    ? "Fresh screen. Continue the original goal: " + text
+                    ? "Fresh screen. Continue the original goal: " +
+                      text +
+                      (goal.latestProgress
+                        ? "\nPrevious progress report (not completion): " +
+                          goal.latestProgress +
+                          ". Inspect the screen and choose the next action toward the original goal."
+                        : "")
                     : "Updated screen after your actions.",
               }
             : prompt,

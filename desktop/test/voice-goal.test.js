@@ -91,3 +91,20 @@ test("the DSH dock never hides while planning and moves aside only when obstruct
   assert.deepEqual(positions, [[220, 494]]);
   visibility.restore();
 });
+
+test("increasing progress reports keep the original goal active", () => {
+  const goal = goalFor("玩2048直到合成512");
+  for (const value of [16, 32, 64, 128, 256]) {
+    assert.ok(evaluate(goal, "PROGRESS: CURRENT=" + value).next);
+    assert.equal(goal.threshold, 512);
+  }
+  assert.ok(evaluate(goal, "DONE: 合成512 CURRENT=512").done);
+});
+test("repeated progress eventually pauses without erasing the target", () => {
+  const goal = goalFor("玩2048直到合成512");
+  assert.ok(evaluate(goal, "PROGRESS: CURRENT=64").next);
+  assert.ok(evaluate(goal, "PROGRESS: CURRENT=64").next);
+  assert.ok(evaluate(goal, "PROGRESS: CURRENT=64").next);
+  assert.ok(evaluate(goal, "PROGRESS: CURRENT=64").pause);
+  assert.equal(goal.threshold, 512);
+});
