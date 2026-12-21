@@ -108,3 +108,46 @@ test("repeated progress eventually pauses without erasing the target", () => {
   assert.ok(evaluate(goal, "PROGRESS: CURRENT=64").pause);
   assert.equal(goal.threshold, 512);
 });
+
+test("loading reports wait with a bound and keep the original goal", () => {
+  const goal = goalFor("一直查询直到完成");
+  for (let i = 0; i < 5; i++)
+    assert.ok(evaluate(goal, "WAIT: 页面加载中").wait);
+  assert.ok(evaluate(goal, "WAIT: 页面加载中").pause);
+  assert.ok(evaluate(goal, "PROGRESS: 列表已出现").next);
+  assert.equal(evaluate(goal, "WAIT: 下一页加载中").attempt, 1);
+});
+
+test("settling observes a delayed result without issuing another action", async () => {
+  const { settle } = require("../app/voice-goal");
+  const frames = ["old", "old", "new"],
+    delays = [];
+  const result = await settle(
+    () => frames.shift(),
+    "old",
+    new AbortController().signal,
+    () => {},
+    async (ms) => delays.push(ms),
+  );
+  assert.equal(result, "new");
+  assert.deepEqual(delays, [500, 1000]);
+});
+test("settling stops observing immediately on interruption", async () => {
+  const { settle } = require("../app/voice-goal");
+  const controller = new AbortController();
+  let captures = 0;
+  await assert.rejects(
+    settle(
+      () => {
+        captures++;
+        return "old";
+      },
+      "old",
+      controller.signal,
+      () => {},
+      async () => controller.abort(),
+    ),
+    { name: "AbortError" },
+  );
+  assert.equal(captures, 1);
+});

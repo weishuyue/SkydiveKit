@@ -1,3 +1,4 @@
+const { setTimeout: sleep } = require("node:timers/promises");
 const { dictation, typeDictation } = require("./mac-dictation");
 const { displayPlan, startPlan } = require("./mac-display-plan");
 const { displayTarget } = require("./mac-displays");
@@ -226,7 +227,17 @@ class ChatCompletions {
         this.arm();
         this.status("Looking…");
         phase = "screen";
-        const url = before ? before.at(-1) : await this.frame();
+        const url = before
+          ? before.at(-1)
+          : goal?.pendingObservation
+            ? await goals.settle(
+                () => this.frame(),
+                goal.previous,
+                turn.signal,
+                this.progress,
+              )
+            : await this.frame();
+        if (goal) goal.pendingObservation = false;
         if (turn.signal.aborted) return;
         phase = "action";
         if (goal) {
@@ -345,6 +356,13 @@ class ChatCompletions {
           if (goal) {
             const verdict = goals.evaluate(goal, message.content);
             if (verdict.pause) return this.pause(verdict.pause);
+            if (verdict.wait) {
+              this.progress?.("等待页面更新（" + verdict.attempt + "/5）");
+              await sleep(2000, undefined, { signal: turn.signal });
+              turn.signal.throwIfAborted();
+              messages.pop();
+              continue;
+            }
             if (verdict.next) {
               this.progress?.(verdict.next);
               messages.pop();
@@ -437,6 +455,7 @@ class ChatCompletions {
           try {
             result = await this.act(checked);
             if (goal) {
+              goal.pendingObservation = true;
               goal.rounds++;
               goal.stalled = 0;
             }
