@@ -151,3 +151,92 @@ test("settling stops observing immediately on interruption", async () => {
   );
   assert.equal(captures, 1);
 });
+
+test("a delayed screen and a loading reply complete without replaying input", async () => {
+  let calls = 0,
+    actions = 0,
+    frames = 0,
+    final;
+  const client = new DeepSeek(
+    "",
+    {
+      arm() {},
+      cancel() {},
+      status() {},
+      trackGoal() {},
+      error: assert.fail,
+      onPause: () => assert.fail("paused"),
+      frame: () => (++frames < 3 ? "initial" : "updated"),
+      act: () => {
+        actions++;
+        return "submitted";
+      },
+      done: (value) => (final = value),
+    },
+    async () => {
+      calls++;
+      const message =
+        calls === 1
+          ? {
+              tool_calls: [
+                {
+                  id: "once",
+                  type: "function",
+                  function: {
+                    name: "desktop",
+                    arguments: JSON.stringify({
+                      steps: [{ action: "press", text: "right" }],
+                    }),
+                  },
+                },
+              ],
+            }
+          : calls <= 5
+            ? { content: "WAIT: 页面加载中" }
+            : { content: "DONE: 达到512 CURRENT=512" };
+      return Response.json({ choices: [{ message }] });
+    },
+  );
+  try {
+    await client.ask("持续操作直到达到512");
+    assert.equal(actions, 1);
+    assert.equal(calls, 6);
+    assert.ok(frames >= 4);
+    assert.match(final, /达到512/);
+  } finally {
+    client.close();
+  }
+});
+
+test("interrupting a loading wait cannot issue a late model request or input", async () => {
+  let calls = 0;
+  let client;
+  client = new DeepSeek(
+    "",
+    {
+      arm() {},
+      cancel() {},
+      status() {},
+      trackGoal() {},
+      error: assert.fail,
+      done: assert.fail,
+      frame: () => "loading",
+      act: assert.fail,
+      progress: (label) => {
+        if (label.startsWith("等待页面更新")) client.interrupt();
+      },
+    },
+    async () => {
+      calls++;
+      return Response.json({
+        choices: [{ message: { content: "WAIT: 页面加载中" } }],
+      });
+    },
+  );
+  try {
+    await client.ask("持续查询直到完成");
+    assert.equal(calls, 1);
+  } finally {
+    client.close();
+  }
+});

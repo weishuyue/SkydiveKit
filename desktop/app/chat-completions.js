@@ -227,6 +227,7 @@ class ChatCompletions {
         this.arm();
         this.status("Looking…");
         phase = "screen";
+        const observedAction = !!goal?.pendingObservation;
         const url = before
           ? before.at(-1)
           : goal?.pendingObservation
@@ -242,8 +243,8 @@ class ChatCompletions {
         phase = "action";
         if (goal) {
           if (!url) throw Error("No current screen. Paused.");
-          if (goal.rounds && goal.previous === url) goal.unchanged++;
-          else goal.unchanged = 0;
+          if (observedAction && goal.previous === url) goal.unchanged++;
+          else if (goal.previous !== url) goal.unchanged = 0;
           if (goal.unchanged >= 3)
             return this.pause("画面连续没有变化，已暂停。");
           goal.previous = url;
