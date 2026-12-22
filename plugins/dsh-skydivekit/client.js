@@ -2181,6 +2181,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
           h('div',null,new Date(run.time).toLocaleString('zh-CN')),
           h('div',null,(runLabels[run.outcome]||'')+' · 总耗时 '+seconds(run.totalMs)),
           h('div',null,reasons[run.reason]||'任务受阻'),
+          run.outcome!=='completed' && h('div',null,'停止阶段 · '+(stages[run.phase]||run.phase)),
           h('div',{className:'sdk-note'},'模型请求 '+run.requests+' 次 · 成功返回的操作调用 '+run.actions+' 次'),
           h('div',{className:'sdk-note'},Object.entries(stages).map(([key,label])=>label+' '+seconds(run.stages[key])).join(' · ')))),
         runs.length>visible && h('button',{onClick:()=>setVisible(n=>n+20)},'显示更多执行记录')),

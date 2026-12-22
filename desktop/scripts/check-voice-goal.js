@@ -18,7 +18,8 @@ async function testGoal() {
   await win.loadURL("about:blank");
   let value = 64,
     calls = 0,
-    done = false;
+    done = false,
+    report;
   const client = new DeepSeek(
     "",
     {
@@ -54,6 +55,9 @@ async function testGoal() {
         throw Error(msg);
       },
       onPause: () => assert.fail("Unexpected goal pause"),
+      onRunReport: (value) => {
+        report = value;
+      },
       done() {
         assert.equal(value, 512);
         done = true;
@@ -68,6 +72,11 @@ async function testGoal() {
     "请用键盘右方向键让屏幕上的数字翻倍，每次只执行一步，直到达到512。",
   );
   assert.ok(done);
+  assert.equal(report.outcome, "completed");
+  assert.equal(report.requests, calls);
+  assert.equal(report.actions, 3);
+  assert.ok(report.totalMs > 0);
+  console.log("Task metrics", JSON.stringify(report));
   client.close();
   win.destroy();
   console.log("Verified goal at 512 in", calls, "requests");

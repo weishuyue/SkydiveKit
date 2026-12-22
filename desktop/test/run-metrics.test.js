@@ -49,3 +49,29 @@ test("model failures report a fixed phase without including raw exception conten
   assert.ok(!JSON.stringify(report).includes("private-token"));
   client.close();
 });
+
+test("an interrupted request emits one interrupted report", async () => {
+  const reports = [];
+  let client;
+  client = new DeepSeek(
+    "",
+    {
+      arm() {},
+      cancel() {},
+      status() {},
+      frame: () => "fixture",
+      error: assert.fail,
+      done: assert.fail,
+      onRunReport: (r) => reports.push(r),
+    },
+    async () => {
+      client.interrupt();
+      throw new DOMException("cancelled", "AbortError");
+    },
+  );
+  await client.ask("继续当前目标");
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].outcome, "interrupted");
+  assert.equal(reports[0].phase, "request");
+  client.close();
+});

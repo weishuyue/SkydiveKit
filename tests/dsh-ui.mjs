@@ -238,6 +238,10 @@ export async function exercisePanel(url, live, fixture) {
               await clickHistory('历史对话');
               await pane.locator('.sdk-list article').first().waitFor();
               console.log('History date filters, multi-term search, text export and diagnostics passed.');
+              await pane.locator('.sdk-run-history summary').click();
+              await pane.locator('.sdk-run-history article').first().waitFor();
+              assert.match(await pane.locator('.sdk-run-history').innerText(),/总耗时.*秒/);
+              assert.match(await pane.locator('.sdk-run-history').innerText(),/模型请求/);
               await clickHistory('保存到本机');
               await clickHistory('确认保存');
               await clickHistory('关闭保存');
