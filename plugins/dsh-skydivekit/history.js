@@ -9,13 +9,35 @@ function entry({question, answer, time, id}) {
   return { id: typeof id==="string" && /^[a-f0-9-]{36}$/.test(id) ? id : randomUUID(), question: question.slice(0,1000), answer: answer.slice(0,3000), time };
 }
 
+const phases=['asr','screen','request','response','action','wait'];
+function runEntry(data) {
+  const number = n => Number.isSafeInteger(n) && n>=0 && n<=604800000;
+  if (!data || typeof data.question!=='string' || !data.question.trim() ||
+      !['completed','paused','failed','interrupted'].includes(data.outcome) ||
+      !phases.includes(data.phase) || !number(data.totalMs) ||
+      !number(data.requests) || !number(data.actions) ||
+      !Number.isSafeInteger(data.time)) throw Error('Invalid report');
+  const stages={};
+  for(const phase of phases) {
+    if(!number(data.stages?.[phase])) throw Error('Invalid duration');
+    stages[phase]=data.stages[phase];
+  }
+  const reasons=['completed','interrupted','limit','loading','stalled','blocked',...phases];
+  return {question:data.question.slice(0,1000),time:data.time,
+    outcome:data.outcome,reason:reasons.includes(data.reason)?data.reason:'blocked',
+    phase:data.phase,totalMs:data.totalMs,requests:data.requests,actions:data.actions,stages};
+}
+
 // A separate, owner-only file exists only after explicit opt-in. Never copy
 // model context, screenshots, credentials or arbitrary fields from the pipe.
 export function createHistory(dir) {
   const file = join(dir, 'voice-history.json');
+  let runs = [];
   let turns = [], saved = false, error = '', unreadable = false;
   try {
-    turns = JSON.parse(readFileSync(file, 'utf8')).slice(-limit).map(entry);
+    const data = JSON.parse(readFileSync(file, 'utf8'));
+    turns = (Array.isArray(data) ? data : data.turns).slice(-limit).map(entry);
+    runs = Array.isArray(data.runs) ? data.runs.slice(-limit).map(runEntry) : [];
     saved = true;
   } catch (err) {
     if (err.code !== 'ENOENT') {
@@ -27,7 +49,7 @@ export function createHistory(dir) {
     mkdirSync(dir, { recursive:true, mode:0o700 });
     const tmp = file + '.' + randomUUID();
     try {
-      writeFileSync(tmp, JSON.stringify(items), {flag:'wx', mode:0o600});
+      writeFileSync(tmp, JSON.stringify({turns:items,runs}), {flag:'wx', mode:0o600});
       renameSync(tmp,file);
     } finally { rmSync(tmp,{force:true}); }
   }
@@ -39,13 +61,15 @@ export function createHistory(dir) {
     catch { error = '最新对话仅保存在内存中，请检查磁盘权限或空间。'; }
   }
   function snapshot() {
-    return {kind:'success',text:'历史对话',saved,limit,unreadable,error,turns:turns.slice().reverse()};
+    return {kind:'success',text:'历史对话',saved,limit,unreadable,error,runs:runs.slice().reverse(),turns:turns.slice().reverse()};
   }
   function change(action) {
     try {
       if (action === 'clear') {
-        if (saved) write([]);
-        else if (unreadable) rmSync(file,{force:true});
+        const previous = runs;
+        runs = [];
+        try { if (saved) write([]); } catch (err) { runs=previous; throw err; }
+        if (!saved && unreadable) rmSync(file,{force:true});
         unreadable = false;
         turns = [];
       } else if (action === 'save' && !unreadable) {
@@ -59,5 +83,13 @@ export function createHistory(dir) {
     } catch { error = '历史记录未修改，请检查本机文件权限后重试。'; }
     return snapshot();
   }
-  return {record,snapshot,change};
+  function recordRun(data) {
+    runs.push(runEntry({...data,time:Date.now()}));
+    if(runs.length>limit) runs.shift();
+    if(saved) {
+      try { write(turns); error=''; }
+      catch { error='执行记录仅保存在内存中，请检查磁盘权限或空间。'; }
+    }
+  }
+  return {record,recordRun,snapshot,change};
 }

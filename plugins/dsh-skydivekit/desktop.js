@@ -218,6 +218,10 @@ export function createDesktop(start = launch, ctx, direct = useKeychain(),
         return;
       }
       if (run.ready && listen) {
+        if (line.startsWith('runreport ')) {
+          try { log.recordRun(JSON.parse(line.slice(10))); } catch {}
+          return;
+        }
         if (run.listening && line.startsWith('dialogue ')) {
           try {
             log.record(JSON.parse(line.slice(9)));

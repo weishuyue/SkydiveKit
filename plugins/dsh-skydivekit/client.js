@@ -2129,6 +2129,15 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
       } catch { setNotice('导出失败，请重试或复制对话。'); }
       finally { if(url) setTimeout(()=>URL.revokeObjectURL(url),1000); }
     }
+    const runLabels={completed:'正常结束',paused:'已暂停',failed:'失败',interrupted:'用户打断'};
+    const reasons={completed:'流程正常结束',interrupted:'任务被停止或新指令打断',
+      limit:'达到执行轮次上限',loading:'页面等待超限',stalled:'连续无进展',blocked:'任务受阻',
+      asr:'语音识别失败',screen:'屏幕观察失败',request:'模型请求失败',
+      response:'模型回复处理失败',action:'桌面操作或校验失败',wait:'等待过程失败'};
+    const stages={asr:'转写',screen:'屏幕观察',request:'请求等待',response:'回复处理',action:'准备与执行',wait:'等待页面'};
+    const seconds=value=>(value/1000).toFixed(1)+' 秒';
+    const runs=(data?.runs || []).filter(run=>run.time>=since &&
+      words.every(word=>(run.question+' '+(runLabels[run.outcome]||'')+' '+(reasons[run.reason]||'')).toLowerCase().includes(word)));
     const prompts = {
       clearHistory:'清空全部历史？包括未显示的记录，清空后无法恢复。',
       saveHistory:'将已有和后续对话以明文保存在这台 Mac 上，最多 100 轮。仅保存文字和时间。',
@@ -2144,7 +2153,7 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
         h('span',null,terms || period!=='all' ? '找到 '+rows.length+' 轮' : '最近 '+all.length+' 轮'),
         h('button',{disabled:busy||!data,onClick:()=>{setNotice('');void refresh();}},'刷新'),
         h('button',{disabled:busy||offline||!rows.length,onClick:exportHistory},'导出结果'),
-        h('button',{disabled:busy||(!all.length&&!data?.unreadable),onClick:()=>setConfirm('clearHistory')},'清空历史')),
+        h('button',{disabled:busy||(!all.length&&!data?.runs?.length&&!data?.unreadable),onClick:()=>setConfirm('clearHistory')},'清空历史')),
       offline && h('div',{role:'alert'},'暂时无法读取对话。',h('button',{onClick:()=>void refresh()},'重试')),
       data?.error && h('div',{role:'alert'},data.error),
       confirm && h('div',{className:'sdk-confirm'},
@@ -2163,6 +2172,18 @@ window.__ModuleLoader__.load({ id: 'dsh-skydivekit', factory(require) {
                 h('details',null,h('summary',null,'查看完整回答'),h('p',null,answer)) : h('p',null,answer));
           })),
       rows.length>visible && h('button',{onClick:()=>setVisible(n=>n+20)},'显示更多（还有 '+(rows.length-visible)+' 轮）'),
+      h('details',{className:'sdk-run-history'},
+        h('summary',null,'执行记录（'+runs.length+'）'),
+        h('p',{className:'sdk-note'},'从开始处理指令计时，不含开口前的时间。“准备与执行”包含操作确认；正常结束不代表已独立核实任务结果。'),
+        !runs.length && h('p',null,'当前筛选下暂无执行记录。'),
+        runs.slice(0,visible).map((run,i)=>h('article',{key:run.time+'-'+i,className:'sdk-confirm'},
+          h('strong',null,run.question),
+          h('div',null,new Date(run.time).toLocaleString('zh-CN')),
+          h('div',null,(runLabels[run.outcome]||'')+' · 总耗时 '+seconds(run.totalMs)),
+          h('div',null,reasons[run.reason]||'任务受阻'),
+          h('div',{className:'sdk-note'},'模型请求 '+run.requests+' 次 · 成功返回的操作调用 '+run.actions+' 次'),
+          h('div',{className:'sdk-note'},Object.entries(stages).map(([key,label])=>label+' '+seconds(run.stages[key])).join(' · ')))),
+        runs.length>visible && h('button',{onClick:()=>setVisible(n=>n+20)},'显示更多执行记录')),
       h('div',{'aria-live':'polite'},notice),
       data && h('div',{className:'sdk-tools'},
         h('span',null,data.saved?'本机保存 · 最近 100 轮':'仅本次运行 · 退出 DSH 后清除'),

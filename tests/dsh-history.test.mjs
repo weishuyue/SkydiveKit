@@ -55,3 +55,19 @@ test('history rows retain identity through polling, append and saved reload', t=
   assert.equal(createHistory(dir).snapshot().turns[1].id,id);
   assert.notEqual(log.snapshot().turns[0].id,id);
 });
+
+test('execution reports share opt-in retention and clearing with history', t=>{
+  const {dir,file}=fixture(t);
+  const log=createHistory(dir);
+  const report={question:'目标512',outcome:'paused',reason:'stalled',phase:'action',
+    totalMs:12,requests:2,actions:1,
+    stages:{asr:1,screen:2,request:3,response:2,action:4,wait:0},secret:'excluded'};
+  log.recordRun(report);
+  assert.equal(existsSync(file),false);
+  log.change('save');
+  assert.equal(createHistory(dir).snapshot().runs[0].reason,'stalled');
+  assert.doesNotMatch(readFileSync(file,'utf8'),/excluded/);
+  assert.throws(()=>log.recordRun({...report,totalMs:NaN}));
+  log.change('clear');
+  assert.equal(createHistory(dir).snapshot().runs.length,0);
+});
