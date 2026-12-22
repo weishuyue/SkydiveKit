@@ -1081,6 +1081,7 @@ function connect() {
               : undefined,
             progress: (value) => ui("progress", value),
             onPause: () => pauseTurn(),
+            onRunReport: (report) => dsh.runReport(report),
             showPending: () => visibility?.restore(),
             prepareAction: () => {
               prepare();

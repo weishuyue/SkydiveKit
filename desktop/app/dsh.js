@@ -156,7 +156,12 @@ function dialogue(question, answer) {
         "\n",
     );
 }
+function runReport(report) {
+  if (oneClick && channel?.writable)
+    channel.write("runreport " + JSON.stringify(report) + "\n");
+}
 module.exports = {
+  runReport,
   attach,
   oneClick,
   keychain,

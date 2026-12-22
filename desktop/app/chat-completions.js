@@ -70,7 +70,31 @@ class ChatCompletions {
     preview?.stop();
     this.speechPreview = null;
     this.recent?.clear();
-    let phase = "action";
+    let phase = "action",
+      outcome = "completed",
+      reason = "completed";
+    let question = text || "";
+    const metrics = require("./run-metrics").runMetrics();
+    const setPhase = (next) => {
+      phase = next;
+      metrics.move(next);
+    };
+    const pause = (message) => {
+      outcome = "paused";
+      reason = /上限/.test(message)
+        ? "limit"
+        : /等待/.test(message)
+          ? "loading"
+          : /没有变化|没有可执行/.test(message)
+            ? "stalled"
+            : "blocked";
+      return this.pause(message);
+    };
+    const act = async (...args) => {
+      const result = await this.act(...args);
+      metrics.action();
+      return result;
+    };
     let compare = false,
       before;
     try {
@@ -78,12 +102,13 @@ class ChatCompletions {
       if (spoken) {
         this.arm();
         this.status("Transcribing locally…");
-        phase = "asr";
+        setPhase("asr");
         text = await this.speech.transcript(audio, turn.signal, pending);
-        phase = "action";
+        setPhase("action");
         if (turn.signal.aborted) return;
         if (this.stopPhrase?.(text) && this.endVoice) return this.endVoice();
         if (!text || this.reviewOnly) return this.done("Listening…");
+        question = text;
         const originalGoal = this.onTranscript?.(text);
         if (typeof originalGoal === "string" && originalGoal) {
           resuming = true;
@@ -107,7 +132,7 @@ class ChatCompletions {
       if (plan) {
         this.arm();
         if (routedTrip && !(await routedTrip.pin(turn.signal, true)))
-          return this.pause(routedTrip.stopped);
+          return pause(routedTrip.stopped);
         destination = await startPlan(this, plan, turn.signal);
         if (turn.signal.aborted) return;
         if (!destination.check) return this.done(destination.message);
@@ -151,8 +176,8 @@ class ChatCompletions {
               /^(?:primary\+[1-9a]|ctrl\+(?:shift\+)?tab)$/i.test(step.text)))
         ) {
           if (destination && !(await destination.check()))
-            return this.pause(destination.stopped);
-          const result = await this.act(
+            return pause(destination.stopped);
+          const result = await act(
             validate([step], this.constructor.macWindows),
             true,
           );
@@ -226,27 +251,32 @@ class ChatCompletions {
         }
         this.arm();
         this.status("Looking…");
-        phase = "screen";
+        setPhase("screen");
         const observedAction = !!goal?.pendingObservation;
         const url = before
           ? before.at(-1)
           : goal?.pendingObservation
             ? await goals.settle(
-                () => this.frame(),
+                () => {
+                  setPhase("screen");
+                  return this.frame();
+                },
                 goal.previous,
                 turn.signal,
-                this.progress,
+                (value) => {
+                  setPhase("wait");
+                  this.progress?.(value);
+                },
               )
             : await this.frame();
         if (goal) goal.pendingObservation = false;
         if (turn.signal.aborted) return;
-        phase = "action";
+        setPhase("action");
         if (goal) {
           if (!url) throw Error("No current screen. Paused.");
           if (observedAction && goal.previous === url) goal.unchanged++;
           else if (goal.previous !== url) goal.unchanged = 0;
-          if (goal.unchanged >= 3)
-            return this.pause("画面连续没有变化，已暂停。");
+          if (goal.unchanged >= 3) return pause("画面连续没有变化，已暂停。");
           goal.previous = url;
         }
         const sequence = before ?? (compare && preview.comparison(url));
@@ -259,7 +289,7 @@ class ChatCompletions {
           (pointing ? await this.observe(url, false) : await this.observe(url));
         if (turn.signal.aborted) return;
         if (!i && !routedTrip && trip && !(await trip.pin(turn.signal)))
-          return this.pause(trip.stopped);
+          return pause(trip.stopped);
         const content = [
           messages.length > prefix
             ? {
@@ -292,7 +322,7 @@ class ChatCompletions {
         messages.push({ role: "user", content });
         this.status("Thinking…");
         if (destination && !(await destination.check()))
-          return this.pause(destination.stopped);
+          return pause(destination.stopped);
         // The capture is complete. Keep Stop and partial answers visible
         // while the model is working, without activating the bar.
         this.showPending?.();
@@ -300,7 +330,8 @@ class ChatCompletions {
           turn.signal,
           AbortSignal.timeout(90000),
         ]);
-        phase = "request";
+        setPhase("request");
+        metrics.request();
         const res = await this.request(endpoint, {
           method: "POST",
           redirect: "error",
@@ -338,7 +369,7 @@ class ChatCompletions {
             }[res.status] ||
               label + " returned " + res.status + ". Check model availability.",
           );
-        phase = "response";
+        setPhase("response");
         const message = await readMessage(
           res,
           requestSignal,
@@ -351,14 +382,15 @@ class ChatCompletions {
         if (!message) throw Error("No response from " + label + ".");
         if (!message.tool_calls?.length) {
           if (pointing) return this.done(pointing.missing);
-          if (trip && !trip.returned) return this.pause(trip.stopped);
+          if (trip && !trip.returned) return pause(trip.stopped);
           if (typeof message.content !== "string" || !message.content.trim())
             throw Error("No answer from this model.");
           if (goal) {
             const verdict = goals.evaluate(goal, message.content);
-            if (verdict.pause) return this.pause(verdict.pause);
+            if (verdict.pause) return pause(verdict.pause);
             if (verdict.wait) {
               this.progress?.("等待页面更新（" + verdict.attempt + "/5）");
+              setPhase("wait");
               await sleep(2000, undefined, { signal: turn.signal });
               turn.signal.throwIfAborted();
               messages.pop();
@@ -389,15 +421,15 @@ class ChatCompletions {
           throw Error("Unsupported tool request.");
         // A text prefix can still be followed by a tool. Clear the bar
         // before checking the actual destination or comparing pixels.
-        phase = "action";
+        setPhase("action");
         if (this.prepareAction) {
           await this.prepareAction();
           turn.signal.throwIfAborted();
         }
         if (destination && !(await destination.check()))
-          return this.pause(destination.stopped);
+          return pause(destination.stopped);
         destination = undefined;
-        phase = "response";
+        setPhase("response");
         const call = message.tool_calls[0];
         if (typeof call.id !== "string" || seen.has(call.id))
           throw Error("Paused · Duplicate tool request.");
@@ -420,8 +452,8 @@ class ChatCompletions {
           const marks = validate([
             { action: "label", x, y, text: pointing.text },
           ]);
-          phase = "action";
-          await this.act(marks);
+          setPhase("action");
+          await act(marks);
           if (!turn.signal.aborted) this.done("Marked");
           return;
         }
@@ -440,21 +472,21 @@ class ChatCompletions {
           Array.isArray(steps) &&
           steps[0]?.action === "return_window"
         ) {
-          phase = "action";
+          setPhase("action");
           destination = await trip.restore(
             steps,
             i > 0 || !!routedTrip,
             turn.signal,
           );
-          if (!destination) return this.pause(trip.stopped);
+          if (!destination) return pause(trip.stopped);
           result =
             "Returned to the verified original window. Inspect its current tab and contents.";
         } else {
           const checked = validate(steps, this.constructor.macWindows);
-          phase = "action";
+          setPhase("action");
           skipped = false;
           try {
-            result = await this.act(checked);
+            result = await act(checked);
             if (goal) {
               goal.pendingObservation = true;
               goal.rounds++;
@@ -484,10 +516,12 @@ class ChatCompletions {
           content: result || "Executed",
         });
       }
-      if (goal) return this.pause("已达到本轮执行上限，点击开始可继续目标。");
+      if (goal) return pause("已达到本轮执行上限，点击开始可继续目标。");
       throw Error("Paused after 20 steps.");
     } catch (e) {
       if (turn.signal.aborted) return;
+      outcome = "failed";
+      reason = phase;
       const notice = this.recoverTurn?.(phase, e);
       if (!notice) return this.fail(e.message, phase);
       // Cancel outstanding work and discard this turn. A fresh utterance
@@ -496,6 +530,20 @@ class ChatCompletions {
       this.shortcuts.reset();
       this.done(notice);
     } finally {
+      if (turn.signal.aborted && outcome === "completed") {
+        outcome = "interrupted";
+        reason = "interrupted";
+      }
+      if (!question && (pending?.stream || audio) && phase === "asr")
+        question = "语音指令（转写未完成）";
+      if (question.trim()) {
+        try {
+          this.onRunReport?.({
+            question: question.slice(0, 1000),
+            ...metrics.finish(outcome, reason),
+          });
+        } catch {}
+      }
       if (this.turn === turn) this.turn = null;
     }
   }
