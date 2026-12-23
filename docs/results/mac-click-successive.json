@@ -1,0 +1,189 @@
+{
+  "scope": "Two ordered clicks, each target moves before its first input. Same Mac isolated app and official DeepSeek connection.",
+  "runs": [
+    {
+      "build": "before",
+      "mode": "deepseek-fixture",
+      "external": true,
+      "results": [
+        {
+          "scenario": "successive",
+          "sample": 1,
+          "expected": [
+            "normal",
+            "right"
+          ],
+          "clicks": [
+            "normal"
+          ],
+          "passed": false,
+          "expectedOutcome": "two-ordered-hits",
+          "route": "accessibility",
+          "reason": "Paused · The target changed. Ask again.",
+          "calls": 3,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 120,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 315,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 220,
+              "y": 462
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        }
+      ]
+    },
+    {
+      "build": "after",
+      "mode": "deepseek-fixture",
+      "external": true,
+      "results": [
+        {
+          "scenario": "successive",
+          "sample": 1,
+          "expected": [
+            "normal",
+            "right"
+          ],
+          "clicks": [
+            "normal",
+            "right"
+          ],
+          "passed": true,
+          "expectedOutcome": "two-ordered-hits",
+          "route": "accessibility",
+          "reason": "",
+          "calls": 5,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 120,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 315,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 220,
+              "y": 462
+            },
+            {
+              "action": "click",
+              "x": 415,
+              "y": 462
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        },
+        {
+          "scenario": "successive",
+          "sample": 2,
+          "expected": [
+            "normal",
+            "right"
+          ],
+          "clicks": [
+            "normal",
+            "right"
+          ],
+          "passed": true,
+          "expectedOutcome": "two-ordered-hits",
+          "route": "accessibility",
+          "reason": "",
+          "calls": 5,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 120,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 315,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 220,
+              "y": 462
+            },
+            {
+              "action": "click",
+              "x": 415,
+              "y": 462
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        },
+        {
+          "scenario": "successive",
+          "sample": 3,
+          "expected": [
+            "normal",
+            "right"
+          ],
+          "clicks": [
+            "normal",
+            "right"
+          ],
+          "passed": true,
+          "expectedOutcome": "two-ordered-hits",
+          "route": "accessibility",
+          "reason": "",
+          "calls": 5,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 120,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 315,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 220,
+              "y": 462
+            },
+            {
+              "action": "click",
+              "x": 415,
+              "y": 462
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        }
+      ]
+    }
+  ]
+}

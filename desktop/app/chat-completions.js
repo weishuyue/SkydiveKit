@@ -487,6 +487,9 @@ class ChatCompletions {
           skipped = false;
           try {
             result = await act(checked);
+            // Each later action gets one fresh observation if its target moves.
+            // Consecutive unsent attempts remain bounded; completed input is never replayed.
+            refreshed = false;
             if (goal) {
               goal.pendingObservation = true;
               goal.rounds++;

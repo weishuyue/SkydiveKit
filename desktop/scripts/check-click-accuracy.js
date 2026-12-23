@@ -10,6 +10,9 @@ const native = require("../app/native");
 app.setPath("userData", mkdtempSync(join(tmpdir(), "skydive-click-")));
 const results = [];
 const live = process.argv.includes("--live");
+const successive = process.argv.includes("--successive");
+if (successive && !(live && process.argv.includes("--external")))
+  throw Error("Successive test requires --live --external");
 const repeats = Number(
   process.argv.find((arg) => arg.startsWith("--repeat="))?.split("=")[1] || 1,
 );
@@ -43,19 +46,13 @@ async function run() {
   });
   try {
     for (let sample = 1; sample <= repeats; sample++)
-      for (const scenario of [
-        "normal",
-        "tiny",
-        "left",
-        "right",
-        "scroll",
-        "move",
-        "stale",
-      ]) {
+      for (const scenario of successive
+        ? ["successive"]
+        : ["normal", "tiny", "left", "right", "scroll", "move", "stale"]) {
         const id =
           scenario === "scroll"
             ? "below"
-            : ["move", "stale"].includes(scenario)
+            : ["move", "stale", "successive"].includes(scenario)
               ? "normal"
               : scenario;
         if (scenario === "scroll")
@@ -64,7 +61,9 @@ async function run() {
           const b = win.getBounds();
           await win.setPosition(b.x + 35, b.y + 20);
         }
-        await js("document.querySelector('#normal').style.transform=''");
+        await js(
+          "for (const id of ['normal','right']) document.getElementById(id).style.transform=''",
+        );
         await win.focus();
         await wait(220);
         guard.clearObservation();
@@ -82,13 +81,25 @@ async function run() {
           route = "coordinate",
           calls = 0;
         const proposed = [];
-        let displaced = false;
+        const displaced = new Set();
         const dispatch = async (step) => {
           proposed.push(step);
-          if (scenario === "stale" && !displaced) {
-            displaced = true;
+          const completed = await js("clicked.slice(" + before + ")");
+          const target =
+            scenario === "successive"
+              ? completed.length
+                ? "right"
+                : "normal"
+              : "normal";
+          if (
+            (scenario === "stale" || scenario === "successive") &&
+            !displaced.has(target)
+          ) {
+            displaced.add(target);
             await js(
-              "document.querySelector('#normal').style.transform='translateX(160px)'",
+              "document.getElementById(" +
+                JSON.stringify(target) +
+                ").style.transform='translateX(160px)'",
             );
             await wait(100);
           }
@@ -116,7 +127,10 @@ async function run() {
             );
           }
           await wait(180);
-          return "Click sent. Inspect the new image and report completion without clicking again.";
+          await guard.after(step, false);
+          return successive
+            ? "Click sent. Inspect the new image and continue only with the remaining requested target. Never repeat a completed click."
+            : "Click sent. Inspect the new image and report completion without clicking again.";
         };
         let client;
         try {
@@ -151,12 +165,15 @@ async function run() {
                 },
               },
               (...args) => {
-                if (++calls > 3) throw Error("Fixture request budget");
+                if (++calls > (successive ? 7 : 3))
+                  throw Error("Fixture request budget");
                 return request(...args);
               },
             );
             await client.ask(
-              "点击" + names[scenario] + "，只点击一次，然后报告完成。",
+              successive
+                ? "先点击普通按钮一次，再点击右侧的打开按钮一次。按顺序执行，每次工具调用只允许一个点击动作，完成后报告。"
+                : "点击" + names[scenario] + "，只点击一次，然后报告完成。",
             );
           } else {
             await guard.observe(await capture(), true);
@@ -170,16 +187,20 @@ async function run() {
         results.push({
           scenario,
           sample,
-          expected: id,
+          expected: successive ? ["normal", "right"] : id,
           clicks,
           passed:
             scenario === "stale" && !(external && live)
               ? clicks.length === 0 && !!reason
-              : clicks.length === 1 && clicks[0] === id,
+              : successive
+                ? clicks.join(",") === "normal,right"
+                : clicks.length === 1 && clicks[0] === id,
           expectedOutcome:
             scenario === "stale" && !(external && live)
               ? "reject-stale"
-              : "one-hit",
+              : successive
+                ? "two-ordered-hits"
+                : "one-hit",
           route,
           reason,
           calls,

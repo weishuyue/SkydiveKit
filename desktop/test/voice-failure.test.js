@@ -175,3 +175,69 @@ test("DeepSeek follows approval mode and re-plans one unsent click at most once"
     client.close();
   }
 });
+
+test("a later unsent click can refresh after a completed action, without replaying it", async () => {
+  let attempts = 0,
+    frames = 0,
+    result;
+  const sent = [];
+  const client = new DeepSeek(
+    "",
+    {
+      unattended: true,
+      arm() {},
+      status() {},
+      cancel() {},
+      error: assert.fail,
+      frame: () => "screen" + ++frames,
+      recoverTurn: (phase, error) => turnNotice(phase, error)?.text,
+      done: (text) => {
+        result = text;
+      },
+      act(steps) {
+        attempts++;
+        assert.equal(steps[0].x, frames * 100);
+        if (attempts === 1 || attempts === 3)
+          throw Object.assign(
+            Error("Paused · The target changed. Ask again."),
+            {
+              code: "CLICK_NOT_SENT",
+            },
+          );
+        sent.push(steps[0].x);
+      },
+    },
+    async (_, opts) => {
+      const { messages } = JSON.parse(opts.body);
+      if (frames === 2 || frames === 4)
+        assert.match(messages.at(-2).content, /No click was sent/);
+      const message =
+        frames === 5
+          ? { content: "both done" }
+          : {
+              tool_calls: [
+                {
+                  id: "click" + frames,
+                  type: "function",
+                  function: {
+                    name: "desktop",
+                    arguments: JSON.stringify({
+                      steps: [{ action: "click", x: frames * 100, y: 230 }],
+                    }),
+                  },
+                },
+              ],
+            };
+      return Response.json({ choices: [{ message }] });
+    },
+  );
+  try {
+    await client.ask("click first, then second");
+    assert.equal(result, "both done");
+    assert.equal(attempts, 4);
+    assert.deepEqual(sent, [200, 400]);
+    assert.equal(frames, 5);
+  } finally {
+    client.close();
+  }
+});
