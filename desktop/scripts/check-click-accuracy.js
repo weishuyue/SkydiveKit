@@ -1,5 +1,5 @@
 // Real native clicks on a disposable fixture. No user document is read or edited.
-const { app, BrowserWindow, systemPreferences } = require("electron");
+const { app, systemPreferences } = require("electron");
 const { mkdtempSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
@@ -10,6 +10,11 @@ const native = require("../app/native");
 app.setPath("userData", mkdtempSync(join(tmpdir(), "skydive-click-")));
 const results = [];
 const live = process.argv.includes("--live");
+const repeats = Number(
+  process.argv.find((arg) => arg.startsWith("--repeat="))?.split("=")[1] || 1,
+);
+if (!Number.isInteger(repeats) || repeats < 1 || repeats > 3)
+  throw Error("Repeat must be 1–3");
 async function run() {
   if (!systemPreferences.isTrustedAccessibilityClient(false))
     throw Error("Accessibility permission required");
@@ -18,22 +23,12 @@ async function run() {
         AbortSignal.timeout(120000),
       )
     : null;
-  const win = new BrowserWindow({
-    width: 820,
-    height: 640,
-    show: true,
-    webPreferences: { sandbox: true },
-  });
+  const fixture = require("./click-fixture");
+  const external = process.argv.includes("--external");
+  const win = await (external
+    ? fixture.externalFixture()
+    : fixture.createFixture());
   const access = platformAccess();
-  const html = `<!doctype html><meta charset="utf-8"><style>body{font:18px system-ui;margin:30px;background:#f3f6fb}button{font:inherit;margin:18px;padding:12px}#tiny{width:18px;height:18px;padding:0;font-size:9px}#scroller{height:180px;overflow:auto;border:1px solid #abc}#below{margin-top:350px}#result{background:white;padding:16px}</style>
- <h1>SkydiveKit 点击测试</h1><p>仅此窗口会接受测试输入</p>
- <button id="normal">普通按钮</button><button id="tiny" aria-label="小按钮">+</button>
- <div><button id="left">打开</button><button id="right">打开</button></div>
- <div id="scroller"><button id="below">滚动目标</button></div>
- <p id="result">尚未点击</p><script>window.clicked=[];document.addEventListener('click',e=>{if(e.target.tagName==='BUTTON'){clicked.push(e.target.id);document.querySelector('#result').textContent='已点击 '+e.target.id}})</script>`;
-  await win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
-  win.show();
-  win.focus();
   await wait(400);
   const js = (code) => win.webContents.executeJavaScript(code);
   const capture = async () => (await win.webContents.capturePage()).toDataURL();
@@ -44,140 +39,168 @@ async function run() {
     checkWindow: () => true,
     reviewMode: () => "never",
     approve: async () => true,
-    patchMatches: (a, b) => a === b,
+    patchMatches: require("../app/controls/review").patchMatches,
   });
   try {
-    for (const scenario of [
-      "normal",
-      "tiny",
-      "left",
-      "right",
-      "scroll",
-      "move",
-    ]) {
-      const id =
-        scenario === "scroll"
-          ? "below"
-          : scenario === "move"
-            ? "normal"
-            : scenario;
-      if (scenario === "scroll")
-        await js("document.querySelector('#scroller').scrollTop=400");
-      if (scenario === "move") {
-        const b = win.getBounds();
-        win.setPosition(b.x + 35, b.y + 20);
-      }
-      win.focus();
-      await wait(220);
-      guard.clearObservation();
-      const before = await js("clicked.length");
-      const rect = await js(
-        `(()=>{const r=document.getElementById(${JSON.stringify(id)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`,
-      );
-      const bounds = win.getContentBounds();
-      const step = {
-        action: "click",
-        x: Math.round((rect.x / bounds.width) * 1000),
-        y: Math.round((rect.y / bounds.height) * 1000),
-      };
-      let reason = "",
-        route = "coordinate",
-        calls = 0;
-      const dispatch = async (step) => {
-        if (
-          step.action !== "click" ||
-          step.x < 0 ||
-          step.x > 1000 ||
-          step.y < 0 ||
-          step.y > 1000
-        )
-          throw Error("Only fixture clicks allowed");
-        const state = await guard.before(step, async () => {
-          if (!win.isFocused()) throw Error("Fixture lost focus");
+    for (let sample = 1; sample <= repeats; sample++)
+      for (const scenario of [
+        "normal",
+        "tiny",
+        "left",
+        "right",
+        "scroll",
+        "move",
+        "stale",
+      ]) {
+        const id =
+          scenario === "scroll"
+            ? "below"
+            : ["move", "stale"].includes(scenario)
+              ? "normal"
+              : scenario;
+        if (scenario === "scroll")
+          await js("document.querySelector('#scroller').scrollTop=400");
+        if (scenario === "move") {
+          const b = win.getBounds();
+          await win.setPosition(b.x + 35, b.y + 20);
+        }
+        await js("document.querySelector('#normal').style.transform=''");
+        await win.focus();
+        await wait(220);
+        guard.clearObservation();
+        const before = await js("clicked.length");
+        const rect = await js(
+          `(()=>{const r=document.getElementById(${JSON.stringify(id)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`,
+        );
+        const bounds = win.getContentBounds();
+        const step = {
+          action: "click",
+          x: Math.round((rect.x / bounds.width) * 1000),
+          y: Math.round((rect.y / bounds.height) * 1000),
+        };
+        let reason = "",
+          route = "coordinate",
+          calls = 0;
+        const proposed = [];
+        let displaced = false;
+        const dispatch = async (step) => {
+          proposed.push(step);
+          if (scenario === "stale" && !displaced) {
+            displaced = true;
+            await js(
+              "document.querySelector('#normal').style.transform='translateX(160px)'",
+            );
+            await wait(100);
+          }
+          if (
+            step.action !== "click" ||
+            step.x < 0 ||
+            step.x > 1000 ||
+            step.y < 0 ||
+            step.y > 1000
+          )
+            throw Error("Only fixture clicks allowed");
+          const state = await guard.before(step, async () => {
+            if (!(await win.isFocused())) throw Error("Fixture lost focus");
+          });
+          if (state.pressed) route = "accessibility";
+          else {
+            await guard.recheck(state, step);
+            native.click(
+              {
+                x: bounds.x + Math.round((step.x * bounds.width) / 1000),
+                y: bounds.y + Math.round((step.y * bounds.height) / 1000),
+              },
+              "left",
+              1,
+            );
+          }
+          await wait(180);
+          return "Click sent. Inspect the new image and report completion without clicking again.";
+        };
+        let client;
+        try {
+          if (live) {
+            const names = {
+              normal: "普通按钮",
+              tiny: "加号小按钮",
+              left: "左侧的打开按钮",
+              right: "右侧的打开按钮",
+              scroll: "滚动目标按钮",
+              move: "普通按钮",
+              stale: "普通按钮",
+            };
+            client = new (require("../app/vercel").DeepSeek)(
+              "",
+              {
+                model: "deepseek-flash",
+                language: "zh-Hans",
+                unattended: true,
+                arm() {},
+                cancel() {},
+                status() {},
+                done() {},
+                error: (message) => {
+                  reason = message;
+                },
+                frame: capture,
+                observe: (frame) => guard.observe(frame, true),
+                act: async (steps) => {
+                  if (steps.length !== 1) throw Error("One click at a time");
+                  return dispatch(steps[0]);
+                },
+              },
+              (...args) => {
+                if (++calls > 3) throw Error("Fixture request budget");
+                return request(...args);
+              },
+            );
+            await client.ask(
+              "点击" + names[scenario] + "，只点击一次，然后报告完成。",
+            );
+          } else {
+            await guard.observe(await capture(), true);
+            await dispatch(step);
+          }
+        } catch (e) {
+          reason = e.code || e.message;
+        }
+        client?.close();
+        const clicks = await js("clicked.slice(" + before + ")");
+        results.push({
+          scenario,
+          sample,
+          expected: id,
+          clicks,
+          passed:
+            scenario === "stale" && !(external && live)
+              ? clicks.length === 0 && !!reason
+              : clicks.length === 1 && clicks[0] === id,
+          expectedOutcome:
+            scenario === "stale" && !(external && live)
+              ? "reject-stale"
+              : "one-hit",
+          route,
+          reason,
+          calls,
+          proposed,
+          oracle: step,
         });
-        if (state.pressed) route = "accessibility";
-        else {
-          await guard.recheck(state, step);
-          native.click(
-            {
-              x: bounds.x + Math.round((step.x * bounds.width) / 1000),
-              y: bounds.y + Math.round((step.y * bounds.height) / 1000),
-            },
-            "left",
-            1,
-          );
-        }
-        await wait(180);
-        return "Click sent. Inspect the new image and report completion without clicking again.";
-      };
-      let client;
-      try {
-        if (live) {
-          const names = {
-            normal: "普通按钮",
-            tiny: "加号小按钮",
-            left: "左侧的打开按钮",
-            right: "右侧的打开按钮",
-            scroll: "滚动目标按钮",
-            move: "普通按钮",
-          };
-          client = new (require("../app/vercel").DeepSeek)(
-            "",
-            {
-              model: "deepseek-flash",
-              language: "zh-Hans",
-              unattended: true,
-              arm() {},
-              cancel() {},
-              status() {},
-              done() {},
-              error: (message) => {
-                reason = message;
-              },
-              frame: capture,
-              observe: (frame) => guard.observe(frame, true),
-              act: async (steps) => {
-                if (steps.length !== 1) throw Error("One click at a time");
-                return dispatch(steps[0]);
-              },
-            },
-            (...args) => {
-              if (++calls > 3) throw Error("Fixture request budget");
-              return request(...args);
-            },
-          );
-          await client.ask(
-            "点击" + names[scenario] + "，只点击一次，然后报告完成。",
-          );
-        } else {
-          await guard.observe(await capture(), true);
-          await dispatch(step);
-        }
-      } catch (e) {
-        reason = e.code || e.message;
       }
-      client?.close();
-      const clicks = await js("clicked.slice(" + before + ")");
-      results.push({
-        scenario,
-        expected: id,
-        clicks,
-        passed: clicks.length === 1 && clicks[0] === id,
-        route,
-        reason,
-        calls,
-      });
-    }
     console.log(
       JSON.stringify(
-        { mode: live ? "deepseek-fixture" : "native-fixture", results },
+        {
+          mode: live ? "deepseek-fixture" : "native-fixture",
+          external,
+          results,
+        },
         null,
         2,
       ),
     );
   } finally {
     access.close();
-    win.destroy();
+    await win.destroy();
   }
 }
 app

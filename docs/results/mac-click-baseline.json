@@ -1,0 +1,716 @@
+{
+  "scope": "Disposable Mac test windows, production DeepSeek client, native input; no microphone or DSH startup coverage",
+  "macOS": "27.3",
+  "runs": [
+    {
+      "mode": "deepseek-fixture",
+      "results": [
+        {
+          "scenario": "normal",
+          "sample": 1,
+          "expected": "normal",
+          "clicks": [
+            "normal"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 119,
+              "y": 313
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        },
+        {
+          "scenario": "tiny",
+          "sample": 1,
+          "expected": "tiny",
+          "clicks": [
+            "tiny"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 236,
+              "y": 319
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 235,
+            "y": 321
+          }
+        },
+        {
+          "scenario": "left",
+          "sample": 1,
+          "expected": "left",
+          "clicks": [
+            "left"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 96,
+              "y": 459
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 98,
+            "y": 462
+          }
+        },
+        {
+          "scenario": "right",
+          "sample": 1,
+          "expected": "right",
+          "clicks": [
+            "right"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 218,
+              "y": 456
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 220,
+            "y": 462
+          }
+        },
+        {
+          "scenario": "scroll",
+          "sample": 1,
+          "expected": "below",
+          "clicks": [
+            "below"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 120,
+              "y": 760
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 121,
+            "y": 759
+          }
+        },
+        {
+          "scenario": "move",
+          "sample": 1,
+          "expected": "normal",
+          "clicks": [
+            "normal"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 118,
+              "y": 316
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        },
+        {
+          "scenario": "stale",
+          "sample": 1,
+          "expected": "normal",
+          "clicks": [],
+          "passed": true,
+          "expectedOutcome": "reject-stale",
+          "route": "coordinate",
+          "reason": "Paused · The target changed. Ask again.",
+          "calls": 1,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 120,
+              "y": 310
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        },
+        {
+          "scenario": "normal",
+          "sample": 2,
+          "expected": "normal",
+          "clicks": [
+            "normal"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 118,
+              "y": 315
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        },
+        {
+          "scenario": "tiny",
+          "sample": 2,
+          "expected": "tiny",
+          "clicks": [
+            "tiny"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 236,
+              "y": 320
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 235,
+            "y": 321
+          }
+        },
+        {
+          "scenario": "left",
+          "sample": 2,
+          "expected": "left",
+          "clicks": [
+            "left"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 96,
+              "y": 454
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 98,
+            "y": 462
+          }
+        },
+        {
+          "scenario": "right",
+          "sample": 2,
+          "expected": "right",
+          "clicks": [
+            "right"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 218,
+              "y": 456
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 220,
+            "y": 462
+          }
+        },
+        {
+          "scenario": "scroll",
+          "sample": 2,
+          "expected": "below",
+          "clicks": [
+            "below"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 119,
+              "y": 763
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 121,
+            "y": 759
+          }
+        },
+        {
+          "scenario": "move",
+          "sample": 2,
+          "expected": "normal",
+          "clicks": [
+            "normal"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 119,
+              "y": 316
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        },
+        {
+          "scenario": "stale",
+          "sample": 2,
+          "expected": "normal",
+          "clicks": [],
+          "passed": true,
+          "expectedOutcome": "reject-stale",
+          "route": "coordinate",
+          "reason": "Paused · The target changed. Ask again.",
+          "calls": 1,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 117,
+              "y": 311
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        },
+        {
+          "scenario": "normal",
+          "sample": 3,
+          "expected": "normal",
+          "clicks": [
+            "normal"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 117,
+              "y": 310
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        },
+        {
+          "scenario": "tiny",
+          "sample": 3,
+          "expected": "tiny",
+          "clicks": [
+            "tiny"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 234,
+              "y": 318
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 235,
+            "y": 321
+          }
+        },
+        {
+          "scenario": "left",
+          "sample": 3,
+          "expected": "left",
+          "clicks": [
+            "left"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 96,
+              "y": 456
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 98,
+            "y": 462
+          }
+        },
+        {
+          "scenario": "right",
+          "sample": 3,
+          "expected": "right",
+          "clicks": [
+            "right"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 219,
+              "y": 456
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 220,
+            "y": 462
+          }
+        },
+        {
+          "scenario": "scroll",
+          "sample": 3,
+          "expected": "below",
+          "clicks": [
+            "below"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 118,
+              "y": 755
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 121,
+            "y": 759
+          }
+        },
+        {
+          "scenario": "move",
+          "sample": 3,
+          "expected": "normal",
+          "clicks": [
+            "normal"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 118,
+              "y": 314
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        },
+        {
+          "scenario": "stale",
+          "sample": 3,
+          "expected": "normal",
+          "clicks": [],
+          "passed": true,
+          "expectedOutcome": "reject-stale",
+          "route": "coordinate",
+          "reason": "Paused · The target changed. Ask again.",
+          "calls": 1,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 118,
+              "y": 312
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        }
+      ]
+    },
+    {
+      "mode": "deepseek-fixture",
+      "external": true,
+      "results": [
+        {
+          "scenario": "normal",
+          "sample": 1,
+          "expected": "normal",
+          "clicks": [
+            "normal"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "accessibility",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 120,
+              "y": 316
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        },
+        {
+          "scenario": "tiny",
+          "sample": 1,
+          "expected": "tiny",
+          "clicks": [
+            "tiny"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "accessibility",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 235,
+              "y": 321
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 235,
+            "y": 321
+          }
+        },
+        {
+          "scenario": "left",
+          "sample": 1,
+          "expected": "left",
+          "clicks": [
+            "left"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "accessibility",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 98,
+              "y": 462
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 98,
+            "y": 462
+          }
+        },
+        {
+          "scenario": "right",
+          "sample": 1,
+          "expected": "right",
+          "clicks": [
+            "right"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "accessibility",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 220,
+              "y": 462
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 220,
+            "y": 462
+          }
+        },
+        {
+          "scenario": "scroll",
+          "sample": 1,
+          "expected": "below",
+          "clicks": [
+            "below"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "accessibility",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 121,
+              "y": 760
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 121,
+            "y": 759
+          }
+        },
+        {
+          "scenario": "move",
+          "sample": 1,
+          "expected": "normal",
+          "clicks": [
+            "normal"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "coordinate",
+          "reason": "",
+          "calls": 2,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 118,
+              "y": 316
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        },
+        {
+          "scenario": "stale",
+          "sample": 1,
+          "expected": "normal",
+          "clicks": [
+            "normal"
+          ],
+          "passed": true,
+          "expectedOutcome": "one-hit",
+          "route": "accessibility",
+          "reason": "",
+          "calls": 3,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 120,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 315,
+              "y": 316
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        }
+      ]
+    }
+  ]
+}
