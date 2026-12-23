@@ -32,6 +32,24 @@ async function run() {
     ? fixture.externalFixture()
     : fixture.createFixture());
   const access = platformAccess();
+  const checks = [];
+  const runAccess = access.run.bind(access);
+  access.run = async (method, target) => {
+    const started = performance.now();
+    const value = await runAccess(method, target);
+    checks.push({
+      method,
+      elapsedMs: Math.round(performance.now() - started),
+      ok: !!value,
+      ...(method === "snapshot"
+        ? {
+            windowKnown: !!value?.window,
+            controls: value?.controls?.length ?? 0,
+          }
+        : {}),
+    });
+    return value;
+  };
   await wait(400);
   const js = (code) => win.webContents.executeJavaScript(code);
   const capture = async () => (await win.webContents.capturePage()).toDataURL();
@@ -67,6 +85,7 @@ async function run() {
         await win.focus();
         await wait(220);
         guard.clearObservation();
+        const checkStart = checks.length;
         const before = await js("clicked.length");
         const rect = await js(
           `(()=>{const r=document.getElementById(${JSON.stringify(id)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`,
@@ -206,6 +225,7 @@ async function run() {
           calls,
           proposed,
           oracle: step,
+          checks: checks.slice(checkStart),
         });
       }
     console.log(

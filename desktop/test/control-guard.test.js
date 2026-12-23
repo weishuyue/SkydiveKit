@@ -768,3 +768,26 @@ test("only an unsent click may refresh in the same focused window", async () => 
     }
   }
 });
+
+test("duplicate control hints describe spatial extremes, not traversal order or tied centers", () => {
+  const control = (x, y, role = "button") => ({ name: "打开", role, x, y });
+  const right = control(700, 200),
+    left = control(100, 200),
+    middle = control(400, 200);
+  const text = hints([right, middle, left, control(900, 200, "link")]);
+  assert.match(text, /\["button","打开",700,200,\["rightmost"\]\]/);
+  assert.match(text, /\["button","打开",100,200,\["leftmost"\]\]/);
+  assert.match(text, /\["button","打开",400,200\]/);
+  assert.doesNotMatch(text, /topmost|bottommost/);
+  assert.match(
+    hints([control(100, 600), control(100, 100)]),
+    /600,\["bottommost"\]/,
+  );
+  assert.doesNotMatch(
+    hints([control(100, 100), control(100, 100)]),
+    /leftmost|rightmost|topmost|bottommost/,
+  );
+  // Truncating exported hints must not invent a false rightmost control.
+  const many = Array.from({ length: 50 }, (_, x) => control(x * 10, 100));
+  assert.doesNotMatch(hints(many), /rightmost/);
+});

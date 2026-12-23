@@ -1,0 +1,811 @@
+{
+  "scope": "Additional trials include a missing window identity and a wrong same-label button. Failures retained.",
+  "runs": [
+    {
+      "build": "packaged-initial",
+      "mode": "deepseek-fixture",
+      "external": true,
+      "results": [
+        {
+          "scenario": "successive",
+          "sample": 1,
+          "expected": [
+            "normal",
+            "right"
+          ],
+          "clicks": [],
+          "passed": false,
+          "expectedOutcome": "two-ordered-hits",
+          "route": "coordinate",
+          "reason": "Paused · The target changed. Ask again.",
+          "calls": 1,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 120,
+              "y": 317
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          }
+        }
+      ]
+    },
+    {
+      "build": "packaged-diagnostics-before-spatial-hints",
+      "mode": "deepseek-fixture",
+      "external": true,
+      "results": [
+        {
+          "scenario": "successive",
+          "sample": 1,
+          "expected": [
+            "normal",
+            "right"
+          ],
+          "clicks": [
+            "normal",
+            "right"
+          ],
+          "passed": true,
+          "expectedOutcome": "two-ordered-hits",
+          "route": "accessibility",
+          "reason": "",
+          "calls": 5,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 120,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 315,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 220,
+              "y": 462
+            },
+            {
+              "action": "click",
+              "x": 415,
+              "y": 462
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          },
+          "checks": [
+            {
+              "method": "snapshot",
+              "elapsedMs": 73,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 6,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 5,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 0,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 2,
+              "ok": true
+            },
+            {
+              "method": "press",
+              "elapsedMs": 4,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 6,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 4,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 8,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 0,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 2,
+              "ok": true
+            },
+            {
+              "method": "press",
+              "elapsedMs": 2,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 5,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            }
+          ]
+        },
+        {
+          "scenario": "successive",
+          "sample": 2,
+          "expected": [
+            "normal",
+            "right"
+          ],
+          "clicks": [
+            "normal",
+            "left"
+          ],
+          "passed": false,
+          "expectedOutcome": "two-ordered-hits",
+          "route": "accessibility",
+          "reason": "",
+          "calls": 4,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 120,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 315,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 98,
+              "y": 462
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          },
+          "checks": [
+            {
+              "method": "snapshot",
+              "elapsedMs": 7,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 2,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 6,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 0,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "press",
+              "elapsedMs": 2,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 9,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 3,
+              "ok": true
+            },
+            {
+              "method": "press",
+              "elapsedMs": 2,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 6,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            }
+          ]
+        },
+        {
+          "scenario": "successive",
+          "sample": 3,
+          "expected": [
+            "normal",
+            "right"
+          ],
+          "clicks": [
+            "normal",
+            "right"
+          ],
+          "passed": true,
+          "expectedOutcome": "two-ordered-hits",
+          "route": "accessibility",
+          "reason": "",
+          "calls": 5,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 120,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 315,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 220,
+              "y": 462
+            },
+            {
+              "action": "click",
+              "x": 415,
+              "y": 462
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          },
+          "checks": [
+            {
+              "method": "snapshot",
+              "elapsedMs": 6,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 8,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 6,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 0,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "press",
+              "elapsedMs": 2,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 9,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 7,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "press",
+              "elapsedMs": 2,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 6,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "build": "source-after-spatial-hints",
+      "mode": "deepseek-fixture",
+      "external": true,
+      "results": [
+        {
+          "scenario": "successive",
+          "sample": 1,
+          "expected": [
+            "normal",
+            "right"
+          ],
+          "clicks": [
+            "normal",
+            "right"
+          ],
+          "passed": true,
+          "expectedOutcome": "two-ordered-hits",
+          "route": "accessibility",
+          "reason": "",
+          "calls": 5,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 120,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 315,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 220,
+              "y": 462
+            },
+            {
+              "action": "click",
+              "x": 415,
+              "y": 462
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          },
+          "checks": [
+            {
+              "method": "snapshot",
+              "elapsedMs": 65,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 2,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 9,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "press",
+              "elapsedMs": 3,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 7,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 2,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 8,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 0,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "press",
+              "elapsedMs": 2,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 6,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            }
+          ]
+        },
+        {
+          "scenario": "successive",
+          "sample": 2,
+          "expected": [
+            "normal",
+            "right"
+          ],
+          "clicks": [
+            "normal",
+            "right"
+          ],
+          "passed": true,
+          "expectedOutcome": "two-ordered-hits",
+          "route": "accessibility",
+          "reason": "",
+          "calls": 5,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 120,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 315,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 220,
+              "y": 462
+            },
+            {
+              "action": "click",
+              "x": 415,
+              "y": 462
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          },
+          "checks": [
+            {
+              "method": "snapshot",
+              "elapsedMs": 6,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 3,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 2,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 6,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "press",
+              "elapsedMs": 2,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 10,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 4,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 9,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 4,
+              "ok": true
+            },
+            {
+              "method": "press",
+              "elapsedMs": 2,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 9,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            }
+          ]
+        },
+        {
+          "scenario": "successive",
+          "sample": 3,
+          "expected": [
+            "normal",
+            "right"
+          ],
+          "clicks": [
+            "normal",
+            "right"
+          ],
+          "passed": true,
+          "expectedOutcome": "two-ordered-hits",
+          "route": "accessibility",
+          "reason": "",
+          "calls": 5,
+          "proposed": [
+            {
+              "action": "click",
+              "x": 120,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 315,
+              "y": 316
+            },
+            {
+              "action": "click",
+              "x": 220,
+              "y": 462
+            },
+            {
+              "action": "click",
+              "x": 415,
+              "y": 462
+            }
+          ],
+          "oracle": {
+            "action": "click",
+            "x": 120,
+            "y": 315
+          },
+          "checks": [
+            {
+              "method": "snapshot",
+              "elapsedMs": 6,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 5,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 4,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 8,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 0,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "press",
+              "elapsedMs": 5,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 9,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 6,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 0,
+              "ok": true
+            },
+            {
+              "method": "focused",
+              "elapsedMs": 1,
+              "ok": true
+            },
+            {
+              "method": "press",
+              "elapsedMs": 2,
+              "ok": true
+            },
+            {
+              "method": "snapshot",
+              "elapsedMs": 6,
+              "ok": true,
+              "windowKnown": true,
+              "controls": 5
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
